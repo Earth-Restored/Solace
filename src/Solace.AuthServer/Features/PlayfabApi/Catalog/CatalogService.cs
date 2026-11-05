@@ -75,11 +75,18 @@ public sealed class CatalogService : IDisposable
         }
     }
 
-    public async Task<ODataQuery<CatalogItem>> CreateItemsQueryAsync(CancellationToken cancellationToken = default)
+    public async Task<ODataQuery<CatalogItem>> CreateItemsQueryAsync(
+        IEnumerable<CatalogItem>? extraItems = null,
+        CancellationToken cancellationToken = default
+    )
     {
         var (itemData, _) = await GetCachedData(cancellationToken);
 
-        return itemData
+        var items = extraItems is null
+            ? itemData
+            : itemData.Concat(extraItems);
+
+        return items
             .AsQueryable()
             .OData(settings =>
             {
@@ -101,11 +108,9 @@ public sealed class CatalogService : IDisposable
         return item with
         {
             Images = item.Images.Select(image => image with { Url = host + image.Url, }),
-            Contents = item.Contents.Select(content => content switch
-            {
-                CatalogItem.QueryManifestContent qmContent => qmContent with { Url = host + qmContent.Url, },
-                _ => content,
-            }),
+            Contents = item.Contents.Select(content => content.Url.StartsWith('/')
+                ? content with { Url = host + content.Url }
+                : content),
         };
     }
 
@@ -228,14 +233,14 @@ public sealed class CatalogService : IDisposable
                 new(2020, 12, 7, 22, 46, 33, 066, DateTimeKind.Utc),
                 new(2023, 8, 10, 14, 11, 19, 81, DateTimeKind.Utc),
                 null,
-                [new Dictionary<string, object>(StringComparer.Ordinal) {
-                    ["Id"] = "f4a2cf48-45c1-4fda-86d0-9d24c069f0a9",
-                    ["Url"] = "https://xforgeassets001.xboxlive.com/pf-title-b63a0803d3653643-20ca2/f4a2cf48-45c1-4fda-86d0-9d24c069f0a9/primary.zip",
-                    ["MaxClientVersion"] = "65535.65535.65535",
-                    ["MinClientVersion"] = "1.13.0",
-                    ["Tags"] = Array.Empty<string>(),
-                    ["Type"] = "personabinary",
-                }],
+                [new CatalogItem.QueryManifestContent(
+                    Guid.Parse("f4a2cf48-45c1-4fda-86d0-9d24c069f0a9"),
+                    "https://xforgeassets001.xboxlive.com/pf-title-b63a0803d3653643-20ca2/f4a2cf48-45c1-4fda-86d0-9d24c069f0a9/primary.zip",
+                    "65535.65535.65535",
+                    "1.13.0",
+                    [],
+                    "personabinary"
+                )],
                 [new(Guid.Parse("e7314d2a-8097-48f0-b0e8-039084a22049"), "Thumbnail", "Thumbnail", "/playfab/images/shoes_bold_striped_rabbit_thumbnail_0.png")],
                 [new(Guid.Parse("8eb22e2c-db50-4e30-a3d2-0c355e479e74"), 1)],
                 brfPrice,
@@ -280,7 +285,7 @@ public sealed class CatalogService : IDisposable
             new(2020, 12, 10, 18, 59, 39, 396, DateTimeKind.Utc),
             new(2021, 1, 4, 19, 42, 53, 773, DateTimeKind.Utc),
             new(2021, 1, 5, 17, 0, 0, DateTimeKind.Utc),
-            [new CatalogItem.QueryManifestContent(Guid.Parse("f3f2b4fc-f144-4357-9e41-198db3a47957"), "/playfab/master_loc_contents.json", new Version(6555, 6555, 6555), new Version(1, 2, 0), [], "resourcebinary")],
+            [new CatalogItem.QueryManifestContent(Guid.Parse("f3f2b4fc-f144-4357-9e41-198db3a47957"), "/playfab/master_loc_contents.json", "6555.6555.6555", "1.2.0", [], "resourcebinary")],
             [],
             [],
             null,
@@ -339,6 +344,8 @@ public sealed class CatalogService : IDisposable
         builder.ComplexType<CatalogItem.PriceR>();
         builder.ComplexType<CatalogItem.PriceR.Price>();
         builder.ComplexType<CatalogItem.CurrencyAmount>();
+        builder.ComplexType<CatalogItem.QueryManifestContent>();
+        builder.ComplexType<CatalogItem.PackIdentity>();
         builder.ComplexType<CatalogItem.DisplayPropertiesR>();
         builder.ComplexType<CatalogItem.DisplayPropertiesR.Tab>();
         builder.ComplexType<CatalogItem.DisplayPropertiesR.Tab.ScreenLayoutQuery>();

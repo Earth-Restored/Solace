@@ -99,6 +99,8 @@ internal sealed partial class Program2
         builder.Services.AddSingleton(sp => sp.GetRequiredService<StartupDependencies>().Secrets);
 
         builder.Services.AddSingleton<Features.PlayfabApi.Catalog.CatalogService>();
+        builder.Services.AddSingleton<Features.PlayfabApi.Inventory.PlayfabReceiptService>();
+        builder.Services.AddSingleton<Features.PlayfabApi.Skins.SkinPackService>();
 
         builder.Services.Configure<Features.Live.Login.AuthSettings>(builder.Configuration.GetSection("Authentication:Login"));
         builder.Services.Configure<Features.XboxLive.AuthSettings>(builder.Configuration.GetSection("Authentication:XboxLive"));

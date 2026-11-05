@@ -2,7 +2,10 @@ using System.Diagnostics;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Solace.AuthServer.Features.PlayfabApi.Skins;
 using Solace.Common.Asp.Json;
+using Solace.Db.Earth;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 
@@ -11,6 +14,8 @@ namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 [MapGroup<PlayfabApiGroup>]
 public sealed partial class GetPublishedItem(
     CatalogService catalog,
+    SkinPackService skinPackService,
+    IDbContextFactory<EarthDbContext> earthDbFactory,
     IHttpContextAccessor httpContextAccessor
 )
 {
@@ -42,12 +47,13 @@ public sealed partial class GetPublishedItem(
                 "Invalid input parameters",
                 new(StringComparer.Ordinal)
                 {
-                    ["ItemId"] = ["The ItemId field is required."]
+                    ["ItemId"] = ["The ItemId field is required."],
                 }
             ));
         }
 
-        var item = await catalog.TryGetItemAsync(itemId, cancellationToken);
+        var item = await catalog.TryGetItemAsync(itemId, cancellationToken)
+            ?? await skinPackService.TryGetCatalogItemAsync(itemId, earthDbFactory, cancellationToken);
 
         if (item is null)
         {

@@ -25,7 +25,7 @@ public sealed record CatalogItem(
     [property: JsonConverter(typeof(UtcDateTimeConverter))] DateTime CreationDate,
     [property: JsonConverter(typeof(UtcDateTimeConverter))] DateTime LastModifiedDate,
     [property: JsonConverter(typeof(UtcDateTimeConverter))] DateTime? StartDate,
-    IEnumerable<object> Contents,
+    IEnumerable<CatalogItem.QueryManifestContent> Contents,
     IEnumerable<CatalogItem.Image> Images,
     IEnumerable<CatalogItem.ItemReference> ItemReferences,
     CatalogItem.PriceR? Price,
@@ -91,8 +91,8 @@ public sealed record CatalogItem(
     public sealed record QueryManifestContent(
         Guid Id,
         string Url,
-        Version MaxClientVersion,
-        Version MinClientVersion,
+        string MaxClientVersion,
+        string MinClientVersion,
         IEnumerable<string> Tags,
         string Type
     );
@@ -145,7 +145,7 @@ public sealed record CatalogItem(
         public static DisplayPropertiesR CreateInventoryItem(int price, string rarity, IEnumerable<PackIdentity> packIdentity, Guid itemId, int amount)
             => new(Price: price, Rarity: rarity, PackIdentity: packIdentity, ItemId: itemId, Amount: amount);
 
-        public static DisplayPropertiesR CreatePersona(string creatorName, int price, bool purchasable, string rarity, IEnumerable<PackIdentity> packIdentity, Guid offerId, string pieceType)
+        public static DisplayPropertiesR CreatePersona(string creatorName, int price, bool purchasable, string rarity, IEnumerable<PackIdentity> packIdentity, Guid offerId, string? pieceType)
             => new(CreatorName: creatorName, Price: price, Purchasable: purchasable, Rarity: rarity, PackIdentity: packIdentity, OfferId: offerId, PieceType: pieceType);
 
         [JsonNamingPolicy(JsonKnownNamingPolicy.CamelCase)]

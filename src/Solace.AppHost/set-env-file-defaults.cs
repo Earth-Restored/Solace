@@ -55,6 +55,7 @@ List<string> projects =
 
 var defaults = new Dictionary<string, string>(StringComparer.Ordinal)
 {
+    { "AUTHSERVER_SKINPACKENCRYPTIONKEY", "EarthRestoredCustomSkinPackKey01" },
     { "NGINX_BINDMOUNT_0", "./nginx.conf" },
     { "NGINX_BINDMOUNT_1", "./certs" },
     { "SHARED_CAPTCHA_PROVIDER", "NoOp" },
