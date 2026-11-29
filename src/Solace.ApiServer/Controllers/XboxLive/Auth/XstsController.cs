@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Serilog;
 using Solace.ApiServer.Models;
 using Solace.ApiServer.Utils;
 
@@ -9,7 +10,14 @@ namespace Solace.ApiServer.Controllers.XboxLive.Auth;
 [Route("xsts.auth.xboxlive.com/xsts/authorize")]
 internal sealed class XstsController : SolaceControllerBase
 {
-    private static Config config => Program.config;
+    private static Config Config => Program.config;
+
+    private readonly CryptoSecrets _cryptoSecrets;
+
+    public XstsController(CryptoSecrets cryptoSecrets)
+    {
+        _cryptoSecrets = cryptoSecrets;
+    }
 
     internal sealed record AuthenticateRequest(
         AuthenticateRequest.PropertiesR Properties,
@@ -40,33 +48,36 @@ internal sealed class XstsController : SolaceControllerBase
             return TypedResults.BadRequest();
         }
 
-        var deviceTokenAuth = JwtUtils.Verify<Tokens.Xbox.AuthToken>(request.Properties.DeviceToken, config.XboxLive.AuthTokenSecretBytes)?.Data;
-        var titleTokenAuth = JwtUtils.Verify<Tokens.Xbox.AuthToken>(request.Properties.TitleToken, config.XboxLive.AuthTokenSecretBytes)?.Data;
-        var userTokenAuth = JwtUtils.Verify<Tokens.Xbox.AuthToken>(request.Properties.UserTokens[0], config.XboxLive.AuthTokenSecretBytes)?.Data;
+        var deviceTokenAuth = JwtUtils.Verify<Tokens.Xbox.AuthToken>(request.Properties.DeviceToken, _cryptoSecrets.LiveAuthTokenSecret)?.Data;
+        var titleTokenAuth = JwtUtils.Verify<Tokens.Xbox.AuthToken>(request.Properties.TitleToken, _cryptoSecrets.LiveAuthTokenSecret)?.Data;
+        var userTokenAuth = JwtUtils.Verify<Tokens.Xbox.AuthToken>(request.Properties.UserTokens[0], _cryptoSecrets.LiveAuthTokenSecret)?.Data;
 
         if (deviceTokenAuth is not Tokens.Xbox.DeviceToken || titleTokenAuth is not Tokens.Xbox.TitleToken || userTokenAuth is not Tokens.Xbox.UserToken userToken)
         {
             return TypedResults.Unauthorized();
         }
 
-        switch (request.RelyingParty)
+        string relyingParty = NormalizeRelyingParty(request.RelyingParty);
+        bool numericXid = relyingParty != request.RelyingParty;
+
+        switch (relyingParty)
         {
             case "http://xboxlive.com":
                 {
-                    var tokenValidity = ValidityDatePair.Create(config.XboxLive.TokenValidityMinutes);
+                    var tokenValidity = ValidityDatePair.Create(Config.XboxLive.TokenValidityMinutes);
                     var token = new Tokens.Xbox.XapiToken(userToken.UserId, userToken.Username);
 
                     return JsonPascalCase(new AuthenticateResponse(
                         tokenValidity.IssuedStr,
                         tokenValidity.ExpiresStr,
-                        JwtUtils.Sign(token, config.XboxLive.XapiTokenSecretBytes, tokenValidity),
+                        JwtUtils.Sign(token, _cryptoSecrets.LiveXapiTokenSecret, tokenValidity),
                         new()
                         {
                             ["xui"] = [
                                 new()
                                 {
-                                    ["xid"] = userToken.Xid,
-                                    ["uhs"] = userToken.Uhs,
+                                    ["xid"] = numericXid ? XuidUtils.ToNumericString(userToken.Xid) : userToken.Xid.ToString(),
+                                    ["uhs"] = userToken.Uhs.ToString(),
 
                                     ["gtg"] = userToken.Username,
                                     ["agg"] = "Adult",
@@ -81,19 +92,19 @@ internal sealed class XstsController : SolaceControllerBase
 
             case "http://events.xboxlive.com":
                 {
-                    var tokenValidity = ValidityDatePair.Create(config.XboxLive.TokenValidityMinutes);
+                    var tokenValidity = ValidityDatePair.Create(Config.XboxLive.TokenValidityMinutes);
                     var token = new Tokens.Xbox.XapiToken(userToken.UserId, userToken.Username);
 
                     return JsonPascalCase(new AuthenticateResponse(
                        tokenValidity.IssuedStr,
                        tokenValidity.ExpiresStr,
-                       JwtUtils.Sign(token, config.XboxLive.XapiTokenSecretBytes, tokenValidity),
+                       JwtUtils.Sign(token, _cryptoSecrets.LiveXapiTokenSecret, tokenValidity),
                        new()
                        {
                            ["xui"] = [
                                 new()
                                 {
-                                    ["uhs"] = userToken.Uhs,
+                                    ["uhs"] = userToken.Uhs.ToString(),
                                 },
                            ]
                        }
@@ -102,19 +113,19 @@ internal sealed class XstsController : SolaceControllerBase
 
             case "https://b980a380.minecraft.playfabapi.com/":
                 {
-                    var tokenValidity = ValidityDatePair.Create(config.XboxLive.TokenValidityMinutes);
+                    var tokenValidity = ValidityDatePair.Create(Config.XboxLive.TokenValidityMinutes);
                     var token = new Tokens.Shared.PlayfabXboxToken(userToken.UserId);
 
                     return JsonPascalCase(new AuthenticateResponse(
                        tokenValidity.IssuedStr,
                        tokenValidity.ExpiresStr,
-                       JwtUtils.Sign(token, config.XboxLive.PlayfabTokenSecretBytes, tokenValidity),
+                       JwtUtils.Sign(token, _cryptoSecrets.LivePlayfabTokenSecret, tokenValidity),
                        new()
                        {
                            ["xui"] = [
                                 new()
                                 {
-                                    ["uhs"] = userToken.Uhs,
+                                    ["uhs"] = userToken.Uhs.ToString(),
                                 },
                            ]
                        }
@@ -122,7 +133,31 @@ internal sealed class XstsController : SolaceControllerBase
                 }
 
             default:
+                Log.Warning($"Unknown XSTS relying party: {request.RelyingParty}");
                 return TypedResults.BadRequest();
         }
+    }
+
+    // The patched iOS client prefixes redirected relying parties with the server address,
+    // e.g. http://server:8080/xboxlive.com instead of http://xboxlive.com
+    private static string NormalizeRelyingParty(string relyingParty)
+    {
+        int schemeEnd = relyingParty.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0)
+        {
+            return relyingParty;
+        }
+
+        string rest = relyingParty[(schemeEnd + 3)..];
+        int slash = rest.IndexOf('/', StringComparison.Ordinal);
+        if (slash < 0 || slash == rest.Length - 1)
+        {
+            return relyingParty;
+        }
+
+        string redirected = rest[(slash + 1)..];
+        return redirected.EndsWith("xboxlive.com", StringComparison.Ordinal)
+            ? $"http://{redirected}"
+            : relyingParty;
     }
 }

@@ -1,13 +1,18 @@
 ﻿using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.RegularExpressions;
+using Solace.ApiServer.Utils;
 
 namespace Solace.ApiServer.Controllers.XboxLive;
 
 [Route("users")]
 [Route("privacy.xboxlive.com/users")]
-internal sealed partial class PrivacyController : SolaceControllerBase
+internal sealed partial class PrivacyController : LoginServerControllerBase
 {
+    public PrivacyController(CryptoSecrets cryptoSecrets) : base(cryptoSecrets)
+    {
+    }
+
     private sealed record PeopleResponse(
         object[] Users
     );
@@ -25,14 +30,14 @@ internal sealed partial class PrivacyController : SolaceControllerBase
 
         Match xuidMatch = GetXuidRegex().Match(xuidParam);
 
-        string? xuid = xuidMatch.Success ? xuidMatch.Groups[1].Value : null;
+        string? xuidString = xuidMatch.Success ? xuidMatch.Groups[1].Value : null;
 
-        if (xuid is null)
+        if (xuidString is null)
         {
             return TypedResults.BadRequest();
         }
 
-        if (xuid != token.UserId)
+        if (!XuidUtils.Matches(xuidString, token.UserId))
         {
             return TypedResults.Unauthorized();
         }
@@ -55,14 +60,14 @@ internal sealed partial class PrivacyController : SolaceControllerBase
 
         Match xuidMatch = GetXuidRegex().Match(xuidParam);
 
-        string? xuid = xuidMatch.Success ? xuidMatch.Groups[1].Value : null;
+        string? xuidString = xuidMatch.Success ? xuidMatch.Groups[1].Value : null;
 
-        if (xuid is null)
+        if (xuidString is null)
         {
             return TypedResults.BadRequest();
         }
 
-        if (xuid != token.UserId)
+        if (!XuidUtils.Matches(xuidString, token.UserId))
         {
             return TypedResults.Unauthorized();
         }

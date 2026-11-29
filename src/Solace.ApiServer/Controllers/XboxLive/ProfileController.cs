@@ -2,18 +2,22 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
+using Solace.ApiServer.Utils;
 using Solace.ApiServer.Models;
 using Solace.Common.Utils;
+using Solace.DB.Models;
+using Solace.DB;
 
 namespace Solace.ApiServer.Controllers.XboxLive;
 
 [Route("users")]
 [Route("profile.xboxlive.com/users")]
-internal sealed partial class ProfileController : SolaceControllerBase
+internal sealed partial class ProfileController : LoginServerControllerBase
 {
-    private readonly LiveDbContext _dbContext;
+    private readonly EarthDbContext _dbContext;
 
-    public ProfileController(LiveDbContext context)
+    public ProfileController(EarthDbContext context, CryptoSecrets cryptoSecrets)
+        : base(cryptoSecrets)
     {
         _dbContext = context;
     }
@@ -22,6 +26,7 @@ internal sealed partial class ProfileController : SolaceControllerBase
         IEnumerable<ProfileUser> ProfileUsers
     );
 
+    // Echo the id in the form the client used: Guid (Android) or numeric xuid (iOS)
     private sealed record ProfileUser(
         string Id,
         string HostId,
@@ -54,9 +59,9 @@ internal sealed partial class ProfileController : SolaceControllerBase
 
         var token = authUnion.A;
 
-        foreach (string userId in request.UserIds)
+        foreach (var userId in request.UserIds)
         {
-            if (userId != token.UserId)
+            if (!XuidUtils.Matches(userId, token.UserId))
             {
                 return TypedResults.Unauthorized();
             }
@@ -95,21 +100,34 @@ internal sealed partial class ProfileController : SolaceControllerBase
 
         var token = authUnion.A;
 
-        string? gt;
-        if (gtParam == "me")
+        string profileId = token.UserId.ToString();
+        Match xuidMatch = GetXuidRegex().Match(gtParam);
+        if (xuidMatch.Success)
         {
-            gt = token.Username;
+            profileId = xuidMatch.Groups[1].Value;
+            if (!XuidUtils.Matches(profileId, token.UserId))
+            {
+                return TypedResults.Unauthorized();
+            }
         }
         else
         {
-            Match gtMatch = GetGtRegex().Match(gtParam);
+            string? gt;
+            if (gtParam == "me")
+            {
+                gt = token.Username;
+            }
+            else
+            {
+                Match gtMatch = GetGtRegex().Match(gtParam);
 
-            gt = gtMatch.Success ? gtMatch.Groups[1].Value : null;
-        }
+                gt = gtMatch.Success ? gtMatch.Groups[1].Value : null;
+            }
 
-        if (gt != token.Username)
-        {
-            return TypedResults.Unauthorized();
+            if (gt != token.Username)
+            {
+                return TypedResults.Unauthorized();
+            }
         }
 
         if (!Request.Query.TryGetValue("settings", out var settings))
@@ -127,8 +145,8 @@ internal sealed partial class ProfileController : SolaceControllerBase
 
         return JsonCamelCase(new ProfileSettingsResponse([
             new ProfileUser(
-                token.UserId,
-                token.UserId,
+                profileId,
+                profileId,
                 GetProfileFields(account, settings[0]?.Split(',') ?? []),
                 false
             ),
@@ -139,9 +157,9 @@ internal sealed partial class ProfileController : SolaceControllerBase
         => new Dictionary<string, string>()
         {
             ["AppDisplayName"] = account.Username,
-            ["AppDisplayPicRaw"] = $"{(Request.IsHttps ? "https://" : "http://")}{Request.Host.Value}/{account.ProfilePictureUrl}",
+            ["AppDisplayPicRaw"] = $"{(Request.IsHttps ? "https://" : "http://")}{Request.Host.Value}/{account.ProfilePictureUrl ?? Account.DefaultPictureUrl}",
             ["GameDisplayName"] = account.Username,
-            ["GameDisplayPicRaw"] = $"{(Request.IsHttps ? "https://" : "http://")}{Request.Host.Value}/{account.ProfilePictureUrl}",
+            ["GameDisplayPicRaw"] = $"{(Request.IsHttps ? "https://" : "http://")}{Request.Host.Value}/{account.ProfilePictureUrl ?? Account.DefaultPictureUrl}",
             ["Gamertag"] = account.Username,
             ["Gamerscore"] = "69",
             ["FirstName"] = account.FirstName ?? account.Username,
@@ -160,6 +178,9 @@ internal sealed partial class ProfileController : SolaceControllerBase
 
     [GeneratedRegex(@"^gt\((.*)\)$")]
     private static partial Regex GetGtRegex();
+
+    [GeneratedRegex(@"^xuid\((.*)\)$")]
+    private static partial Regex GetXuidRegex();
 
     private sealed record ProfileSetting(
         string Id,
