@@ -31,7 +31,14 @@ internal sealed class ChallengesController : SolaceControllerBase
             return TypedResults.BadRequest();
         }
 
-        var response = await _seasonChallengeService.GetChallengesResponseAsync(_earthDb, profileId, cancellationToken);
+        var results = new ResultsEF.Builder();
+        var (response, hasUpdates) = await _seasonChallengeService.GetChallengesResponseAsync(_earthDb, profileId, results, cancellationToken);
+        if (hasUpdates)
+        {
+            var updates = new EarthUpdatesResponse(await results.BuildAsync(_earthDb, profileId, cancellationToken));
+            return TypedResults.Ok(new EarthApiResponse<ChallengesResponse>(response, updates));
+        }
+
         return TypedResults.Ok(new EarthApiResponse<ChallengesResponse>(response));
     }
 

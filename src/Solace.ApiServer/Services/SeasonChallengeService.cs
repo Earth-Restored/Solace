@@ -12,10 +12,6 @@ namespace Solace.ApiServer.Services;
 
 internal sealed partial class SeasonChallengeService : IDisposable
 {
-    private static readonly Guid SeasonCompleteSlotId = Guid.Parse("a46e0e1e-51cd-4fbc-b3b2-f6d33c78532c");
-    private static readonly Guid SeasonCustomizationSlotId = Guid.Parse("45262b2b-2f74-4c6a-ae8e-837e81e80c46");
-    private static readonly Guid SeasonSuperPrizeSlotId = Guid.Parse("87ded7ff-f837-4a20-bedd-77aa3d60c060");
-
     private sealed record CachedSeason(
         SeasonEF Season,
         List<ChallengeDefinitionEF> Challenges
@@ -123,48 +119,134 @@ internal sealed partial class SeasonChallengeService : IDisposable
                     .SetProperty(season => season.EndDate, (DateTimeOffset?)null),
                 cancellationToken);
 
-    public async Task<ChallengesResponse> GetChallengesResponseAsync(EarthDbContext earthDb, Guid profileId, CancellationToken cancellationToken = default)
+    public async Task<(PlayerSeasonProgressEF? SeasonProgress, bool TokensChanged)> EnsureSeasonStartTokensAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
         var activeSeason = await GetActiveSeasonAsync(earthDb, cancellationToken);
         if (activeSeason is null)
         {
-            return new ChallengesResponse([], Guid.Empty);
+            var deletedStaleNotifications = await earthDb.Tokens
+                .OfType<NewSeasonNotificationTokenEF>()
+                .Where(token => token.ProfileId == profileId)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            if (deletedStaleNotifications > 0)
+            {
+                results.Tokens();
+                return (null, true);
+            }
+
+            return (null, false);
+        }
+
+        var activeSeasonId = activeSeason.Season.Id;
+        var tokensChanged = false;
+
+        var deletedOldNotifications = await earthDb.Tokens
+            .OfType<NewSeasonNotificationTokenEF>()
+            .Where(token => token.ProfileId == profileId && token.SeasonId != activeSeasonId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (deletedOldNotifications > 0)
+        {
+            tokensChanged = true;
+        }
+
+        var deletedOldFtueTokens = await earthDb.Tokens
+            .OfType<FTUESeasonsTokenEF>()
+            .Where(token => token.ProfileId == profileId && token.SeasonId != activeSeasonId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        List<TokenEF> addedTokens = [];
+        var addedFtueToken = false;
+        if (deletedOldFtueTokens > 0)
+        {
+            var replacementFtueToken = new FTUESeasonsTokenEF(profileId, activeSeasonId);
+            earthDb.Tokens.Add(replacementFtueToken);
+            addedTokens.Add(replacementFtueToken);
+            addedFtueToken = true;
+            tokensChanged = true;
         }
 
         var seasonProgress = await earthDb.PlayerSeasonProgresses
             .AsTracking()
-            .FirstOrDefaultAsync(progress => progress.ProfileId == profileId && progress.SeasonId == activeSeason.Season.Id, cancellationToken);
+            .FirstOrDefaultAsync(progress => progress.ProfileId == profileId && progress.SeasonId == activeSeasonId, cancellationToken);
 
         if (seasonProgress is null)
         {
-            seasonProgress = new PlayerSeasonProgressEF()
+            var hasEverSeenSeasons = await earthDb.PlayerSeasonProgresses
+                .AnyAsync(progress => progress.ProfileId == profileId, cancellationToken);
+
+            var newProgress = new PlayerSeasonProgressEF()
             {
                 ProfileId = profileId,
-                SeasonId = activeSeason.Season.Id,
+                SeasonId = activeSeasonId,
                 StartedAt = DateTimeOffset.UtcNow,
                 ActiveSeasonChallengeId = null,
                 IsCompleted = false,
             };
 
-            earthDb.PlayerSeasonProgresses.Add(seasonProgress);
+            earthDb.PlayerSeasonProgresses.Add(newProgress);
 
-            var hasEverSeenSeasons = await earthDb.PlayerSeasonProgresses.AnyAsync(progress => progress.ProfileId == profileId, cancellationToken);
-            if (!hasEverSeenSeasons)
+            if (!hasEverSeenSeasons && !addedFtueToken)
             {
-                earthDb.Tokens.Add(new FTUESeasonsTokenEF(profileId, activeSeason.Season.Id));
+                var ftueToken = new FTUESeasonsTokenEF(profileId, activeSeasonId);
+                earthDb.Tokens.Add(ftueToken);
+                addedTokens.Add(ftueToken);
             }
 
-            earthDb.Tokens.Add(new NewSeasonNotificationTokenEF(profileId, activeSeason.Season.Id));
+            var notificationToken = new NewSeasonNotificationTokenEF(profileId, activeSeasonId);
+            earthDb.Tokens.Add(notificationToken);
+            addedTokens.Add(notificationToken);
+
+            try
+            {
+                await earthDb.SaveChangesAsync(cancellationToken);
+                seasonProgress = newProgress;
+                tokensChanged = true;
+            }
+            catch (DbUpdateException)
+            {
+                earthDb.Entry(newProgress).State = EntityState.Detached;
+                foreach (var addedToken in addedTokens)
+                {
+                    earthDb.Entry(addedToken).State = EntityState.Detached;
+                }
+
+                seasonProgress = await earthDb.PlayerSeasonProgresses
+                    .AsTracking()
+                    .FirstOrDefaultAsync(progress => progress.ProfileId == profileId && progress.SeasonId == activeSeasonId, cancellationToken);
+            }
+        }
+        else if (addedFtueToken)
+        {
             await earthDb.SaveChangesAsync(cancellationToken);
         }
 
+        if (tokensChanged)
+        {
+            results.Tokens();
+        }
+
+        return (seasonProgress, tokensChanged);
+    }
+
+    public async Task<(ChallengesResponse Response, bool HasUpdates)> GetChallengesResponseAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+    {
+        var activeSeason = await GetActiveSeasonAsync(earthDb, cancellationToken);
+        var (seasonProgress, tokensChanged) = await EnsureSeasonStartTokensAsync(earthDb, profileId, results, cancellationToken);
+        if (activeSeason is null || seasonProgress is null)
+        {
+            return (new ChallengesResponse([], Guid.Empty), tokensChanged);
+        }
+
+        var hasUpdates = tokensChanged;
         var challengeIds = activeSeason.Challenges.Select(challenge => challenge.Id).ToHashSet();
         var progressByChallengeId = await earthDb.PlayerChallengeProgresses
             .AsTracking()
             .Where(progress => progress.ProfileId == profileId && challengeIds.Contains(progress.ChallengeId))
-            .ToDictionaryAsync(p => p.ChallengeId, cancellationToken);
+            .ToDictionaryAsync(progress => progress.ChallengeId, cancellationToken);
 
-        var challengeDefs = activeSeason.Challenges.ToDictionary(c => c.Id);
+        var challengeDefs = activeSeason.Challenges.ToDictionary(challenge => challenge.Id);
 
         var now = DateTimeOffset.UtcNow;
         var capstoneCompleted = await CompleteCapstoneIfEligibleAsync(
@@ -174,12 +256,15 @@ internal sealed partial class SeasonChallengeService : IDisposable
             progressByChallengeId,
             challengeDefs,
             seasonProgress,
-            ResultsEF.Builder.Null,
+            results,
             now,
             cancellationToken);
 
         if (capstoneCompleted)
         {
+            results.Tokens();
+            results.Challenges();
+            hasUpdates = true;
             await earthDb.SaveChangesAsync(cancellationToken);
         }
 
@@ -227,9 +312,12 @@ internal sealed partial class SeasonChallengeService : IDisposable
                 clientProperties["rewardSparkles"] = "true";
             }
 
+            var slot1Id = GetSeasonSlotGuid(activeSeason.Season.Id, 1);
+            var slot2Id = GetSeasonSlotGuid(activeSeason.Season.Id, 2);
+
             var defaultParentAnchorId = milestoneChallenge is not null && challenge.Order <= milestoneChallenge.Order
-                ? SeasonCustomizationSlotId
-                : SeasonSuperPrizeSlotId;
+                ? slot1Id
+                : slot2Id;
 
             var record = new ChallengeRecord(
                 challenge.Id.ToString(),
@@ -257,9 +345,9 @@ internal sealed partial class SeasonChallengeService : IDisposable
 
         if (!challengeRecords.Values.Any(challenge => challenge.Order == 0))
         {
-            var slot0Id = SeasonCompleteSlotId;
-            var slot1Id = SeasonCustomizationSlotId;
-            var slot2Id = SeasonSuperPrizeSlotId;
+            var slot0Id = activeSeason.Season.Id;
+            var slot1Id = GetSeasonSlotGuid(activeSeason.Season.Id, 1);
+            var slot2Id = GetSeasonSlotGuid(activeSeason.Season.Id, 2);
 
             var isPath1Complete = milestoneChallenge is not null
                 && progressByChallengeId.TryGetValue(milestoneChallenge.Id, out var milestoneProgress)
@@ -349,7 +437,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
             );
         }
 
-        return new ChallengesResponse(challengeRecords, seasonProgress.ActiveSeasonChallengeId ?? Guid.Empty);
+        return (new ChallengesResponse(challengeRecords, seasonProgress.ActiveSeasonChallengeId ?? Guid.Empty), hasUpdates);
     }
 
     public async Task<bool> SetActiveSeasonChallengeAsync(EarthDbContext earthDb, Guid profileId, Guid challengeId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
@@ -539,15 +627,15 @@ internal sealed partial class SeasonChallengeService : IDisposable
 
                 if (milestoneChallenge is not null && challenge.Id == milestoneChallenge.Id)
                 {
-                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, SeasonCustomizationSlotId, activeSeason.Season.EndDate));
+                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, GetSeasonSlotGuid(activeSeason.Season.Id, 1), activeSeason.Season.EndDate));
                 }
 
                 if (challenge.IsFinalSeasonChallenge || challenge.ObjectiveType is ObjectiveTypeEF.SeasonCapstone)
                 {
                     seasonProgress.IsCompleted = true;
                     seasonProgress.CompletedAt = now;
-                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, SeasonSuperPrizeSlotId, activeSeason.Season.EndDate));
-                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, SeasonCompleteSlotId, activeSeason.Season.EndDate));
+                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, GetSeasonSlotGuid(activeSeason.Season.Id, 2), activeSeason.Season.EndDate));
+                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, activeSeason.Season.Id, activeSeason.Season.EndDate));
                 }
 
                 await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, progress.CurrentCount, challenge.TotalThreshold, ChallengeCategoryEF.Season, cancellationToken);
@@ -655,8 +743,8 @@ internal sealed partial class SeasonChallengeService : IDisposable
                         seasonProgress.CompletedAt = now;
                     }
 
-                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, SeasonSuperPrizeSlotId, activeSeason.Season.EndDate));
-                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, SeasonCompleteSlotId, activeSeason.Season.EndDate));
+                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, GetSeasonSlotGuid(activeSeason.Season.Id, 2), activeSeason.Season.EndDate));
+                    earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, activeSeason.Season.Id, activeSeason.Season.EndDate));
                 }
 
                 await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, progress.CurrentCount, challenge.TotalThreshold, ChallengeCategoryEF.Season, cancellationToken);

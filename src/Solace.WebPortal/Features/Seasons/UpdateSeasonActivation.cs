@@ -60,7 +60,7 @@ public static partial class UpdateSeasonActivation
         {
             var otherActiveSeasons = await earthDb.Seasons
                 .AsTracking()
-                .Where(season => season.Id != season.Id && season.IsActive)
+                .Where(otherSeason => otherSeason.Id != command.SeasonId && otherSeason.IsActive)
                 .ToListAsync(cancellationToken);
 
             foreach (var other in otherActiveSeasons)
