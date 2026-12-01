@@ -17,8 +17,7 @@ internal static class TokenUtils
                 .AsTracking()
                 .FirstOrDefaultAsync(token => token.ProfileId == accountId && token.TokenId == tokenId, cancellationToken: cancellationToken);
 
-            if (token is null or DailyLoginTokenEF { Claimed: true } ||
-                token is DailyLoginTokenEF dailyLogin && dailyLogin.Date != DateOnly.FromDateTime(currentTime.UtcDateTime))
+            if (token is null)
             {
                 return null;
             }
@@ -91,9 +90,12 @@ internal static class TokenUtils
                 }
 
                 break;
-            case DailyLoginTokenEF { Claimed: false, } dailyLoginToken:
+            case ChallengeCompleteTokenEF challengeCompleteToken:
                 {
-                    await Rewards.FromDBRewardsModel(dailyLoginToken.Rewards).ToRedeemQueryAsync(earthDb, results, objectStore, accountId, currentTime, staticData);
+                    await earthDb.Tokens
+                        .OfType<ChallengeProgressTokenEF>()
+                        .Where(progressToken => progressToken.ProfileId == accountId && progressToken.ChallengeId == challengeCompleteToken.ChallengeId)
+                        .ExecuteDeleteAsync();
                 }
 
                 break;

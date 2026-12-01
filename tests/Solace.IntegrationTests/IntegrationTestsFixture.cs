@@ -3,7 +3,9 @@ using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Solace.Db.Earth;
+using Solace.EventBus.Client;
 using Solace.WebPortal.Common.Features.Roles;
 using Solace.WebPortal.Data;
 using TUnit.Core.Interfaces;
@@ -12,7 +14,7 @@ namespace Solace.IntegrationTests;
 
 public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposable
 {
-    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(20);
 
     public const string AccountEmail = "login.tests@solace.com";
     public const string AccountPassword = "aA1234$";
@@ -27,6 +29,7 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
     public HttpClient AuthServerClient { get; private set; } = null!;
     public HttpClient WebPortalClient { get; private set; } = null!;
     public HttpClient ApiClient { get; private set; } = null!;
+    public EventBusClient EventBus { get; private set; } = null!;
     public string? GenoaToken { get; set; }
 
     public async Task InitializeAsync()
@@ -57,6 +60,9 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
 
         await App.ResourceNotifications.WaitForResourceHealthyAsync("tappable-generator")
             .WaitAsync(DefaultTimeout);
+
+        var eventBusEndpoint = App.GetEndpoint("event-bus", "http").ToString();
+        EventBus = await EventBusClient.ConnectAsync(eventBusEndpoint, NullLogger.Instance);
 
         var webPortalConnectionString = await App.GetConnectionStringAsync("WebPortalDb");
         Debug.Assert(webPortalConnectionString is not null);
@@ -109,10 +115,18 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
 
     public async ValueTask DisposeAsync()
     {
-        ApiClient.Dispose();
-        WebPortalClient.Dispose();
-        AuthServerClient.Dispose();
+        if (EventBus is not null)
+        {
+            await EventBus.DisposeAsync();
+        }
 
-        await App.DisposeAsync();
+        ApiClient?.Dispose();
+        WebPortalClient?.Dispose();
+        AuthServerClient?.Dispose();
+
+        if (App is not null)
+        {
+            await App.DisposeAsync();
+        }
     }
 }

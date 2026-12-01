@@ -291,13 +291,13 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(state).IsEqualTo("Locked");
     }
 
-    [Test]
+    [Test, NotInParallel("profile_rubies")]
     public async Task Workshop_UnlockSlot_ValidPrice_UnlocksSlotAndSpendsRubies(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
         {
             var profile = await earthDb.Profiles.FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken);
-            profile.Rubies.Earned = Math.Max(profile.Rubies.Earned, 50);
+            profile.Rubies.Earned = int.Max(profile.Rubies.Earned, 50);
 
             var craftingSlots = await earthDb.CraftingSlots.FirstAsync(cs => cs.Id == _fixture.ProfileId, cancellationToken);
             craftingSlots.Slots[1].Locked = true;
