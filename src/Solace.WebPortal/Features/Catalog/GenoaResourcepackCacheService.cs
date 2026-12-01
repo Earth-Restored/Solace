@@ -99,6 +99,46 @@ public sealed partial class GenoaResourcepackCacheService : IDisposable
         }
     }
 
+    public async Task<Dictionary<string, byte[]>> GetResourcePackFilesByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken);
+
+        try
+        {
+            var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            var zip = await GetResourcePackLockedAsync(cancellationToken);
+            if (zip is null)
+            {
+                return result;
+            }
+
+            foreach (var entry in zip.Entries)
+            {
+                if (!entry.FullName.StartsWith(prefix, StringComparison.Ordinal) || entry.Length <= 0)
+                {
+                    continue;
+                }
+
+                var relativePath = entry.FullName[prefix.Length..];
+                if (string.IsNullOrEmpty(relativePath) || relativePath.EndsWith('/'))
+                {
+                    continue;
+                }
+
+                await using var entryStream = await entry.OpenAsync(FileAccess.Read, cancellationToken);
+                var bytes = new byte[entry.Length];
+                await entryStream.ReadExactlyAsync(bytes, cancellationToken);
+                result[relativePath] = bytes;
+            }
+
+            return result;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
     public void Dispose()
     {
         _cachedZip?.Dispose();

@@ -45,9 +45,11 @@ public static partial class GetUiTexture
         var texture = await resourcepackCache.GetResourcePackFileAsync($"textures/ui/{normalizedPath}", cancellationToken);
         if (texture is not null)
         {
+            httpContextAccessor.HttpContext!.Response.Headers.CacheControl = "no-cache";
             return TypedResults.File(texture, contentType: "image/png");
         }
 
+        httpContextAccessor.HttpContext!.Response.Headers.CacheControl = "no-store";
         return TypedResults.VirtualFile("/static/missing_texture.png", contentType: "image/png");
     }
 

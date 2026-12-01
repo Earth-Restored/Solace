@@ -20,6 +20,10 @@
 
 <PageTitle>@(Id is null ? "Create Season" : $"Season {Model.SeasonNumber}") - Solace</PageTitle>
 
+@{
+    var currentValidation = !isLoading ? SeasonValidator.Validate(Model.ToSaveCommand()) : null;
+}
+
 <div class="container my-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div class="d-flex align-items-center gap-2">
@@ -45,7 +49,7 @@
 
             @if (CanEdit)
             {
-                <button type="button" class="btn btn-success btn-sm" disabled="@(isLoading || isSaving)" @onclick="SaveSeasonAsync">
+                <button type="button" class="btn btn-success btn-sm" disabled="@(isLoading || isSaving || (currentValidation is not null && !currentValidation.IsValid))" title="@(currentValidation is not null && !currentValidation.IsValid ? "Fix validation issues before saving" : null)" @onclick="SaveSeasonAsync">
                     @if (isSaving)
                     {
                         <span class="spinner-border spinner-border-sm me-1" role="status"></span>
@@ -63,9 +67,25 @@
 
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert" style="white-space: pre-line;">
             <i class="bi bi-exclamation-triangle-fill me-2"></i>@errorMessage
             <button type="button" class="btn-close py-2" @onclick="() => errorMessage = null"></button>
+        </div>
+    }
+
+    @if (CanEdit && currentValidation is not null && !currentValidation.IsValid)
+    {
+        <div class="alert alert-warning py-2 small" role="alert">
+            <div class="fw-semibold mb-1">
+                <i class="bi bi-exclamation-circle-fill me-1"></i>
+                @currentValidation.Errors.Count validation @(currentValidation.Errors.Count == 1 ? "issue" : "issues") must be fixed before saving:
+            </div>
+            <ul class="mb-0 ps-3">
+                @foreach (var validationError in currentValidation.Errors)
+                {
+                    <li>@validationError</li>
+                }
+            </ul>
         </div>
     }
 
@@ -315,6 +335,8 @@
                                     var isMoving = _movingChallengeId == challenge.Id;
                                     var isLinkedPrerequisite = ConnectingTarget is not null && ConnectingTarget.PrerequisiteIds.Contains(challenge.Id);
                                     var wouldCycle = ConnectingTarget is not null && !isConnectionTarget && !isLinkedPrerequisite && WouldCreateCycle(ConnectingTarget.Id, challenge.Id);
+                                    IReadOnlyList<string>? nodeErrors = null;
+                                    var hasNodeErrors = currentValidation is not null && currentValidation.ChallengeErrors.TryGetValue(challenge.Id, out nodeErrors);
 
                                     var cardCss = "editor-node-card";
                                     if (isConnectionTarget)
@@ -337,12 +359,20 @@
                                     {
                                         cardCss += " is-cycle-blocked";
                                     }
+                                    else if (hasNodeErrors)
+                                    {
+                                        cardCss += " border-danger";
+                                    }
 
                                     <div class="editor-cell">
                                         <div class="@cardCss" @onclick="() => HandleNodeCardClick(challenge, wouldCycle)">
                                             <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
                                                 <span class="badge bg-dark">#@challenge.Order</span>
                                                 <div class="d-flex align-items-center gap-1">
+                                                    @if (hasNodeErrors && nodeErrors is not null)
+                                                    {
+                                                        <span class="badge bg-danger" title="@string.Join("\n", nodeErrors)"><i class="bi bi-exclamation-triangle-fill"></i></span>
+                                                    }
                                                     @if (challenge.PrerequisiteIds.Count >= 2)
                                                     {
                                                         <button type="button" class="badge border-0 @(challenge.PrerequisiteIsOr ? "bg-warning text-dark" : "bg-primary")" title="Click to toggle AND / OR prerequisite logic" disabled="@(!CanEdit)" @onclick:stopPropagation="true" @onclick="() => challenge.PrerequisiteIsOr = !challenge.PrerequisiteIsOr">
@@ -538,6 +568,18 @@
                 </div>
 
                 <div class="modal-body d-flex flex-column gap-3">
+                    @if (currentValidation is not null && currentValidation.ChallengeErrors.TryGetValue(challenge.Id, out var modalChallengeErrors))
+                    {
+                        <div class="alert alert-warning py-2 small mb-0">
+                            <ul class="mb-0 ps-3">
+                                @foreach (var modalError in modalChallengeErrors)
+                                {
+                                    <li>@modalError</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+
                     <div class="row g-2">
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold mb-1">Objective Type</label>
@@ -593,7 +635,7 @@
                         </div>
 
                         @{
-                            var otherChallenges = Model.Challenges.Where(challenge => challenge.Id != challenge.Id).OrderBy(challenge => challenge.Order).ToList();
+                            var otherChallenges = Model.Challenges.Where(other => other.Id != challenge.Id).OrderBy(other => other.Order).ToList();
                         }
                         @if (otherChallenges.Count is 0)
                         {
@@ -787,7 +829,7 @@
 
     private int BoardRowCount => Model.Challenges.Count is 0
         ? 1
-        : (Model.Challenges.Max(challenge => challenge.Order) / SeasonUtils.Columns) + 2;
+        : int.Min((Model.Challenges.Max(challenge => challenge.Order) / SeasonUtils.Columns) + 2, (SeasonValidator.MaxChallengeOrder / SeasonUtils.Columns) + 1);
 
     protected override async Task OnInitializedAsync()
     {
@@ -940,7 +982,7 @@
 
     private void HandleEmptyCellClick(int order)
     {
-        if (!CanEdit || order < 1)
+        if (!CanEdit || order < 1 || order > SeasonValidator.MaxChallengeOrder)
         {
             return;
         }
@@ -1098,6 +1140,11 @@
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
             var bytes = ms.ToArray();
+            if (!SeasonValidator.IsValidPng(bytes))
+            {
+                _textureErrorMessage = $"'{file.Name}' is not a valid PNG image.";
+                return;
+            }
 
             Model.TextureOverrides[fileName] = bytes;
             Model.TexturePreviewDataUrls[fileName] = $"data:image/png;base64,{Convert.ToBase64String(bytes)}";
@@ -1178,8 +1225,15 @@
 
         try
         {
-            isSaving = true;
             var command = Model.ToSaveCommand();
+            var validation = SeasonValidator.Validate(command);
+            if (!validation.IsValid)
+            {
+                errorMessage = string.Join("\n", validation.Errors);
+                return;
+            }
+
+            isSaving = true;
 
             HttpResponseMessage response;
             if (Id is { } seasonId)

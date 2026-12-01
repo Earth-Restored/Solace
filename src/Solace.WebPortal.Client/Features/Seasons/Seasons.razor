@@ -19,7 +19,6 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2>Seasons & Challenges</h2>
-            <p class="text-muted mb-0">Manage Minecraft Earth seasons and DAG challenge progression.</p>
         </div>
         <div class="d-flex gap-2 align-items-center">
             @if (hasUpdateAvailable)
@@ -67,7 +66,7 @@
     {
         @if (!string.IsNullOrEmpty(actionErrorMessage))
         {
-            <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+            <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert" style="white-space: pre-line;">
                 @actionErrorMessage
                 <button type="button" class="btn-close py-2" @onclick="() => actionErrorMessage = null"></button>
             </div>
@@ -134,6 +133,18 @@
 
                                 @if (HasPermission(Permissions.EditSeasonsAndChallenges))
                                 {
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(copyingSeasonId == season.Id)" @onclick="() => CopySeasonAsync(season)">
+                                        @if (copyingSeasonId == season.Id)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-copy me-1"></i>
+                                        }
+                                        Copy
+                                    </button>
+
                                     @if (season.IsActive)
                                     {
                                         <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenActivationModal(season)">
@@ -188,7 +199,7 @@
                 <div class="modal-body">
                     @if (!string.IsNullOrEmpty(activationErrorMessage))
                     {
-                        <div class="alert alert-danger py-2 small mb-3">@activationErrorMessage</div>
+                        <div class="alert alert-danger py-2 small mb-3" style="white-space: pre-line;">@activationErrorMessage</div>
                     }
 
                     @if (otherActive is not null)
@@ -334,6 +345,7 @@
     private bool isSavingActivation;
     private string? activationErrorMessage;
     private Guid? disablingSeasonId;
+    private Guid? copyingSeasonId;
 
     private SeasonPreviewDto? deleteTargetSeason;
     private bool isDeletingSeason;
@@ -409,6 +421,34 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    private async Task CopySeasonAsync(SeasonPreviewDto season)
+    {
+        try
+        {
+            copyingSeasonId = season.Id;
+            actionErrorMessage = null;
+
+            using var response = await Http.PostAsync($"api/seasons/{season.Id}/copy", null);
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadDataAsync();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                actionErrorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to copy season." : error.Trim('"');
+            }
+        }
+        catch (Exception exception)
+        {
+            actionErrorMessage = $"Failed to copy season: {exception.Message}";
+        }
+        finally
+        {
+            copyingSeasonId = null;
         }
     }
 

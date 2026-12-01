@@ -1,19 +1,15 @@
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Common;
 using Solace.Db.Earth.Models.ResourcePacks;
+using Solace.StaticData;
 using Solace.WebPortal.Common.Features.Seasons;
 
 namespace Solace.WebPortal.Features.Seasons;
 
-internal static partial class SeasonUtils
+internal static class SeasonUtils
 {
-    public const int MaxTextureFileSizeBytes = 2 * 1024 * 1024; // 2 MB
-
-    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-
     public static Task<int> DeactivateExpiredSeasonsAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
@@ -27,141 +23,56 @@ internal static partial class SeasonUtils
                 cancellationToken);
     }
 
-    public static string? ValidateSaveCommand(SaveSeasonCommand command)
+    public static string? ValidateSaveCommand(SaveSeasonCommand command, StaticDataProvider staticData)
     {
-        if (command.SeasonNumber < 1)
-        {
-            return "Season number must be at least 1.";
-        }
+        var result = SeasonValidator.Validate(command);
+        List<string> errors = [.. result.Errors];
 
-        var challengeIds = new HashSet<Guid>();
-        var usedOrders = new HashSet<int>();
+        if (command.ExclusiveRewards is not null)
+        {
+            ValidateCatalogItems(command.ExclusiveRewards, "Season exclusive rewards", staticData, errors);
+        }
 
         foreach (var challenge in command.Challenges)
         {
-            if (challenge.Id == Guid.Empty)
+            var label = $"Challenge #{challenge.Order}";
+
+            if (challenge.ObjectiveTarget is { } targetId && !staticData.Catalog.ItemsCatalog.TryGetItem(targetId, out _))
             {
-                return "Every challenge must have a valid ID.";
+                errors.Add($"{label} references an unknown objective target item ({targetId}).");
             }
 
-            if (!challengeIds.Add(challenge.Id))
+            if (challenge.Rewards is not null)
             {
-                return $"Duplicate challenge ID detected: {challenge.Id}.";
-            }
-
-            if (challenge.Order < 1)
-            {
-                return "Challenge position (order) must be at least 1 (slot 0 is reserved).";
-            }
-
-            if (!usedOrders.Add(challenge.Order))
-            {
-                return $"Multiple challenges cannot occupy the same grid slot (#{challenge.Order}).";
-            }
-
-            if (challenge.TotalThreshold < 1)
-            {
-                return $"Challenge #{challenge.Order} threshold must be at least 1.";
-            }
-
-            if (!Enum.IsDefined(challenge.ObjectiveType))
-            {
-                return $"Challenge #{challenge.Order} has an invalid objective type.";
+                ValidateCatalogItems(challenge.Rewards, label, staticData, errors);
             }
         }
 
-        var prereqsById = new Dictionary<Guid, IReadOnlyList<Guid>>(command.Challenges.Count);
-        foreach (var challenge in command.Challenges)
-        {
-            foreach (var prereqId in challenge.PrerequisiteIds)
-            {
-                if (prereqId == challenge.Id)
-                {
-                    return $"Challenge #{challenge.Order} cannot depend on itself.";
-                }
-
-                if (!challengeIds.Contains(prereqId))
-                {
-                    return $"Challenge #{challenge.Order} references a prerequisite that does not exist in this season.";
-                }
-            }
-
-            prereqsById[challenge.Id] = challenge.PrerequisiteIds;
-        }
-
-        if (HasCycle(prereqsById))
-        {
-            return "Challenge prerequisites contain a circular dependency.";
-        }
-
-        if (command.TextureOverrides is not null)
-        {
-            foreach (var (fileName, data) in command.TextureOverrides)
-            {
-                if (!TextureFileNameRegex().IsMatch(fileName))
-                {
-                    return $"Invalid texture filename '{fileName}'. Only .png filenames with letters, digits, underscores, and hyphens are allowed.";
-                }
-
-                if (data is null or [])
-                {
-                    return $"Texture '{fileName}' is empty.";
-                }
-
-                if (data.Length > MaxTextureFileSizeBytes)
-                {
-                    return $"Texture '{fileName}' exceeds the maximum allowed size of 2 MB.";
-                }
-
-                if (data.Length < PngSignature.Length || !data.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature))
-                {
-                    return $"Texture '{fileName}' is not a valid PNG image.";
-                }
-            }
-        }
-
-        return null;
+        return errors.Count > 0 ? string.Join("\n", errors) : null;
     }
 
-    private static bool HasCycle(Dictionary<Guid, IReadOnlyList<Guid>> prereqsById)
+    public static async Task<string?> ValidateSeasonForActivationAsync(EarthDbContext earthDb, SeasonEF season, StaticDataProvider staticData, CancellationToken cancellationToken)
     {
-        // 0 = unvisited, 1 = visiting, 2 = visited
-        var state = new Dictionary<Guid, int>(prereqsById.Count);
+        var preview = await ToPreviewDtoAsync(earthDb, season, cancellationToken);
+        var command = new SaveSeasonCommand(
+            preview.SeasonNumber,
+            preview.Translations,
+            preview.ExclusiveRewards,
+            preview.Challenges
+        );
 
-        bool Dfs(Guid id)
+        return ValidateSaveCommand(command, staticData);
+    }
+
+    private static void ValidateCatalogItems(SeasonRewardsDto rewards, string ownerLabel, StaticDataProvider staticData, List<string> errors)
+    {
+        foreach (var item in rewards.Items)
         {
-            if (state.TryGetValue(id, out var s))
+            if (item.Id != Guid.Empty && !staticData.Catalog.ItemsCatalog.TryGetItem(item.Id, out _))
             {
-                return s == 1;
-            }
-
-            state[id] = 1;
-
-            if (prereqsById.TryGetValue(id, out var prereqs))
-            {
-                foreach (var prereq in prereqs)
-                {
-                    if (Dfs(prereq))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            state[id] = 2;
-
-            return false;
-        }
-
-        foreach (var id in prereqsById.Keys)
-        {
-            if (Dfs(id))
-            {
-                return true;
+                errors.Add($"{ownerLabel} references an unknown reward item ({item.Id}).");
             }
         }
-
-        return false;
     }
 
     public static async Task<List<SeasonPreviewDto>> ToPreviewDtosAsync(EarthDbContext earthDb, IReadOnlyList<SeasonEF> seasons, CancellationToken cancellationToken)
@@ -575,7 +486,4 @@ internal static partial class SeasonUtils
             [.. rewards.Buildplates],
             [.. rewards.PersonaItems]
         );
-
-    [GeneratedRegex(@"^[a-zA-Z0-9_\-]+\.png$", RegexOptions.None, matchTimeoutMilliseconds: 200)]
-    private static partial Regex TextureFileNameRegex();
 }

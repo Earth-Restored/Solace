@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.EventBus.Client;
+using Solace.StaticData;
 using Solace.WebPortal.Common;
 using Solace.WebPortal.Common.Features.Seasons;
 
@@ -24,11 +25,12 @@ public static partial class CreateSeason
         Command command,
         EarthDbContext earthDb,
         EventBusClient eventBus,
+        StaticDataProvider staticData,
         CancellationToken cancellationToken
     )
     {
         var body = command.Body;
-        if (SeasonUtils.ValidateSaveCommand(body) is { } validationError)
+        if (SeasonUtils.ValidateSaveCommand(body, staticData) is { } validationError)
         {
             return TypedResults.BadRequest(validationError);
         }

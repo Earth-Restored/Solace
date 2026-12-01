@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Solace.Db.Earth;
 using Solace.EventBus.Client;
+using Solace.StaticData;
 using Solace.WebPortal.Common;
 using Solace.WebPortal.Common.Features.Seasons;
 
@@ -23,6 +24,7 @@ public static partial class UpdateSeasonActivation
         Command command,
         EarthDbContext earthDb,
         EventBusClient eventBus,
+        StaticDataProvider staticData,
         CancellationToken cancellationToken
     )
     {
@@ -58,6 +60,11 @@ public static partial class UpdateSeasonActivation
 
         if (body.IsActive)
         {
+            if (await SeasonUtils.ValidateSeasonForActivationAsync(earthDb, season, staticData, cancellationToken) is { } validationError)
+            {
+                return TypedResults.BadRequest($"Cannot activate season because it has validation errors:\n{validationError}");
+            }
+
             var otherActiveSeasons = await earthDb.Seasons
                 .AsTracking()
                 .Where(otherSeason => otherSeason.Id != command.SeasonId && otherSeason.IsActive)
