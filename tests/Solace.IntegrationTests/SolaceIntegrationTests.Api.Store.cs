@@ -76,7 +76,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(purchaseV2Response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Test]
+    [Test, NotInParallel("profile_rubies")]
     public async Task Store_PurchaseV2_InventoryItem_DeductsRubiesAndAddsItems(CancellationToken cancellationToken)
     {
         var storeItemId = Guid.NewGuid();

@@ -291,7 +291,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(state).IsEqualTo("Locked");
     }
 
-    [Test]
+    [Test, NotInParallel("profile_rubies")]
     public async Task Workshop_UnlockSlot_ValidPrice_UnlocksSlotAndSpendsRubies(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))

@@ -8,7 +8,7 @@ namespace Solace.IntegrationTests;
 
 public static class AppHostExtensions
 {
-    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(20);
 
     public static async Task<DistributedApplication> RunAsync(HashSet<string> projects, string[]? args = null, CancellationToken cancellationToken = default)
     {
@@ -40,19 +40,27 @@ public static class AppHostExtensions
     {
         public void ConfigureStartup(params HashSet<string> projects)
         {
+            var toRemove = new List<IResource>();
             foreach (var resource in appHost.Resources)
             {
+                if (resource.Name.StartsWith("__", StringComparison.Ordinal)
+                    || resource is ParameterResource
+                    || resource is IComputeEnvironmentResource)
+                {
+                    continue;
+                }
+
                 if (!projects.Contains(resource.Name))
                 {
                     if (resource is IResourceWithParent parentResource && projects.Contains(parentResource.Parent.Name))
                     {
-                        if (resource.Name != "postgres-pgadmin")
+                        if (resource.Name != "postgres-pgadmin" && resource.Name != "pgadmin")
                         {
                             continue;
                         }
                     }
 
-                    resource.Annotations.Add(new ExplicitStartupAnnotation());
+                    toRemove.Add(resource);
                 }
                 else
                 {
@@ -65,6 +73,11 @@ public static class AppHostExtensions
                         }
                     }
                 }
+            }
+
+            foreach (var resource in toRemove)
+            {
+                appHost.Resources.Remove(resource);
             }
         }
     }

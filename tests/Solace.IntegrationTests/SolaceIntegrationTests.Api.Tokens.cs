@@ -38,7 +38,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Test]
+    [Test, NotInParallel("profile_rubies")]
     public async Task Tokens_Redeem_ValidLevelUpToken_GivesRewardsAndDeletesToken(CancellationToken cancellationToken)
     {
         Guid testTokenId;

@@ -34,51 +34,58 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(locationType).IsNotNull();
     }
 
-    [Test]
+    [Test, NotInParallel("profile_rubies")]
     public async Task Tappables_Redeem_ValidTappable_GivesRewardsAndPreventsDoubleRedeem(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
 
-        using var locationsResponse = await client.GetAsync("/1/api/v1.1/locations/50.0/14.0", cancellationToken);
-        await Assert.That(locationsResponse).IsOk();
-
-        var locationsJson = await locationsResponse.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
-        var locationsResult = (locationsJson!["result"] ?? locationsJson["Result"]) as JsonObject;
-        var activeLocations = (locationsResult!["activeLocations"] ?? locationsResult["ActiveLocations"]) as JsonArray;
-        await Assert.That(activeLocations).IsNotNull();
-
         JsonObject? tappableToRedeem = null;
         var now = DateTimeOffset.UtcNow;
-        foreach (var locationNode in activeLocations!)
-        {
-            if (locationNode is JsonObject locObj)
-            {
-                var locType = (locObj["type"] ?? locObj["Type"])?.GetValue<string>();
-                if (string.Equals(locType, "TAPPABLE", StringComparison.OrdinalIgnoreCase))
-                {
-                    var spawnTimeStr = (locObj["spawnTime"] ?? locObj["SpawnTime"])?.GetValue<string>();
-                    var expStr = (locObj["expirationTime"] ?? locObj["ExpirationTime"])?.GetValue<string>();
 
-                    if (spawnTimeStr is not null && expStr is not null
-                        && DateTimeOffset.TryParse(spawnTimeStr, System.Globalization.CultureInfo.InvariantCulture, out var st)
-                        && DateTimeOffset.TryParse(expStr, System.Globalization.CultureInfo.InvariantCulture, out var exp)
-                        && st <= now && exp > now)
+        for (var tileAttempt = 0; tileAttempt < 10 && tappableToRedeem is null; tileAttempt++)
+        {
+            var queryLat = (50.0 + tileAttempt * 0.01).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var queryLon = (14.0 + tileAttempt * 0.01).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            using var locationsResponse = await client.GetAsync($"/1/api/v1.1/locations/{queryLat}/{queryLon}", cancellationToken);
+            await Assert.That(locationsResponse).IsOk();
+
+            var locationsJson = await locationsResponse.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+            var locationsResult = (locationsJson!["result"] ?? locationsJson["Result"]) as JsonObject;
+            var activeLocations = (locationsResult!["activeLocations"] ?? locationsResult["ActiveLocations"]) as JsonArray;
+            await Assert.That(activeLocations).IsNotNull();
+
+            foreach (var locationNode in activeLocations!)
+            {
+                if (locationNode is JsonObject locObj)
+                {
+                    var locType = (locObj["type"] ?? locObj["Type"])?.GetValue<string>();
+                    if (string.Equals(locType, "TAPPABLE", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var spawnTimeStr = (locObj["spawnTime"] ?? locObj["SpawnTime"])?.GetValue<string>();
+                        var expStr = (locObj["expirationTime"] ?? locObj["ExpirationTime"])?.GetValue<string>();
+
+                        if (spawnTimeStr is not null && expStr is not null
+                            && DateTimeOffset.TryParse(spawnTimeStr, System.Globalization.CultureInfo.InvariantCulture, out var st)
+                            && DateTimeOffset.TryParse(expStr, System.Globalization.CultureInfo.InvariantCulture, out var exp)
+                            && st <= now && exp > now)
+                        {
+                            tappableToRedeem = locObj;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (tappableToRedeem is null)
+            {
+                foreach (var locationNode in activeLocations!)
+                {
+                    if (locationNode is JsonObject locObj && string.Equals((locObj["type"] ?? locObj["Type"])?.GetValue<string>(), "TAPPABLE", StringComparison.OrdinalIgnoreCase))
                     {
                         tappableToRedeem = locObj;
                         break;
                     }
-                }
-            }
-        }
-
-        if (tappableToRedeem is null)
-        {
-            foreach (var locationNode in activeLocations!)
-            {
-                if (locationNode is JsonObject locObj && string.Equals((locObj["type"] ?? locObj["Type"])?.GetValue<string>(), "TAPPABLE", StringComparison.OrdinalIgnoreCase))
-                {
-                    tappableToRedeem = locObj;
-                    break;
                 }
             }
         }
