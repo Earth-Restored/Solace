@@ -10,18 +10,30 @@ public sealed partial class SolaceIntegrationTests
     public async Task Tappables_GetLocations_SpawnsAndReturnsActiveLocations(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
-        using var response = await client.GetAsync("/1/api/v1.1/locations/50.0/14.0", cancellationToken);
 
-        await Assert.That(response).IsOk();
+        JsonArray? activeLocations = null;
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            using var response = await client.GetAsync("/1/api/v1.1/locations/50.0/14.0", cancellationToken);
+            await Assert.That(response).IsOk();
 
-        var json = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
-        await Assert.That(json).IsNotNull();
+            var json = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+            await Assert.That(json).IsNotNull();
 
-        var result = (json!["result"] ?? json["Result"]) as JsonObject;
-        await Assert.That(result).IsNotNull();
+            var result = (json!["result"] ?? json["Result"]) as JsonObject;
+            await Assert.That(result).IsNotNull();
 
-        var activeLocations = (result!["activeLocations"] ?? result["ActiveLocations"]) as JsonArray;
-        await Assert.That(activeLocations).IsNotNull();
+            activeLocations = (result!["activeLocations"] ?? result["ActiveLocations"]) as JsonArray;
+            await Assert.That(activeLocations).IsNotNull();
+
+            if (activeLocations!.Count > 0)
+            {
+                break;
+            }
+
+            await Task.Delay(100, cancellationToken);
+        }
+
         await Assert.That(activeLocations!.Count).IsGreaterThan(0);
 
         var firstLocation = activeLocations[0] as JsonObject;

@@ -3,8 +3,11 @@ using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using OData2Linq;
+using Solace.AuthServer.Features.PlayfabApi.Skins;
 using Solace.Common.Asp.Json;
+using Solace.Db.Earth;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 
@@ -13,6 +16,8 @@ namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 [MapGroup<PlayfabApiGroup>]
 public sealed partial class Search(
     CatalogService catalog,
+    SkinPackService skinPackService,
+    IDbContextFactory<EarthDbContext> earthDbFactory,
     IHttpContextAccessor httpContextAccessor,
     ILogger<Search> logger
 )
@@ -41,7 +46,11 @@ public sealed partial class Search(
             var filter = query.Filter
                 .Replace("platforms/any(tp: tp eq 'android.googleplay' and tp eq 'title.earth')", "platforms/any(tp: tp eq 'android.googleplay') and platforms/any(tp: tp eq 'title.earth')");
 
-            var itemsQueryOData = await catalog.CreateItemsQueryAsync(cancellationToken);
+            var customSkinItems = await skinPackService.GetMatchingCatalogItemsAsync(filter, earthDbFactory, cancellationToken);
+            var itemsQueryOData = await catalog.CreateItemsQueryAsync(
+                customSkinItems.Count > 0 ? customSkinItems : null,
+                cancellationToken
+            );
 
             itemsQueryOData = itemsQueryOData.Filter(filter);
 
