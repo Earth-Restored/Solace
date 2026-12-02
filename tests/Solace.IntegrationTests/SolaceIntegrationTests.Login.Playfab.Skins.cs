@@ -78,7 +78,8 @@ public sealed partial class SolaceIntegrationTests
         }
         finally
         {
-            await earthDb.Profiles.Where(profile => profile.Id == profile.Id).ExecuteDeleteAsync(cancellationToken);
+            var profileId = profile.Id;
+            await earthDb.Profiles.Where(p => p.Id == profileId).ExecuteDeleteAsync(cancellationToken);
         }
     }
 
@@ -293,7 +294,8 @@ public sealed partial class SolaceIntegrationTests
         }
         finally
         {
-            await earthDb.Profiles.Where(p => p.Id == profile.Id).ExecuteDeleteAsync(cancellationToken);
+            var profileId = profile.Id;
+            await earthDb.Profiles.Where(p => p.Id == profileId).ExecuteDeleteAsync(cancellationToken);
         }
     }
 
@@ -337,7 +339,8 @@ public sealed partial class SolaceIntegrationTests
         }
         finally
         {
-            await earthDb.Profiles.Where(p => p.Id == profile.Id).ExecuteDeleteAsync(cancellationToken);
+            var profileId = profile.Id;
+            await earthDb.Profiles.Where(p => p.Id == profileId).ExecuteDeleteAsync(cancellationToken);
         }
     }
 
