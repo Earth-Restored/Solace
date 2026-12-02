@@ -1,8 +1,8 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 
@@ -14,12 +14,12 @@ public sealed partial class GetPublishedItem(
     IHttpContextAccessor httpContextAccessor
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Query(
         string? ItemId
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         CatalogItem Item
     );

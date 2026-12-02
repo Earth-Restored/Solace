@@ -58,16 +58,6 @@ internal sealed partial class Program2
     {
         var builder = WebApplication.CreateSlimBuilder(args);
 
-        builder.Services.ConfigureHttpJsonOptions(options =>
-        {
-            options.SerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
-            {
-                Modifiers = {
-                    Common.Asp.Json.ForcePascalCaseAttribute.PascalCaseModifier,
-                },
-            };
-        });
-
         var earthDbConnectionString = builder.Configuration.GetConnectionString("EarthDb");
 
         Debug.Assert(earthDbConnectionString is not null);

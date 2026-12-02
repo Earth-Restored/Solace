@@ -1,9 +1,9 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Solace.Common.Asp.Auth;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Client;
 
@@ -16,24 +16,24 @@ public sealed partial class GetUserPublisherData(
     ILogger<GetUserPublisherData> logger
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         RequestEntity Entity,
         string[] Keys
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         PublisherData Data,
         int DataVersion
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record PublisherData(
         PlayFabCommerceEnabled PlayFabCommerceEnabled
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record PlayFabCommerceEnabled(
         string Value,
         string LastUpdated,

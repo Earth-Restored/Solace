@@ -1,10 +1,10 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 using Solace.Common.Asp.Auth;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Authentication;
 
@@ -18,12 +18,12 @@ public sealed partial class GetEntityToken(
     ILogger<GetEntityToken> logger
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         RequestEntity Entity
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         string EntityToken,
         DateTime TokenExpiration,

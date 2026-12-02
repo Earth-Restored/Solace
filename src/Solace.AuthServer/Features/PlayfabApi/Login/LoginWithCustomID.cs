@@ -1,7 +1,7 @@
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Login;
 
@@ -10,7 +10,7 @@ namespace Solace.AuthServer.Features.PlayfabApi.Login;
 [MapGroup<PlayfabApiGroup>]
 public static partial class LoginWithCustomID
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         string TitleId,
         object? EncryptedRequest,

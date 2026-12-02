@@ -4,7 +4,6 @@ using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Solace.Common.Asp.Auth;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Objects;
 
@@ -17,14 +16,14 @@ public sealed partial class SetObjects(
     ILogger<SetObjects> logger
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         RequestEntity Entity,
         int? ExpectedProfileVersion,
         RequestObject[] Objects
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record RequestObject(
         DataObject DataObject,
         object? DeleteObject,

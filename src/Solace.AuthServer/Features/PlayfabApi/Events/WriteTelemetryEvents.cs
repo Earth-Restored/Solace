@@ -1,7 +1,7 @@
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Events;
 
@@ -10,12 +10,12 @@ namespace Solace.AuthServer.Features.PlayfabApi.Events;
 [MapGroup<PlayfabApiGroup>]
 public static partial class WriteTelemetryEvents
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         TelemetryEvent[] Events
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record TelemetryEvent(
         RequestEntity Entity,
         string EventNamespace,
@@ -26,13 +26,13 @@ public static partial class WriteTelemetryEvents
         object? PayloadJSON
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Payload(
         object? Measurements,
         Dictionary<string, object> Properties
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         IEnumerable<string> AssignedEventIds
     );

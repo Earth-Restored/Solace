@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Solace.AuthServer.Features.Common;
 using Solace.Common.Asp.Auth;
-using Solace.Common.Asp.Json;
 using Solace.Db.Earth;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Login;
@@ -21,7 +20,7 @@ public sealed partial class LoginWithXbox(
     ILogger<LoginWithXbox> logger
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         string TitleId,
         object? EncryptedRequest,
@@ -30,7 +29,7 @@ public sealed partial class LoginWithXbox(
         string XboxToken
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         string SessionTicket,
         Guid PlayFabId,
@@ -42,14 +41,14 @@ public sealed partial class LoginWithXbox(
         TreatmentAssignment TreatmentAssignment
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record SettingsForUser(
         bool NeedsAttribution,
         bool GatherDeviceInfo,
         bool GatherFocusInfo
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record InfoResultPayload(
         AccountInfo AccountInfo,
         object[] UserInventory,
@@ -59,7 +58,7 @@ public sealed partial class LoginWithXbox(
         PlayerProfile PlayerProfile
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record AccountInfo(
         Guid PlayFabId,
         DateTime Created,
@@ -68,7 +67,7 @@ public sealed partial class LoginWithXbox(
         XboxInfo XboxInfo
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record TitleInfo(
         string Origination,
         DateTime Created,
@@ -78,27 +77,27 @@ public sealed partial class LoginWithXbox(
         ResponseEntity TitlePlayerAccount
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record XboxInfo(
         Guid XboxUserId,
         string XboxUserSandbox
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record PlayerProfile(
         string PublisherId,
         string TitleId,
         Guid PlayerId
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record EntityTokenR(
         string EntityToken,
         DateTime TokenExpiration,
         ResponseEntity Entity
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record TreatmentAssignment(
         object[] Variants,
         object[] Variables

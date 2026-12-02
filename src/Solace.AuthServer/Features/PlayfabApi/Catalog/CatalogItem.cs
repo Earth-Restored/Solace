@@ -1,10 +1,9 @@
 using System.Text.Json.Serialization;
 using Solace.AuthServer.Utils;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 
-[ForcePascalCase]
+[JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
 [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 public sealed record CatalogItem(
     CatalogItem.Entity SourceEntity,
@@ -35,25 +34,25 @@ public sealed record CatalogItem(
     string? ETag = null
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Entity(
         string Id,
         string Type,
         string TypeString
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record AlternateId(
         string Type,
         Guid Value
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record KeywordValues(
         IEnumerable<string> Values
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Image(
         Guid Id,
         string Tag,
@@ -61,25 +60,25 @@ public sealed record CatalogItem(
         string Url
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record ItemReference(
         Guid Id,
         int Amount
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record PriceR(
         PriceR.Price[] Prices,
         PriceR.Price[] RealPrices
     )
     {
-        [ForcePascalCase]
+        [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
         public sealed record Price(
             CurrencyAmount[] Amounts
         );
     }
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record CurrencyAmount(
         Guid CurrencyId,
         Guid Id,
@@ -87,7 +86,7 @@ public sealed record CatalogItem(
         int Amount
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record QueryManifestContent(
         Guid Id,
         string Url,

@@ -1,10 +1,10 @@
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 using Solace.AuthServer.Features.Common;
 using Solace.Common.Asp.Auth;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.XboxLive.Auth;
 
@@ -16,14 +16,14 @@ public sealed partial class AuthenticateTitle(
     IOptions<AuthSettings> authSettingsOption
 )
 {
-    [ForcePascalCase] // [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)] does not work currently, throws ArgumentOutOfRangeException
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         Command.PropertiesR Properties,
         string RelyingParty,
         string TokenType
     )
     {
-        [ForcePascalCase] // [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)] does not work currently, throws ArgumentOutOfRangeException
+        [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
         public sealed record PropertiesR(
             string AuthMethod,
             string DeviceToken,
@@ -32,7 +32,7 @@ public sealed partial class AuthenticateTitle(
         );
     }
 
-    [ForcePascalCase] // [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)] does not work currently, throws ArgumentOutOfRangeException
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         string IssueInstant,
         string NotAfter,

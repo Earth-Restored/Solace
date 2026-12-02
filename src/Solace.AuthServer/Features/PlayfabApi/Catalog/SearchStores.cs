@@ -1,7 +1,7 @@
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 
@@ -10,7 +10,7 @@ namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 [MapGroup<PlayfabApiGroup>]
 public static partial class SearchStores
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         object[] Stores,
         string ConfigurationName,

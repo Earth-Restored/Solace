@@ -1,9 +1,9 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Solace.Common.Asp.Auth;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Client;
 
@@ -16,17 +16,17 @@ public sealed partial class GetPlayerStatistics(
     ILogger<GetPlayerStatistics> logger
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Query(
         string[] StatisticNames
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         IEnumerable<Statistic> Statistics
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Statistic(
         string StatisticName,
         long Value

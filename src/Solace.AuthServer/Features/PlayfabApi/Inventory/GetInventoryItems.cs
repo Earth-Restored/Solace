@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Inventory;
 
@@ -11,17 +10,17 @@ namespace Solace.AuthServer.Features.PlayfabApi.Inventory;
 [MapGroup<PlayfabApiGroup>]
 public static partial class GetInventoryItems
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Query(
         ReceiptData ReceiptData
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record ReceiptData(
         string DeviceId
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public sealed record Response(
         object[] Items,

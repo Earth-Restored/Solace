@@ -1,7 +1,7 @@
+using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Inventory;
 
@@ -12,13 +12,13 @@ public static partial class GetVirtualCurrencies
 {
     public sealed record Query;
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         Currency[] Currencies,
         object[] Items
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Currency(
         Guid CurrencyId,
         long Amount,

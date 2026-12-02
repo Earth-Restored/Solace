@@ -1,6 +1,4 @@
-using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json.Serialization;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Common;
 

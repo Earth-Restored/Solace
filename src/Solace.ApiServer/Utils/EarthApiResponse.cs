@@ -8,7 +8,7 @@ internal sealed class EarthApiResponse
 
     public EarthApiResponse(EarthUpdatesResponse? updates)
     {
-        Updates = updates?.Map.ToDictionary();
+        Updates = updates?.Map.ToDictionary(StringComparer.Ordinal);
     }
 }
 
@@ -25,6 +25,6 @@ internal sealed class EarthApiResponse<TResult>
     public EarthApiResponse(TResult? results, EarthUpdatesResponse? updates)
     {
         Result = results;
-        Updates = updates?.Map.ToDictionary();
+        Updates = updates?.Map.ToDictionary(StringComparer.Ordinal);
     }
 }

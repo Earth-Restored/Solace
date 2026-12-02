@@ -1,8 +1,8 @@
-using Solace.Common.Asp.Json;
+using System.Text.Json.Serialization;
 
 namespace Solace.AuthServer.Features.PlayfabApi;
 
-[ForcePascalCase]
+[JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
 public sealed record RequestEntity(
     Guid? Id,
     string Type

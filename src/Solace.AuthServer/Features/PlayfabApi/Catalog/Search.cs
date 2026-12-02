@@ -4,7 +4,6 @@ using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using OData2Linq;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 
@@ -17,7 +16,7 @@ public sealed partial class Search(
     ILogger<Search> logger
 )
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public sealed record Response(
         IEnumerable<CatalogItem> Items,

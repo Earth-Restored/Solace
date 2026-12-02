@@ -5,7 +5,6 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Solace.Buildplate.Connector.Model;
 using Solace.Buildplate.Model;
-using Solace.Common.Utils;
 using Solace.EventBus.Client;
 
 namespace Solace.Buildplate.Launcher;

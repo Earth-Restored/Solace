@@ -1,7 +1,4 @@
-using System.Diagnostics;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
@@ -10,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using Solace.Buildplate.Common;
 using Solace.Buildplate.Connector.Model;
 using Solace.Common;
-using Solace.Common.Utils;
 using Solace.EventBus.Client;
 
 namespace Solace.Buildplate.Launcher;

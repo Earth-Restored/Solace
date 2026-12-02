@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Solace.Common.Asp.Json;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Inventory;
 
@@ -11,25 +10,25 @@ namespace Solace.AuthServer.Features.PlayfabApi.Inventory;
 [MapGroup<PlayfabApiGroup>]
 public static partial class RedeemOffer
 {
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Command(
         MarketplaceData MarketplaceData,
         string TargetMarketplace
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record MarketplaceData(
         string XboxToken,
         [property: JsonPropertyName("userId")] string UserId
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Response(
         RedeemedOffer[] Succeeded,
         object[] Failed
     );
 
-    [ForcePascalCase]
+    [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record RedeemedOffer(
         string OfferId,
         DateTime RedeemTimeStamp,
