@@ -227,7 +227,8 @@ public sealed partial class SolaceIntegrationTests
 
         var challenges = (result!["challenges"] ?? result["Challenges"]) as JsonObject;
         await Assert.That(challenges).IsNotNull();
-        await Assert.That(challenges!.Count).IsEqualTo(0);
+        var seasonChallengeCount = CountSeasonChallenges(challenges!);
+        await Assert.That(seasonChallengeCount).IsEqualTo(0);
 
         var activeChallengeId = (result["activeSeasonChallenge"] ?? result["ActiveSeasonChallenge"])?.GetValue<string>();
         await Assert.That(activeChallengeId).IsEqualTo(Guid.Empty.ToString());
@@ -248,7 +249,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(challenges).IsNotNull();
 
         // 5 seeded challenges + 3 hidden order==0 anchor slots (Slot 0, Slot 1, Slot 2)
-        await Assert.That(challenges!.Count).IsEqualTo(8);
+        await Assert.That(CountSeasonChallenges(challenges!)).IsEqualTo(8);
 
         var slot0Id = seeded.SeasonId.ToString();
         var slot1Id = SeasonTestHelper.GetSeasonSlotGuid(seeded.SeasonId, 1).ToString();
@@ -669,12 +670,30 @@ public sealed partial class SolaceIntegrationTests
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
         var json = await GetChallengesJsonAsync(client, cancellationToken);
         var challenges = ((json["result"] ?? json["Result"]) as JsonObject)!["challenges"] as JsonObject;
-        await Assert.That(challenges!.Count).IsEqualTo(0);
+        await Assert.That(CountSeasonChallenges(challenges!)).IsEqualTo(0);
 
         await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
         var seasonInDb = await earthDb.Seasons.AsNoTracking().FirstAsync(season => season.Id == expiredSeason.SeasonId, cancellationToken);
         await Assert.That(seasonInDb.IsActive).IsFalse();
         await Assert.That(seasonInDb.StartDate).IsNull();
         await Assert.That(seasonInDb.EndDate).IsNull();
+    }
+
+    private static int CountSeasonChallenges(JsonObject challenges)
+    {
+        var count = 0;
+        foreach (var (_, node) in challenges)
+        {
+            if (node is JsonObject obj)
+            {
+                var duration = (obj["duration"] ?? obj["Duration"])?.GetValue<string>();
+                if (string.Equals(duration, "Season", StringComparison.OrdinalIgnoreCase))
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 }

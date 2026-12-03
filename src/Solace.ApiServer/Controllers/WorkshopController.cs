@@ -38,14 +38,14 @@ internal sealed class WorkshopController : SolaceControllerBase
     private readonly EarthDbContext _earthDb;
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticData.StaticDataProvider _staticData;
-    private readonly SeasonChallengeService _seasonChallengeService;
+    private readonly ChallengeService _challengeService;
 
-    public WorkshopController(EarthDbContext earthDb, ObjectStoreClient objectStore, StaticData.StaticDataProvider staticData, SeasonChallengeService seasonChallengeService)
+    public WorkshopController(EarthDbContext earthDb, ObjectStoreClient objectStore, StaticData.StaticDataProvider staticData, ChallengeService challengeService)
     {
         _earthDb = earthDb;
         _objectStore = objectStore;
         _staticData = staticData;
-        _seasonChallengeService = seasonChallengeService;
+        _challengeService = challengeService;
     }
 
     internal sealed record UtilityBlocksResponse(
@@ -528,10 +528,10 @@ internal sealed class WorkshopController : SolaceControllerBase
             .Crafting();
 
         await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new Db.Earth.Models.Player.CraftingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
-        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, cancellationToken);
+        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, _challengeService, cancellationToken: cancellationToken);
         if (collectedQuantity > 0)
         {
-            await _seasonChallengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.CraftItem, outputItemId, collectedQuantity, results, cancellationToken);
+            await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.CraftItem, outputItemId, collectedQuantity, results, cancellationToken);
         }
 
         return TypedResults.Ok(new EarthApiResponse<CollectItemsResponse>(new(
@@ -599,10 +599,10 @@ internal sealed class WorkshopController : SolaceControllerBase
             .Smelting();
 
         await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new SmeltingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
-        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, cancellationToken);
+        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, _challengeService, cancellationToken: cancellationToken);
         if (collectedQuantity > 0)
         {
-            await _seasonChallengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.SmeltItem, outputItemId, collectedQuantity, results, cancellationToken);
+            await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.SmeltItem, outputItemId, collectedQuantity, results, cancellationToken);
         }
 
         return TypedResults.Ok(new EarthApiResponse<CollectItemsResponse>(new(
@@ -670,7 +670,7 @@ internal sealed class WorkshopController : SolaceControllerBase
             .Crafting();
 
         await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new CraftingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
-        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, cancellationToken);
+        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, _challengeService, cancellationToken: cancellationToken);
 
         var buildResults = await results.BuildAsync(_earthDb, accountId, cancellationToken);
 
@@ -756,7 +756,7 @@ internal sealed class WorkshopController : SolaceControllerBase
             .Smelting();
 
         await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new SmeltingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
-        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, cancellationToken);
+        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, _challengeService, cancellationToken: cancellationToken);
 
         var buildResults = await results.BuildAsync(_earthDb, accountId, cancellationToken);
 

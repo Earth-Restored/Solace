@@ -14,6 +14,7 @@ internal enum ObjectiveType
     DefeatMob = 5,
     SeasonCapstone = 6,
     PlaceBlock = 7,
+    JournalItemUnlocked = 8,
 }
 
 #pragma warning disable MA0048 // File name must match type name
@@ -32,6 +33,7 @@ internal static class ObjectiveTypeExtensions
                 ObjectiveTypeEF.DefeatMob => ObjectiveType.DefeatMob,
                 ObjectiveTypeEF.SeasonCapstone => ObjectiveType.SeasonCapstone,
                 ObjectiveTypeEF.PlaceBlock => ObjectiveType.PlaceBlock,
+                ObjectiveTypeEF.JournalItemUnlocked => ObjectiveType.JournalItemUnlocked,
                 _ => throw new InvalidEnumArgumentException(nameof(type), (int)type, typeof(ObjectiveTypeEF)),
             };
 
@@ -45,6 +47,7 @@ internal static class ObjectiveTypeExtensions
                 Solace.StaticData.ObjectiveType.DefeatMob => ObjectiveType.DefeatMob,
                 Solace.StaticData.ObjectiveType.SeasonCapstone => ObjectiveType.SeasonCapstone,
                 Solace.StaticData.ObjectiveType.PlaceBlock => ObjectiveType.PlaceBlock,
+                Solace.StaticData.ObjectiveType.JournalItemUnlocked => ObjectiveType.JournalItemUnlocked,
                 _ => throw new InvalidEnumArgumentException(nameof(type), (int)type, typeof(Solace.StaticData.ObjectiveType)),
             };
     }
@@ -61,6 +64,7 @@ internal static class ObjectiveTypeExtensions
                 ObjectiveType.DefeatMob => ObjectiveTypeEF.DefeatMob,
                 ObjectiveType.SeasonCapstone => ObjectiveTypeEF.SeasonCapstone,
                 ObjectiveType.PlaceBlock => ObjectiveTypeEF.PlaceBlock,
+                ObjectiveType.JournalItemUnlocked => ObjectiveTypeEF.JournalItemUnlocked,
                 _ => throw new InvalidEnumArgumentException(nameof(type), (int)type, typeof(ObjectiveType)),
             };
     }

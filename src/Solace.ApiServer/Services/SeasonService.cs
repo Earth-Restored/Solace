@@ -10,22 +10,22 @@ using Solace.StaticData;
 
 namespace Solace.ApiServer.Services;
 
-internal sealed partial class SeasonChallengeService : IDisposable
+internal sealed partial class SeasonService : IDisposable
 {
-    private sealed record CachedSeason(
+    internal sealed record CachedSeason(
         SeasonEF Season,
         List<ChallengeDefinitionEF> Challenges
     );
 
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticDataProvider _staticData;
-    private readonly ILogger<SeasonChallengeService> _logger;
+    private readonly ILogger<SeasonService> _logger;
 
     private CachedSeason? _cachedSeason;
     private readonly SemaphoreSlim _seasonLock = new(1, 1);
     private Subscriber? _subscriber;
 
-    public SeasonChallengeService(ObjectStoreClient objectStore, StaticDataProvider staticData, ILogger<SeasonChallengeService> logger)
+    public SeasonService(ObjectStoreClient objectStore, StaticDataProvider staticData, ILogger<SeasonService> logger)
     {
         _objectStore = objectStore;
         _staticData = staticData;
@@ -122,6 +122,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
     public async Task<(PlayerSeasonProgressEF? SeasonProgress, bool TokensChanged)> EnsureSeasonStartTokensAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
         var activeSeason = await GetActiveSeasonAsync(earthDb, cancellationToken);
+
         if (activeSeason is null)
         {
             var deletedStaleNotifications = await earthDb.Tokens
@@ -207,6 +208,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
             catch (DbUpdateException)
             {
                 earthDb.Entry(newProgress).State = EntityState.Detached;
+
                 foreach (var addedToken in addedTokens)
                 {
                     earthDb.Entry(addedToken).State = EntityState.Detached;
@@ -230,13 +232,15 @@ internal sealed partial class SeasonChallengeService : IDisposable
         return (seasonProgress, tokensChanged);
     }
 
-    public async Task<(ChallengesResponse Response, bool HasUpdates)> GetChallengesResponseAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+    public async Task<(Guid ActiveSeasonChallengeId, bool HasUpdates, List<Guid> NewlyUnlockedJournalItems)> AppendSeasonChallengeRecordsAsync(EarthDbContext earthDb, Guid profileId, Dictionary<Guid, ChallengeRecord> challengeRecords, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
+        List<Guid> newlyUnlockedJournalItems = [];
         var activeSeason = await GetActiveSeasonAsync(earthDb, cancellationToken);
         var (seasonProgress, tokensChanged) = await EnsureSeasonStartTokensAsync(earthDb, profileId, results, cancellationToken);
+
         if (activeSeason is null || seasonProgress is null)
         {
-            return (new ChallengesResponse([], Guid.Empty), tokensChanged);
+            return (Guid.Empty, tokensChanged, newlyUnlockedJournalItems);
         }
 
         var hasUpdates = tokensChanged;
@@ -258,6 +262,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
             seasonProgress,
             results,
             now,
+            newlyUnlockedJournalItems,
             cancellationToken);
 
         if (capstoneCompleted)
@@ -267,8 +272,6 @@ internal sealed partial class SeasonChallengeService : IDisposable
             hasUpdates = true;
             await earthDb.SaveChangesAsync(cancellationToken);
         }
-
-        var challengeRecords = new Dictionary<Guid, ChallengeRecord>(activeSeason.Challenges.Count);
 
         var category = $"season_{activeSeason.Season.SeasonNumber}";
         var endTimeUtc = TimeFormatter.FormatTime(activeSeason.Season.EndDate!.Value);
@@ -291,10 +294,11 @@ internal sealed partial class SeasonChallengeService : IDisposable
             sparkleChallengeIds.Add(capstoneChallenge.Id);
         }
 
+        var hasOrderZeroSeasonChallenge = false;
         foreach (var challenge in activeSeason.Challenges)
         {
             progressByChallengeId.TryGetValue(challenge.Id, out var progress);
-            var state = EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
+            var state = ChallengeService.EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
             var currentCount = progress?.CurrentCount ?? 0;
             var isComplete = state is ChallengeStateEF.Completed;
             var percentComplete = challenge.TotalThreshold > 0
@@ -304,7 +308,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
             var isFinal = challenge.IsFinalSeasonChallenge || challenge.ObjectiveType is ObjectiveTypeEF.SeasonCapstone;
             var clientProperties = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["isFinalSeasonChallenge"] = isFinal ? "1" : "0"
+                ["isFinalSeasonChallenge"] = isFinal ? "1" : "0",
             };
 
             if (sparkleChallengeIds.Contains(challenge.Id))
@@ -318,6 +322,11 @@ internal sealed partial class SeasonChallengeService : IDisposable
             var defaultParentAnchorId = milestoneChallenge is not null && challenge.Order <= milestoneChallenge.Order
                 ? slot1Id
                 : slot2Id;
+
+            if (challenge.Order is 0)
+            {
+                hasOrderZeroSeasonChallenge = true;
+            }
 
             var record = new ChallengeRecord(
                 challenge.Id.ToString(),
@@ -343,7 +352,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
             challengeRecords[challenge.Id] = record;
         }
 
-        if (!challengeRecords.Values.Any(challenge => challenge.Order == 0))
+        if (!hasOrderZeroSeasonChallenge)
         {
             var slot0Id = activeSeason.Season.Id;
             var slot1Id = GetSeasonSlotGuid(activeSeason.Season.Id, 1);
@@ -437,20 +446,21 @@ internal sealed partial class SeasonChallengeService : IDisposable
             );
         }
 
-        return (new ChallengesResponse(challengeRecords, seasonProgress.ActiveSeasonChallengeId ?? Guid.Empty), hasUpdates);
+        return (seasonProgress.ActiveSeasonChallengeId ?? Guid.Empty, hasUpdates, newlyUnlockedJournalItems);
     }
 
-    public async Task<bool> SetActiveSeasonChallengeAsync(EarthDbContext earthDb, Guid profileId, Guid challengeId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+    public async Task<(bool Success, List<Guid> NewlyUnlockedJournalItems)> SetActiveSeasonChallengeAsync(EarthDbContext earthDb, Guid profileId, Guid challengeId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
+        List<Guid> newlyUnlockedJournalItems = [];
         var activeSeason = await GetActiveSeasonAsync(earthDb, cancellationToken);
         if (activeSeason is null)
         {
-            return false;
+            return (false, newlyUnlockedJournalItems);
         }
 
         if (challengeId != Guid.Empty && !activeSeason.Challenges.Any(challenge => challenge.Id == challengeId))
         {
-            return false;
+            return (false, newlyUnlockedJournalItems);
         }
 
         var seasonProgress = await earthDb.PlayerSeasonProgresses
@@ -512,6 +522,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
             seasonProgress,
             results,
             now,
+            newlyUnlockedJournalItems,
             cancellationToken);
 
         if (capstoneCompleted)
@@ -522,20 +533,21 @@ internal sealed partial class SeasonChallengeService : IDisposable
         results.Challenges();
         await earthDb.SaveChangesAsync(cancellationToken);
 
-        return true;
+        return (true, newlyUnlockedJournalItems);
     }
 
-    public async Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+    public async Task<(bool AnyUpdated, List<Guid> NewlyUnlockedJournalItems)> TrackSeasonObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, ResultsEF.Builder results, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        List<Guid> newlyUnlockedJournalItems = [];
         if (amount <= 0)
         {
-            return;
+            return (false, newlyUnlockedJournalItems);
         }
 
         var activeSeason = await GetActiveSeasonAsync(earthDb, cancellationToken);
         if (activeSeason is null)
         {
-            return;
+            return (false, newlyUnlockedJournalItems);
         }
 
         var seasonProgress = await earthDb.PlayerSeasonProgresses
@@ -544,7 +556,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
 
         if (seasonProgress is null || seasonProgress.ActiveSeasonChallengeId is null || seasonProgress.ActiveSeasonChallengeId == Guid.Empty)
         {
-            return;
+            return (false, newlyUnlockedJournalItems);
         }
 
         var activeChallengeId = seasonProgress.ActiveSeasonChallengeId.Value;
@@ -554,7 +566,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
 
         if (matchingChallenges.Count is 0)
         {
-            return;
+            return (false, newlyUnlockedJournalItems);
         }
 
         var challengeIds = activeSeason.Challenges.Select(challenge => challenge.Id).ToHashSet();
@@ -566,11 +578,10 @@ internal sealed partial class SeasonChallengeService : IDisposable
         var challengeDefs = activeSeason.Challenges.ToDictionary(challenge => challenge.Id);
         var (milestoneChallenge, _) = GetMilestoneAndCapstone(activeSeason.Challenges);
         var anyUpdated = false;
-        var now = DateTimeOffset.UtcNow;
 
         foreach (var challenge in matchingChallenges)
         {
-            var state = EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
+            var state = ChallengeService.EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
             if (state != ChallengeStateEF.Active)
             {
                 continue;
@@ -607,22 +618,21 @@ internal sealed partial class SeasonChallengeService : IDisposable
                 progress.CompletedAt = now;
                 seasonProgress.ActiveSeasonChallengeId = null;
 
-                var rewards = Rewards.FromDBRewardsModel(challenge.Rewards);
-                await rewards.ToRedeemQueryAsync(earthDb, results, _objectStore, profileId, now, _staticData, cancellationToken);
-
-                await ActivityLogUtils.AddEntryAsync(
+                await ChallengeService.CompleteChallengeCoreAsync(
                     earthDb,
-                    results,
                     profileId,
-                    new ChallengeCompletedEntryEF(
-                        profileId,
-                        now,
-                        challenge.Rewards,
-                        challenge.Id,
-                        ChallengeDurationEF.Season,
-                        challenge.Order,
-                        challenge.IsFinalSeasonChallenge
-                    ),
+                    challenge,
+                    previousCount,
+                    progress.CurrentCount,
+                    ChallengeCategoryEF.Season,
+                    ChallengeDurationEF.Season,
+                    activeSeason.Season.EndDate,
+                    challenge.IsFinalSeasonChallenge,
+                    results,
+                    now,
+                    _objectStore,
+                    _staticData,
+                    newlyUnlockedJournalItems,
                     cancellationToken);
 
                 if (milestoneChallenge is not null && challenge.Id == milestoneChallenge.Id)
@@ -637,13 +647,18 @@ internal sealed partial class SeasonChallengeService : IDisposable
                     earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, GetSeasonSlotGuid(activeSeason.Season.Id, 2), activeSeason.Season.EndDate));
                     earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, activeSeason.Season.Id, activeSeason.Season.EndDate));
                 }
-
-                await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, progress.CurrentCount, challenge.TotalThreshold, ChallengeCategoryEF.Season, cancellationToken);
-                earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, challenge.Id, activeSeason.Season.EndDate));
             }
             else
             {
-                await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, progress.CurrentCount, challenge.TotalThreshold, ChallengeCategoryEF.Season, cancellationToken);
+                await ChallengeService.UpsertChallengeProgressTokenAsync(
+                    earthDb,
+                    profileId,
+                    challenge.Id,
+                    previousCount,
+                    progress.CurrentCount,
+                    challenge.TotalThreshold,
+                    ChallengeCategoryEF.Season,
+                    cancellationToken);
             }
         }
 
@@ -658,16 +673,14 @@ internal sealed partial class SeasonChallengeService : IDisposable
                 seasonProgress,
                 results,
                 now,
+                newlyUnlockedJournalItems,
                 cancellationToken);
-
-            results.Challenges();
-            results.Tokens();
-
-            await earthDb.SaveChangesAsync(cancellationToken);
         }
+
+        return (anyUpdated, newlyUnlockedJournalItems);
     }
 
-    private async Task<bool> CompleteCapstoneIfEligibleAsync(EarthDbContext earthDb, CachedSeason activeSeason, Guid profileId, Dictionary<Guid, PlayerChallengeProgressEF> progressByChallengeId, Dictionary<Guid, ChallengeDefinitionEF> challengeDefs, PlayerSeasonProgressEF? seasonProgress, ResultsEF.Builder results, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<bool> CompleteCapstoneIfEligibleAsync(EarthDbContext earthDb, CachedSeason activeSeason, Guid profileId, Dictionary<Guid, PlayerChallengeProgressEF> progressByChallengeId, Dictionary<Guid, ChallengeDefinitionEF> challengeDefs, PlayerSeasonProgressEF? seasonProgress, ResultsEF.Builder results, DateTimeOffset now, List<Guid> newlyUnlockedJournalItems, CancellationToken cancellationToken)
     {
         var capstones = activeSeason.Challenges
             .Where(challenge => challenge.ObjectiveType is ObjectiveTypeEF.SeasonCapstone)
@@ -690,7 +703,7 @@ internal sealed partial class SeasonChallengeService : IDisposable
                     continue;
                 }
 
-                var state = EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
+                var state = ChallengeService.EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
                 if (state is not ChallengeStateEF.Active)
                 {
                     continue;
@@ -717,25 +730,25 @@ internal sealed partial class SeasonChallengeService : IDisposable
                 progress.State = ChallengeStateEF.Completed;
                 progress.CompletedAt = now;
 
-                var rewards = Rewards.FromDBRewardsModel(challenge.Rewards);
-                await rewards.ToRedeemQueryAsync(earthDb, results, _objectStore, profileId, now, _staticData, cancellationToken);
-
-                await ActivityLogUtils.AddEntryAsync(
+                var isFinal = challenge.IsFinalSeasonChallenge || challenge.ObjectiveType is ObjectiveTypeEF.SeasonCapstone;
+                await ChallengeService.CompleteChallengeCoreAsync(
                     earthDb,
-                    results,
                     profileId,
-                    new ChallengeCompletedEntryEF(
-                        profileId,
-                        now,
-                        challenge.Rewards,
-                        challenge.Id,
-                        ChallengeDurationEF.Season,
-                        challenge.Order,
-                        challenge.IsFinalSeasonChallenge || challenge.ObjectiveType is ObjectiveTypeEF.SeasonCapstone
-                    ),
+                    challenge,
+                    previousCount,
+                    progress.CurrentCount,
+                    ChallengeCategoryEF.Season,
+                    ChallengeDurationEF.Season,
+                    activeSeason.Season.EndDate,
+                    isFinal,
+                    results,
+                    now,
+                    _objectStore,
+                    _staticData,
+                    newlyUnlockedJournalItems,
                     cancellationToken);
 
-                if (challenge.IsFinalSeasonChallenge || challenge.ObjectiveType is ObjectiveTypeEF.SeasonCapstone)
+                if (isFinal)
                 {
                     if (seasonProgress is not null)
                     {
@@ -747,33 +760,12 @@ internal sealed partial class SeasonChallengeService : IDisposable
                     earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, activeSeason.Season.Id, activeSeason.Season.EndDate));
                 }
 
-                await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, progress.CurrentCount, challenge.TotalThreshold, ChallengeCategoryEF.Season, cancellationToken);
-                earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, challenge.Id, activeSeason.Season.EndDate));
-
                 completedInPass = true;
                 anyCompleted = true;
             }
         } while (completedInPass);
 
         return anyCompleted;
-    }
-
-    private static async Task UpsertChallengeProgressTokenAsync(EarthDbContext earthDb, Guid profileId, Guid challengeId, int previousCount, int currentCount, int totalThreshold, ChallengeCategoryEF category, CancellationToken cancellationToken)
-    {
-        var existingTokens = await earthDb.Tokens
-            .OfType<ChallengeProgressTokenEF>()
-            .AsTracking()
-            .Where(token => token.ProfileId == profileId && token.ChallengeId == challengeId)
-            .ToListAsync(cancellationToken);
-
-        var effectivePreviousCount = previousCount;
-        if (existingTokens.Count > 0)
-        {
-            effectivePreviousCount = existingTokens.Min(token => token.PreviousCount);
-            earthDb.Tokens.RemoveRange(existingTokens);
-        }
-
-        earthDb.Tokens.Add(new ChallengeProgressTokenEF(profileId, challengeId, effectivePreviousCount, currentCount, totalThreshold, category));
     }
 
     private static (ChallengeDefinitionEF? Milestone, ChallengeDefinitionEF? Capstone) GetMilestoneAndCapstone(List<ChallengeDefinitionEF> challenges)
@@ -791,53 +783,12 @@ internal sealed partial class SeasonChallengeService : IDisposable
         return (milestoneChallenge, capstoneChallenge);
     }
 
-    private static ChallengeStateEF EvaluateChallengeState(ChallengeDefinitionEF challenge, Dictionary<Guid, PlayerChallengeProgressEF> progressByChallengeId, Dictionary<Guid, ChallengeDefinitionEF> allChallenges)
-    {
-        if (progressByChallengeId.TryGetValue(challenge.Id, out var progress) &&
-            (progress.IsComplete || progress.CurrentCount >= challenge.TotalThreshold))
-        {
-            return ChallengeStateEF.Completed;
-        }
-
-        if (challenge.PrerequisiteIds is null or [])
-        {
-            return ChallengeStateEF.Active;
-        }
-
-        if (challenge.PrerequisiteLogicalCondition is LogicalConditionEF.And)
-        {
-            foreach (var prereqId in challenge.PrerequisiteIds)
-            {
-                if (!progressByChallengeId.TryGetValue(prereqId, out var prereqProgress) ||
-                    !(prereqProgress.IsComplete || (allChallenges.TryGetValue(prereqId, out var prereqDef) && prereqProgress.CurrentCount >= prereqDef.TotalThreshold)))
-                {
-                    return ChallengeStateEF.Locked;
-                }
-            }
-
-            return ChallengeStateEF.Active;
-        }
-        else // Or
-        {
-            foreach (var prereqId in challenge.PrerequisiteIds)
-            {
-                if (progressByChallengeId.TryGetValue(prereqId, out var prereqProgress) &&
-                    (prereqProgress.IsComplete || (allChallenges.TryGetValue(prereqId, out var prereqDef) && prereqProgress.CurrentCount >= prereqDef.TotalThreshold)))
-                {
-                    return ChallengeStateEF.Active;
-                }
-            }
-
-            return ChallengeStateEF.Locked;
-        }
-    }
-
     private static Guid GetSeasonSlotGuid(Guid seasonId, byte slotIndex)
     {
         Span<byte> bytes = stackalloc byte[16];
         seasonId.TryWriteBytes(bytes);
         bytes[15] ^= (byte)(0x80 | slotIndex);
-        
+
         return new Guid(bytes);
     }
 

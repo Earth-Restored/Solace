@@ -21,14 +21,16 @@ internal sealed class TokensController : SolaceControllerBase
     private readonly EarthDbContext _earthDb;
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticData.StaticDataProvider _staticData;
-    private readonly SeasonChallengeService _seasonChallengeService;
+    private readonly SeasonService _seasonService;
+    private readonly ChallengeService _challengeService;
 
-    public TokensController(EarthDbContext earthDb, ObjectStoreClient objectStore, StaticData.StaticDataProvider staticData, SeasonChallengeService seasonChallengeService)
+    public TokensController(EarthDbContext earthDb, ObjectStoreClient objectStore, StaticData.StaticDataProvider staticData, SeasonService seasonService, ChallengeService challengeService)
     {
         _earthDb = earthDb;
         _objectStore = objectStore;
         _staticData = staticData;
-        _seasonChallengeService = seasonChallengeService;
+        _seasonService = seasonService;
+        _challengeService = challengeService;
     }
 
     internal sealed record TokensResponse(
@@ -49,7 +51,7 @@ internal sealed class TokensController : SolaceControllerBase
         }
 
         var results = new ResultsEF.Builder();
-        var (_, tokensChanged) = await _seasonChallengeService.EnsureSeasonStartTokensAsync(_earthDb, accountId, results, cancellationToken);
+        var (_, tokensChanged) = await _seasonService.EnsureSeasonStartTokensAsync(_earthDb, accountId, results, cancellationToken);
         if (tokensChanged)
         {
             results.Challenges();
@@ -86,7 +88,7 @@ internal sealed class TokensController : SolaceControllerBase
         var requestStartedOn = HttpContext.GetTimestamp();
 
         var results = new ResultsEF.Builder();
-        var removedToken = await TokenUtils.RedeemTokenAsync(_earthDb, results, _objectStore, accountId, tokenId, requestStartedOn, _staticData, cancellationToken);
+        var removedToken = await TokenUtils.RedeemTokenAsync(_earthDb, results, _objectStore, accountId, tokenId, requestStartedOn, _staticData, _challengeService, cancellationToken);
 
         if (removedToken is not null)
         {

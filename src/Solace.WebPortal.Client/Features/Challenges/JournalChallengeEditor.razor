@@ -1,0 +1,522 @@
+@page "/Challenges/Journal/Create"
+@page "/Challenges/Journal/{Id:guid}"
+@using System.Globalization
+@using System.Net.Http.Json
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Solace.WebPortal.Client.Features.Seasons
+@using Solace.WebPortal.Client.Features.Seasons.Models
+@using Solace.WebPortal.Common
+@using Solace.WebPortal.Common.Features.Catalog
+@using Solace.WebPortal.Common.Features.Challenges
+@using Solace.WebPortal.Common.Features.Seasons
+@attribute [Authorize(Policy = Permissions.ViewSeasonsAndChallenges)]
+@implements IDisposable
+@rendermode InteractiveWebAssembly
+@inject HttpClient Http
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager NavManager
+
+<PageTitle>@(Id is null ? "Create Journal Challenge" : "Journal Challenge") - Solace</PageTitle>
+
+@{
+    var selectedGroup = journalGroups.FirstOrDefault(group => string.Equals(group.Name, category, StringComparison.OrdinalIgnoreCase));
+    var currentValidation = !isLoading ? JournalChallengeValidator.Validate(BuildSaveCommand(), selectedGroup?.ItemCount) : null;
+    var defaultTranslation = EnsureDefaultTranslation();
+    var extraTranslations = translations
+        .Where(translation => !string.Equals(translation.Language, "en_US", StringComparison.Ordinal))
+        .OrderBy(translation => translation.Language, StringComparer.Ordinal)
+        .ToList();
+}
+
+<div class="container my-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="GoBack">
+                <i class="bi bi-arrow-left me-1"></i> Back
+            </button>
+
+            <h3 class="mb-0">
+                @(Id is null ? "Create Journal Challenge" : CanEdit ? "Edit Journal Challenge" : "View Journal Challenge")
+            </h3>
+        </div>
+
+        @if (CanEdit && !isLoading)
+        {
+            <button type="button" class="btn btn-success btn-sm" disabled="@(isSaving || currentValidation is { IsValid: false })" title="@(currentValidation is { IsValid: false } ? "Fix validation issues before saving" : null)" @onclick="SaveAsync">
+                @if (isSaving)
+                {
+                    <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                }
+                else
+                {
+                    <i class="bi bi-check-lg me-1"></i>
+                }
+                @(Id is null ? "Create Challenge" : "Save Challenge")
+            </button>
+        }
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex align-items-center gap-2 my-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <span>Loading journal challenge...</span>
+        </div>
+    }
+    else if (loadErrorMessage is not null)
+    {
+        <div class="alert alert-danger" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@loadErrorMessage
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(saveErrorMessage))
+        {
+            <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert" style="white-space: pre-line;">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>@saveErrorMessage
+                <button type="button" class="btn-close py-2" @onclick="() => saveErrorMessage = null"></button>
+            </div>
+        }
+
+        @if (saveSuccessMessage is not null)
+        {
+            <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i>@saveSuccessMessage
+                <button type="button" class="btn-close py-2" @onclick="() => saveSuccessMessage = null"></button>
+            </div>
+        }
+
+        @if (CanEdit && currentValidation is { IsValid: false })
+        {
+            <div class="alert alert-warning py-2 small" role="alert">
+                <div class="fw-semibold mb-1">
+                    <i class="bi bi-exclamation-circle-fill me-1"></i>
+                    @currentValidation.Errors.Count validation @(currentValidation.Errors.Count is 1 ? "issue" : "issues") must be fixed before saving:
+                </div>
+                <ul class="mb-0 ps-3">
+                    @foreach (var err in currentValidation.Errors)
+                    {
+                        <li>@err</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-light fw-semibold">
+                        <i class="bi bi-sliders me-1"></i> Challenge Settings
+                    </div>
+                    <div class="card-body d-flex flex-column gap-3">
+                        <div>
+                            <label class="form-label small fw-semibold" for="journalCategory">Journal Category</label>
+                            <select id="journalCategory" class="form-select form-select-sm" @bind="category" disabled="@(!CanEdit)">
+                                <option value="">-- Select category --</option>
+                                @foreach (var collectionGroup in journalGroups.GroupBy(group => group.ParentCollection ?? "Other"))
+                                {
+                                    <optgroup label="@collectionGroup.Key">
+                                        @foreach (var group in collectionGroup)
+                                        {
+                                            <option value="@group.Name">@group.Name (@group.ItemCount @(group.ItemCount is 1 ? "item" : "items"))</option>
+                                        }
+                                    </optgroup>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-semibold" for="journalThreshold">Threshold</label>
+                                <input type="number" id="journalThreshold" class="form-control form-control-sm" min="1" max="@(selectedGroup?.ItemCount ?? 999)" @bind="totalThreshold" readonly="@(!CanEdit)" />
+                                <div class="form-text">Unique items to collect.</div>
+                            </div>
+
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-semibold" for="journalOrder">Order</label>
+                                <input type="number" id="journalOrder" class="form-control form-control-sm" min="0" @bind="order" readonly="@(!CanEdit)" />
+                                <div class="form-text">Display order within the category.</div>
+                            </div>
+
+                            <div class="col-sm-4 d-flex align-items-center">
+                                <div class="form-check form-switch mt-3">
+                                    <input class="form-check-input" type="checkbox" id="journalEnabled" @bind="isEnabled" disabled="@(!CanEdit)" />
+                                    <label class="form-check-label small fw-semibold" for="journalEnabled">Enabled</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm">
+                    <div class="card-header bg-light fw-semibold">
+                        <i class="bi bi-translate me-1"></i> Challenge Text (en_US)
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <label class="form-label small text-muted mb-1">Title</label>
+                            <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.Title" placeholder="e.g. Chicken stickers" readonly="@(!CanEdit)" />
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted mb-1">Description (single)</label>
+                                <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.Description" placeholder="e.g. Collect 1 type of chicken" readonly="@(!CanEdit)" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted mb-1">Description (multiple — use <code>%d</code>)</label>
+                                <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.DescriptionMultiple" placeholder="e.g. Collect %d types of chicken" readonly="@(!CanEdit)" />
+                                @if (!string.IsNullOrWhiteSpace(defaultTranslation.DescriptionMultiple) && totalThreshold > 1)
+                                {
+                                    <div class="form-text">
+                                        Preview: @defaultTranslation.DescriptionMultiple.Replace("%d", totalThreshold.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="mt-3">
+                            <button type="button" class="btn btn-link p-0 text-decoration-none text-dark d-flex align-items-center gap-1 small fw-bold" @onclick="() => showTranslations = !showTranslations">
+                                <i class="bi @(showTranslations ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                                <span>Additional Translations (@extraTranslations.Count)</span>
+                            </button>
+
+                            @if (showTranslations)
+                            {
+                                <div class="mt-2">
+                                    @if (CanEdit)
+                                    {
+                                        <div class="d-flex gap-2 mb-2">
+                                            <select class="form-select form-select-sm w-auto" @bind="selectedLangToAdd">
+                                                <option value="">-- Add Language --</option>
+                                                @foreach (var language in AvailableLanguages)
+                                                {
+                                                    if (!translations.Any(translation => string.Equals(translation.Language, language.Code, StringComparison.Ordinal)))
+                                                    {
+                                                        <option value="@language.Code">@language.DisplayName (@language.Code)</option>
+                                                    }
+                                                }
+                                            </select>
+                                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddLanguage" disabled="@string.IsNullOrEmpty(selectedLangToAdd)">
+                                                <i class="bi bi-plus-lg me-1"></i> Add
+                                            </button>
+                                        </div>
+                                    }
+
+                                    @foreach (var entry in extraTranslations)
+                                    {
+                                        <div class="bg-light p-2 rounded border mb-2">
+                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                                <div class="small fw-semibold">
+                                                    @GetLanguageDisplayName(entry.Language)
+                                                    <span class="badge bg-secondary ms-1">@entry.Language</span>
+                                                </div>
+                                                @if (CanEdit)
+                                                {
+                                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" @onclick="() => RemoveLanguage(entry)">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                }
+                                            </div>
+                                            <div class="mb-2">
+                                                <input type="text" class="form-control form-control-sm" @bind="entry.Title" placeholder="Title..." readonly="@(!CanEdit)" />
+                                            </div>
+                                            <div class="row g-2">
+                                                <div class="col-md-6">
+                                                    <input type="text" class="form-control form-control-sm" @bind="entry.Description" placeholder="Single..." readonly="@(!CanEdit)" />
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <input type="text" class="form-control form-control-sm" @bind="entry.DescriptionMultiple" placeholder="Multiple (%d)..." readonly="@(!CanEdit)" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-light fw-semibold">
+                        <i class="bi bi-gift me-1"></i> Rewards
+                    </div>
+                    <div class="card-body">
+                        <RewardsEditor Rewards="rewards" ReadOnly="@(!CanEdit)" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly List<(string Code, string DisplayName)> AvailableLanguages = SeasonLanguageConstants.LanguageNames
+        .Select(language => (Code: language.Key, DisplayName: language.Value))
+        .OrderBy(language => language.DisplayName, StringComparer.Ordinal)
+        .ToList();
+
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private sealed class TranslationEditRow
+    {
+        public string Language { get; set; } = "en_US";
+        public string? Title { get; set; }
+        public string? Description { get; set; }
+        public string? DescriptionMultiple { get; set; }
+    }
+
+    private ClaimsPrincipal? user;
+    private bool isLoading = true;
+    private bool isSaving;
+    private string? loadErrorMessage;
+    private string? saveErrorMessage;
+    private string? saveSuccessMessage;
+
+    private List<JournalGroupDto> journalGroups = [];
+
+    private string category = string.Empty;
+    private int order;
+    private int totalThreshold = 5;
+    private bool isEnabled = true;
+    private SeasonRewardsEditViewModel rewards = new() { ExperiencePoints = 100 };
+    private List<TranslationEditRow> translations = [new() { Language = "en_US" }];
+    private bool showTranslations;
+    private string selectedLangToAdd = string.Empty;
+
+    private bool CanEdit => user?.HasPermission(Permissions.EditSeasonsAndChallenges) ?? false;
+
+    private TranslationEditRow EnsureDefaultTranslation()
+    {
+        var existing = translations.FirstOrDefault(translation => string.Equals(translation.Language, "en_US", StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var created = new TranslationEditRow { Language = "en_US" };
+        translations.Insert(0, created);
+        return created;
+    }
+
+    private static string GetLanguageDisplayName(string code)
+        => SeasonLanguageConstants.LanguageNames.TryGetValue(code, out var name) ? name : code;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        await UpdateAuthenticationStateAsync(AuthenticationStateProvider.GetAuthenticationStateAsync());
+    }
+
+    private async void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        await UpdateAuthenticationStateAsync(task);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task UpdateAuthenticationStateAsync(Task<AuthenticationState> task)
+    {
+        var state = await task;
+        user = state.User;
+    }
+
+    public void Dispose()
+    {
+        AuthenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            isLoading = true;
+            loadErrorMessage = null;
+
+            journalGroups = await Http.GetFromJsonAsync<List<JournalGroupDto>>("api/catalog/journal-groups") ?? [];
+
+            if (Id is { } existingId)
+            {
+                var dto = await Http.GetFromJsonAsync<JournalChallengeDto>($"api/challenges/journal/{existingId}");
+                if (dto is null)
+                {
+                    loadErrorMessage = "Journal challenge not found.";
+                    return;
+                }
+
+                ApplyDto(dto);
+            }
+            else if (journalGroups.Count > 0 && string.IsNullOrEmpty(category))
+            {
+                category = journalGroups[0].Name;
+            }
+        }
+        catch (Exception exception)
+        {
+            loadErrorMessage = $"Failed to load journal challenge: {exception.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ApplyDto(JournalChallengeDto dto)
+    {
+        category = dto.Category;
+        order = dto.Order;
+        totalThreshold = dto.TotalThreshold;
+        isEnabled = dto.IsEnabled;
+        rewards = SeasonRewardsEditViewModel.FromDto(dto.Rewards);
+
+        translations = [];
+        if (dto.Translations.TryGetValue("en_US", out var en))
+        {
+            translations.Add(new TranslationEditRow
+            {
+                Language = "en_US",
+                Title = en.Title,
+                Description = en.Description,
+                DescriptionMultiple = en.DescriptionMultiple,
+            });
+        }
+        else
+        {
+            translations.Add(new TranslationEditRow { Language = "en_US" });
+        }
+
+        foreach (var (language, translation) in dto.Translations.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            if (string.Equals(language, "en_US", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            translations.Add(new TranslationEditRow
+            {
+                Language = language,
+                Title = translation.Title,
+                Description = translation.Description,
+                DescriptionMultiple = translation.DescriptionMultiple,
+            });
+        }
+    }
+
+    private void AddLanguage()
+    {
+        if (!string.IsNullOrEmpty(selectedLangToAdd)
+            && !translations.Any(translation => string.Equals(translation.Language, selectedLangToAdd, StringComparison.Ordinal)))
+        {
+            translations.Add(new TranslationEditRow { Language = selectedLangToAdd });
+            selectedLangToAdd = string.Empty;
+        }
+    }
+
+    private void RemoveLanguage(TranslationEditRow row)
+    {
+        if (!string.Equals(row.Language, "en_US", StringComparison.Ordinal))
+        {
+            translations.Remove(row);
+        }
+    }
+
+    private SaveJournalChallengeCommand BuildSaveCommand()
+    {
+        var dictionary = new Dictionary<string, JournalChallengeTranslationDto>(StringComparer.Ordinal);
+        foreach (var row in translations)
+        {
+            var language = row.Language.Trim();
+            if (!string.IsNullOrWhiteSpace(language))
+            {
+                dictionary[language] = new JournalChallengeTranslationDto(row.Title, row.Description, row.DescriptionMultiple);
+            }
+        }
+
+        return new SaveJournalChallengeCommand(
+            category,
+            order,
+            totalThreshold,
+            isEnabled,
+            dictionary,
+            rewards.ToDto()
+        );
+    }
+
+    private async Task SaveAsync()
+    {
+        saveErrorMessage = null;
+        saveSuccessMessage = null;
+
+        var command = BuildSaveCommand();
+        var selectedGroup = journalGroups.FirstOrDefault(group => string.Equals(group.Name, category, StringComparison.OrdinalIgnoreCase));
+        var validation = JournalChallengeValidator.Validate(command, selectedGroup?.ItemCount);
+        if (!validation.IsValid)
+        {
+            saveErrorMessage = string.Join("\n", validation.Errors);
+            return;
+        }
+
+        try
+        {
+            isSaving = true;
+
+            HttpResponseMessage response;
+            if (Id is null)
+            {
+                response = await Http.PostAsJsonAsync("api/challenges/journal", command);
+            }
+            else
+            {
+                response = await Http.PutAsJsonAsync($"api/challenges/journal/{Id.Value}", command);
+            }
+
+            using (response)
+            {
+                if (response.IsSuccessStatusCode)
+                {
+                    var saved = await response.Content.ReadFromJsonAsync<JournalChallengeDto>();
+                    if (saved is not null)
+                    {
+                        ApplyDto(saved);
+                        if (Id is null)
+                        {
+                            Id = saved.Id;
+                            NavManager.NavigateTo($"/Challenges/Journal/{saved.Id}", replace: true);
+                        }
+                    }
+
+                    saveSuccessMessage = "Journal challenge saved successfully.";
+                }
+                else
+                {
+                    var error = await response.Content.ReadAsStringAsync();
+                    saveErrorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to save journal challenge." : error.Trim('"');
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            saveErrorMessage = $"Error: {exception.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void GoBack()
+        => NavManager.NavigateTo("/Challenges?tab=journal");
+}

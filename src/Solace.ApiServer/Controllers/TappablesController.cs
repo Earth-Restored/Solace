@@ -26,15 +26,15 @@ internal sealed class TappablesController : SolaceControllerBase
     private readonly EarthDbContext _earthDb;
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticDataProvider _staticData;
-    private readonly SeasonChallengeService _seasonChallengeService;
+    private readonly ChallengeService _challengeService;
 
-    public TappablesController(TappablesManager tappablesManager, EarthDbContext earthDb, ObjectStoreClient objectStore, StaticDataProvider staticData, SeasonChallengeService seasonChallengeService)
+    public TappablesController(TappablesManager tappablesManager, EarthDbContext earthDb, ObjectStoreClient objectStore, StaticDataProvider staticData, ChallengeService challengeService)
     {
         _tappablesManager = tappablesManager;
         _earthDb = earthDb;
         _objectStore = objectStore;
         _staticData = staticData;
-        _seasonChallengeService = seasonChallengeService;
+        _challengeService = challengeService;
     }
 
     internal sealed record TappablesResponse(
@@ -196,8 +196,8 @@ internal sealed class TappablesController : SolaceControllerBase
         var results = new ResultsEF.Builder();
 
         await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new TappableEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
-        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, cancellationToken);
-        await _seasonChallengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.TappableCollected, null, 1, results, cancellationToken);
+        await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, _challengeService, cancellationToken: cancellationToken);
+        await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.TappableCollected, null, 1, results, cancellationToken);
 
         return TypedResults.Ok(new EarthApiResponse<RedeemTappableResponse>(new(
             new Token(

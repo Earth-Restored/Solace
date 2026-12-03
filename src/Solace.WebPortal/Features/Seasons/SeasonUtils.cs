@@ -477,7 +477,7 @@ internal static class SeasonUtils
         return ids;
     }
 
-    private static SeasonRewardsDto MapRewards(Rewards rewards)
+    internal static SeasonRewardsDto MapRewards(Rewards rewards)
         => new(
             rewards.Rubies,
             rewards.ExperiencePoints,

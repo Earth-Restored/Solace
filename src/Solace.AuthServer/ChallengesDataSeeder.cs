@@ -5,7 +5,7 @@ using Solace.StaticData;
 
 namespace Solace.AuthServer;
 
-public sealed class SeasonsDataSeeder(IServiceProvider serviceProvider) : IHostedService
+public sealed class ChallengesDataSeeder(IServiceProvider serviceProvider) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -15,7 +15,7 @@ public sealed class SeasonsDataSeeder(IServiceProvider serviceProvider) : IHoste
 
         var staticData = scope.ServiceProvider.GetRequiredService<StaticDataProvider>();
 
-        await DataSeedUtils.SeedSeasonsDataAsync(earthDb, staticData.Seasons, update: false, force: false, cancellationToken);
+        await DataSeedUtils.SeedChallengesDataAsync(earthDb, staticData.Challenges, staticData.Catalog, update: false, force: false, cancellationToken);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

@@ -8,6 +8,7 @@ namespace Solace.ApiServer.Types.Challenges;
 internal enum ChallengeDuration
 {
     Daily = 1,
+    Career = 3,
     PersonalTimed = 5,
     PersonalContinuous = 6,
     Season = 7,
@@ -25,6 +26,7 @@ internal static class ChallengeDurationExtensions
             => duration switch
             {
                 ChallengeDurationEF.Daily => ChallengeDuration.Daily,
+                ChallengeDurationEF.Career => ChallengeDuration.Career,
                 ChallengeDurationEF.PersonalTimed => ChallengeDuration.PersonalTimed,
                 ChallengeDurationEF.PersonalContinuous => ChallengeDuration.PersonalContinuous,
                 ChallengeDurationEF.Season => ChallengeDuration.Season,
@@ -40,6 +42,7 @@ internal static class ChallengeDurationExtensions
             => duration switch
             {
                 ChallengeDuration.Daily => ChallengeDurationEF.Daily,
+                ChallengeDuration.Career => ChallengeDurationEF.Career,
                 ChallengeDuration.PersonalTimed => ChallengeDurationEF.PersonalTimed,
                 ChallengeDuration.PersonalContinuous => ChallengeDurationEF.PersonalContinuous,
                 ChallengeDuration.Season => ChallengeDurationEF.Season,

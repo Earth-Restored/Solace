@@ -1,10 +1,12 @@
-@page "/Seasons"
+@page "/Challenges"
 @using System.Globalization
 @using System.Net.Http.Json
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Common
+@using Solace.WebPortal.Common.Features.Catalog
+@using Solace.WebPortal.Common.Features.Challenges
 @using Solace.WebPortal.Common.Features.Seasons
 @attribute [Authorize(Policy = Permissions.ViewSeasonsAndChallenges)]
 @implements IDisposable
@@ -13,14 +15,14 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
 
-<PageTitle>Seasons - Solace</PageTitle>
+<PageTitle>Challenges - Solace</PageTitle>
 
 <div class="container my-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
-            <h2>Seasons & Challenges</h2>
+            <h2 class="mb-0">Challenges</h2>
         </div>
-        <div class="d-flex gap-2 align-items-center">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
             @if (hasUpdateAvailable)
             {
                 if (HasPermission(Permissions.EditSeasonsAndChallenges))
@@ -42,18 +44,42 @@
                 <button class="btn btn-outline-warning" @onclick="OpenResetModal">
                     <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Data
                 </button>
-                <button class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/Seasons/Create")'>
-                    <i class="bi bi-plus-lg me-1"></i> Create Season
-                </button>
+                @if (activeTab == "seasons")
+                {
+                    <button class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/Challenges/Seasons/Create")'>
+                        <i class="bi bi-plus-lg me-1"></i> Create Season
+                    </button>
+                }
+                else if (activeTab == "journal")
+                {
+                    <button class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/Challenges/Journal/Create")'>
+                        <i class="bi bi-plus-lg me-1"></i> Create Journal Challenge
+                    </button>
+                }
             }
         </div>
     </div>
+
+    <ul class="nav nav-tabs mb-4">
+        <li class="nav-item">
+            <button type="button" class="nav-link @(activeTab == "seasons" ? "active" : "")" @onclick='() => SelectTab("seasons")'>
+                <i class="bi bi-calendar3 me-1"></i> Seasons
+                <span class="badge bg-secondary ms-1">@seasons.Count</span>
+            </button>
+        </li>
+        <li class="nav-item">
+            <button type="button" class="nav-link @(activeTab == "journal" ? "active" : "")" @onclick='() => SelectTab("journal")'>
+                <i class="bi bi-journal-bookmark me-1"></i> Journal
+                <span class="badge bg-secondary ms-1">@journalChallenges.Count</span>
+            </button>
+        </li>
+    </ul>
 
     @if (isLoading)
     {
         <div class="d-flex align-items-center gap-2 my-5">
             <div class="spinner-border text-primary" role="status"></div>
-            <span>Loading seasons data...</span>
+            <span>Loading challenges data...</span>
         </div>
     }
     else if (errorMessage is not null)
@@ -72,116 +98,191 @@
             </div>
         }
 
-        @if (seasons.Count is 0)
+        @if (activeTab is "seasons")
         {
-            <div class="card shadow-sm">
-                <div class="card-body text-center py-5 text-muted">
-                    <i class="bi bi-calendar-x fs-2 d-block mb-2"></i>
-                    No seasons found in the database.
+            @if (seasons.Count is 0)
+            {
+                <div class="card shadow-sm">
+                    <div class="card-body text-center py-5 text-muted">
+                        <i class="bi bi-calendar-x fs-2 d-block mb-2"></i>
+                        No seasons found in the database.
+                    </div>
                 </div>
-            </div>
-        }
-        else
-        {
-            <div class="d-flex flex-column gap-3">
-                @foreach (var season in seasons)
-                {
-                    var visibleChallengeCount = season.Challenges.Count(challenge => challenge.Order >= 1);
-                    <div class="card shadow-sm @(season.IsActive ? "border-success" : "")">
-                        <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
-                            <div class="d-flex flex-column gap-1">
-                                <div class="d-flex flex-wrap align-items-center gap-2">
-                                    <h5 class="mb-0">@GetSeasonDisplayName(season)</h5>
-                                    <span class="badge bg-dark">Season @season.SeasonNumber</span>
-                                    @if (season.IsActive)
-                                    {
-                                        <span class="badge bg-success">Active</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-secondary">Inactive</span>
-                                    }
-                                </div>
-
-                                <div class="text-muted small d-flex flex-wrap gap-3 mt-1">
-                                    <span>
-                                        <i class="bi bi-list-check me-1"></i>@visibleChallengeCount @(visibleChallengeCount is 1 ? "challenge" : "challenges")
-                                    </span>
-                                    @if (season.IsActive)
-                                    {
-                                        <span>
-                                            <i class="bi bi-calendar-event me-1"></i>Start: <strong class="text-dark">@FormatDate(season.StartDate)</strong>
-                                        </span>
-                                        <span>
-                                            <i class="bi bi-calendar-check me-1"></i>End: <strong class="text-dark">@FormatDate(season.EndDate)</strong>
-                                        </span>
-                                        @if (season.EndDate is { } endDate)
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var season in seasons)
+                    {
+                        var visibleChallengeCount = season.Challenges.Count(challenge => challenge.Order >= 1);
+                        <div class="card shadow-sm @(season.IsActive ? "border-success" : "")">
+                            <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                <div class="d-flex flex-column gap-1">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <h5 class="mb-0">@GetSeasonDisplayName(season)</h5>
+                                        <span class="badge bg-dark">Season @season.SeasonNumber</span>
+                                        @if (season.IsActive)
                                         {
-                                            <span>
-                                                <i class="bi bi-hourglass-split me-1"></i>Ends in: <strong class="text-dark">@FormatTimeUntil(endDate)</strong>
-                                            </span>
-                                        }
-                                    }
-                                </div>
-                            </div>
-
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick='() => Navigation.NavigateTo($"/Seasons/{season.Id}")'>
-                                    <i class="bi @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "bi-pencil-square" : "bi-eye") me-1"></i>
-                                    @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "Edit" : "View")
-                                </button>
-
-                                @if (HasPermission(Permissions.EditSeasonsAndChallenges))
-                                {
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(copyingSeasonId == season.Id)" @onclick="() => CopySeasonAsync(season)">
-                                        @if (copyingSeasonId == season.Id)
-                                        {
-                                            <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                            <span class="badge bg-success">Active</span>
                                         }
                                         else
                                         {
-                                            <i class="bi bi-copy me-1"></i>
+                                            <span class="badge bg-secondary">Inactive</span>
                                         }
-                                        Copy
+                                    </div>
+
+                                    <div class="text-muted small d-flex flex-wrap gap-3 mt-1">
+                                        <span>
+                                            <i class="bi bi-list-check me-1"></i>@visibleChallengeCount @(visibleChallengeCount is 1 ? "challenge" : "challenges")
+                                        </span>
+                                        @if (season.IsActive)
+                                        {
+                                            <span>
+                                                <i class="bi bi-calendar-event me-1"></i>Start: <strong class="text-dark">@FormatDate(season.StartDate)</strong>
+                                            </span>
+                                            <span>
+                                                <i class="bi bi-calendar-check me-1"></i>End: <strong class="text-dark">@FormatDate(season.EndDate)</strong>
+                                            </span>
+                                            @if (season.EndDate is { } endDate)
+                                            {
+                                                <span>
+                                                    <i class="bi bi-hourglass-split me-1"></i>Ends in: <strong class="text-dark">@FormatTimeUntil(endDate)</strong>
+                                                </span>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick='() => Navigation.NavigateTo($"/Challenges/Seasons/{season.Id}")'>
+                                        <i class="bi @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "bi-pencil-square" : "bi-eye") me-1"></i>
+                                        @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "Edit" : "View")
                                     </button>
 
-                                    @if (season.IsActive)
+                                    @if (HasPermission(Permissions.EditSeasonsAndChallenges))
                                     {
-                                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenActivationModal(season)">
-                                            <i class="bi bi-calendar-range me-1"></i> Edit Dates
-                                        </button>
-                                        <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(disablingSeasonId == season.Id)" @onclick="() => DisableSeasonAsync(season)">
-                                            @if (disablingSeasonId == season.Id)
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(copyingSeasonId == season.Id)" @onclick="() => CopySeasonAsync(season)">
+                                            @if (copyingSeasonId == season.Id)
                                             {
                                                 <span class="spinner-border spinner-border-sm me-1" role="status"></span>
                                             }
                                             else
                                             {
-                                                <i class="bi bi-stop-circle me-1"></i>
+                                                <i class="bi bi-copy me-1"></i>
                                             }
-                                            Disable
+                                            Copy
                                         </button>
+
+                                        @if (season.IsActive)
+                                        {
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenActivationModal(season)">
+                                                <i class="bi bi-calendar-range me-1"></i> Edit Dates
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(disablingSeasonId == season.Id)" @onclick="() => DisableSeasonAsync(season)">
+                                                @if (disablingSeasonId == season.Id)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                                }
+                                                else
+                                                {
+                                                    <i class="bi bi-stop-circle me-1"></i>
+                                                }
+                                                Disable
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-success btn-sm" @onclick="() => OpenActivationModal(season)">
+                                                <i class="bi bi-play-circle me-1"></i> Enable
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => OpenDeleteSeasonModal(season)">
+                                                <i class="bi bi-trash me-1"></i> Delete
+                                            </button>
+                                        }
                                     }
-                                    else
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else if (activeTab is "journal")
+        {
+            @if (journalChallenges.Count is 0)
+            {
+                <div class="card shadow-sm">
+                    <div class="card-body text-center py-5 text-muted">
+                        <i class="bi bi-journal-x fs-2 d-block mb-2"></i>
+                        No journal challenges found in the database.
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var challenge in journalChallenges)
+                    {
+                        journalGroupsByName.TryGetValue(challenge.Category, out var groupInfo);
+                        <div class="card shadow-sm @(challenge.IsEnabled ? "" : "opacity-75")">
+                            <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                <div class="d-flex flex-column gap-1">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <h5 class="mb-0">@GetJournalDisplayTitle(challenge)</h5>
+                                        <span class="badge bg-primary">@challenge.Category</span>
+                                        @if (groupInfo?.ParentCollection is { Length: > 0 } collection)
+                                        {
+                                            <span class="badge bg-light text-dark border">@collection</span>
+                                        }
+                                        @if (challenge.IsEnabled)
+                                        {
+                                            <span class="badge bg-success">Enabled</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">Disabled</span>
+                                        }
+                                    </div>
+
+                                    <div class="text-muted small">
+                                        @GetJournalDisplayDescription(challenge)
+                                    </div>
+
+                                    <div class="text-muted small d-flex flex-wrap gap-3 mt-1">
+                                        <span>
+                                            <i class="bi bi-sort-numeric-down me-1"></i>Order: <strong class="text-dark">@challenge.Order</strong>
+                                        </span>
+                                        <span>
+                                            <i class="bi bi-gift me-1"></i>Rewards: <strong class="text-dark">@FormatRewardsSummary(challenge.Rewards)</strong>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick='() => Navigation.NavigateTo($"/Challenges/Journal/{challenge.Id}")'>
+                                        <i class="bi @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "bi-pencil-square" : "bi-eye") me-1"></i>
+                                        @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "Edit" : "View")
+                                    </button>
+
+                                    @if (HasPermission(Permissions.EditSeasonsAndChallenges))
                                     {
-                                        <button type="button" class="btn btn-success btn-sm" @onclick="() => OpenActivationModal(season)">
-                                            <i class="bi bi-play-circle me-1"></i> Enable
-                                        </button>
-                                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => OpenDeleteModal(season)">
+                                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => OpenDeleteJournalModal(challenge)">
                                             <i class="bi bi-trash me-1"></i> Delete
                                         </button>
                                     }
-                                }
+                                </div>
                             </div>
                         </div>
-                    </div>
-                }
-            </div>
+                    }
+                </div>
+            }
         }
     }
 </div>
 
-<DeleteConfirmModal Visible="deleteTargetSeason is not null" IsBusy="isDeletingSeason" ItemName="@(deleteTargetSeason is not null ? GetSeasonDisplayName(deleteTargetSeason) : string.Empty)" ErrorMessage="@deleteErrorMessage" OnCancel="CloseDeleteModal" OnConfirm="ConfirmDeleteSeasonAsync" />
+<DeleteConfirmModal Visible="deleteTargetSeason is not null" IsBusy="isDeletingSeason" ItemName="@(deleteTargetSeason is not null ? GetSeasonDisplayName(deleteTargetSeason) : string.Empty)" ErrorMessage="@deleteErrorMessage" OnCancel="CloseDeleteSeasonModal" OnConfirm="ConfirmDeleteSeasonAsync" />
+
+<DeleteConfirmModal Visible="deleteTargetJournal is not null" IsBusy="isDeletingJournal" ItemName="@(deleteTargetJournal is not null ? GetJournalDisplayTitle(deleteTargetJournal) : string.Empty)" ErrorMessage="@deleteJournalErrorMessage" OnCancel="CloseDeleteJournalModal" OnConfirm="ConfirmDeleteJournalAsync" />
 
 @if (editingActivationSeason is not null)
 {
@@ -254,16 +355,16 @@
             <div class="modal-content shadow">
                 <div class="modal-header bg-warning-subtle">
                     <h5 class="modal-title text-warning-emphasis">
-                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Reset Seasons Data
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Reset Challenges Data
                     </h5>
                     <button type="button" class="btn-close" style="filter: invert(0);" @onclick="CloseResetModal" disabled="@isResetting"></button>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-warning mb-3">
                         <i class="bi bi-exclamation-circle me-1"></i>
-                        <strong>Warning:</strong> All seasons and challenges will be overwritten.
+                        <strong>Warning:</strong> All seasons and challenges (including journal challenges) will be overwritten.
                     </div>
-                    <p class="mb-0">Are you sure you want to reset all seasons data back to default?</p>
+                    <p class="mb-0">Are you sure you want to reset all challenges data back to default?</p>
 
                     @if (!string.IsNullOrEmpty(resetErrorMessage))
                     {
@@ -294,7 +395,7 @@
             <div class="modal-content shadow">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title">
-                        <i class="bi bi-arrow-up-circle me-2"></i>Update Seasons Data (v@(latestVersion))
+                        <i class="bi bi-arrow-up-circle me-2"></i>Update Challenges Data (v@(latestVersion))
                     </h5>
                     <button type="button" class="btn-close btn-close-white" @onclick="CloseUpdateModal" disabled="@isUpdating"></button>
                 </div>
@@ -303,7 +404,7 @@
                         <i class="bi bi-exclamation-circle me-1"></i>
                         <strong>Warning:</strong> Default seasons and challenges will be overwritten.
                     </div>
-                    <p class="mb-0">A seasons data update @(string.IsNullOrEmpty(currentVersion) ? (MarkupString)"to version" : (MarkupString)$"from version <strong>v{currentVersion}</strong> to") <strong>v@(latestVersion)</strong> is available. Do you want to apply this update now?</p>
+                    <p class="mb-0">A challenges data update @(string.IsNullOrEmpty(currentVersion) ? (MarkupString)"to version" : (MarkupString)$"from version <strong>v{currentVersion}</strong> to") <strong>v@(latestVersion)</strong> is available. Do you want to apply this update now?</p>
 
                     @if (!string.IsNullOrEmpty(updateErrorMessage))
                     {
@@ -328,6 +429,11 @@
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private string activeTab = "seasons";
+
     private bool isLoading = true;
     private string? errorMessage;
     private string? actionErrorMessage;
@@ -338,6 +444,8 @@
     private string? latestVersion;
 
     private List<SeasonPreviewDto> seasons = [];
+    private List<JournalChallengeDto> journalChallenges = [];
+    private Dictionary<string, JournalGroupDto> journalGroupsByName = new(StringComparer.OrdinalIgnoreCase);
 
     private SeasonPreviewDto? editingActivationSeason;
     private DateTime? activationStartUtc;
@@ -351,6 +459,10 @@
     private bool isDeletingSeason;
     private string? deleteErrorMessage;
 
+    private JournalChallengeDto? deleteTargetJournal;
+    private bool isDeletingJournal;
+    private string? deleteJournalErrorMessage;
+
     private bool showResetModal;
     private bool isResetting;
     private string? resetErrorMessage;
@@ -361,8 +473,19 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (string.Equals(Tab, "journal", StringComparison.OrdinalIgnoreCase))
+        {
+            activeTab = "journal";
+        }
+
         AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
         await UpdateAuthenticationStateAsync(AuthenticationStateProvider.GetAuthenticationStateAsync());
+    }
+
+    private void SelectTab(string tab)
+    {
+        activeTab = tab;
+        actionErrorMessage = null;
     }
 
     private async void OnAuthenticationStateChanged(Task<AuthenticationState> authenticationStateTask)
@@ -398,10 +521,12 @@
             isLoading = true;
             errorMessage = null;
 
-            var versionTask = Http.GetFromJsonAsync<SeasonsVersionInfo>("api/seasons/data/version");
+            var versionTask = Http.GetFromJsonAsync<ChallengesVersionInfo>("api/challenges/data/version");
             var seasonsTask = Http.GetFromJsonAsync<List<SeasonPreviewDto>>("api/seasons");
+            var journalTask = Http.GetFromJsonAsync<List<JournalChallengeDto>>("api/challenges/journal");
+            var groupsTask = Http.GetFromJsonAsync<List<JournalGroupDto>>("api/catalog/journal-groups");
 
-            await Task.WhenAll(versionTask, seasonsTask);
+            await Task.WhenAll(versionTask, seasonsTask, journalTask, groupsTask);
 
             var versionInfo = await versionTask;
             if (versionInfo is not null)
@@ -413,10 +538,14 @@
             }
 
             seasons = await seasonsTask ?? [];
+            journalChallenges = await journalTask ?? [];
+
+            var groups = await groupsTask ?? [];
+            journalGroupsByName = groups.ToDictionary(g => g.Name, StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception exception)
         {
-            errorMessage = $"Failed to load seasons info: {exception.Message}";
+            errorMessage = $"Failed to load challenges info: {exception.Message}";
         }
         finally
         {
@@ -452,13 +581,13 @@
         }
     }
 
-    private void OpenDeleteModal(SeasonPreviewDto season)
+    private void OpenDeleteSeasonModal(SeasonPreviewDto season)
     {
         deleteTargetSeason = season;
         deleteErrorMessage = null;
     }
 
-    private void CloseDeleteModal()
+    private void CloseDeleteSeasonModal()
     {
         deleteTargetSeason = null;
         deleteErrorMessage = null;
@@ -479,7 +608,7 @@
             using var response = await Http.DeleteAsync($"api/seasons/{deleteTargetSeason.Id}");
             if (response.IsSuccessStatusCode)
             {
-                CloseDeleteModal();
+                CloseDeleteSeasonModal();
                 await LoadDataAsync();
             }
             else
@@ -494,6 +623,51 @@
         finally
         {
             isDeletingSeason = false;
+        }
+    }
+
+    private void OpenDeleteJournalModal(JournalChallengeDto challenge)
+    {
+        deleteTargetJournal = challenge;
+        deleteJournalErrorMessage = null;
+    }
+
+    private void CloseDeleteJournalModal()
+    {
+        deleteTargetJournal = null;
+        deleteJournalErrorMessage = null;
+    }
+
+    private async Task ConfirmDeleteJournalAsync()
+    {
+        if (deleteTargetJournal is null)
+        {
+            return;
+        }
+
+        try
+        {
+            isDeletingJournal = true;
+            deleteJournalErrorMessage = null;
+
+            using var response = await Http.DeleteAsync($"api/challenges/journal/{deleteTargetJournal.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                CloseDeleteJournalModal();
+                await LoadDataAsync();
+            }
+            else
+            {
+                deleteJournalErrorMessage = "Failed to delete journal challenge.";
+            }
+        }
+        catch (Exception exception)
+        {
+            deleteJournalErrorMessage = $"Error: {exception.Message}";
+        }
+        finally
+        {
+            isDeletingJournal = false;
         }
     }
 
@@ -626,6 +800,74 @@
         return first?.Name ?? $"Season {season.SeasonNumber}";
     }
 
+    private static string GetJournalDisplayTitle(JournalChallengeDto challenge)
+    {
+        if (challenge.Translations.TryGetValue("en_US", out var en) && !string.IsNullOrWhiteSpace(en.Title))
+        {
+            return en.Title;
+        }
+
+        var first = challenge.Translations.Values.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.Title));
+        return first?.Title ?? $"{challenge.Category} challenge";
+    }
+
+    private static string GetJournalDisplayDescription(JournalChallengeDto challenge)
+    {
+        JournalChallengeTranslationDto? translation = null;
+        if (!challenge.Translations.TryGetValue("en_US", out translation))
+        {
+            translation = challenge.Translations.Values.FirstOrDefault();
+        }
+
+        if (translation is null)
+        {
+            return string.Empty;
+        }
+
+        if (challenge.TotalThreshold > 1 && !string.IsNullOrWhiteSpace(translation.DescriptionMultiple))
+        {
+            return translation.DescriptionMultiple.Replace("%d", challenge.TotalThreshold.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        }
+
+        return translation.Description ?? string.Empty;
+    }
+
+    private static string FormatRewardsSummary(SeasonRewardsDto rewards)
+    {
+        List<string> parts = [];
+        if (rewards.ExperiencePoints > 0)
+        {
+            parts.Add($"{rewards.ExperiencePoints} XP");
+        }
+
+        if (rewards.Rubies > 0)
+        {
+            parts.Add($"{rewards.Rubies} Rubies");
+        }
+
+        if (rewards.Level is > 0)
+        {
+            parts.Add($"Level {rewards.Level}");
+        }
+
+        if (rewards.Items.Count > 0)
+        {
+            parts.Add($"{rewards.Items.Count} {(rewards.Items.Count is 1 ? "item" : "items")}");
+        }
+
+        if (rewards.Buildplates.Count > 0)
+        {
+            parts.Add($"{rewards.Buildplates.Count} {(rewards.Buildplates.Count is 1 ? "buildplate" : "buildplates")}");
+        }
+
+        if (rewards.PersonaItems.Count > 0)
+        {
+            parts.Add($"{rewards.PersonaItems.Count} {(rewards.PersonaItems.Count is 1 ? "persona item" : "persona items")}");
+        }
+
+        return parts.Count > 0 ? string.Join(", ", parts) : "None";
+    }
+
     private static string FormatDate(DateTimeOffset? date)
         => date is { } d
             ? d.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC"
@@ -724,7 +966,7 @@
             isResetting = true;
             resetErrorMessage = null;
 
-            var response = await Http.PostAsync("api/seasons/data/reset", null);
+            var response = await Http.PostAsync("api/challenges/data/reset", null);
             if (response.IsSuccessStatusCode)
             {
                 showResetModal = false;
@@ -732,7 +974,7 @@
             }
             else
             {
-                resetErrorMessage = "Failed to reset seasons data.";
+                resetErrorMessage = "Failed to reset challenges data.";
             }
         }
         catch (Exception exception)
@@ -764,7 +1006,7 @@
             isUpdating = true;
             updateErrorMessage = null;
 
-            var response = await Http.PostAsync("api/seasons/data/update", null);
+            var response = await Http.PostAsync("api/challenges/data/update", null);
             if (response.IsSuccessStatusCode)
             {
                 showUpdateModal = false;
@@ -772,7 +1014,7 @@
             }
             else
             {
-                updateErrorMessage = "Failed to update seasons data.";
+                updateErrorMessage = "Failed to update challenges data.";
             }
         }
         catch (Exception exception)

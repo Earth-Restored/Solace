@@ -12,4 +12,5 @@ public enum ObjectiveType
     DefeatMob = 5,
     SeasonCapstone = 6, // needs personaItems reward
     PlaceBlock = 7,
+    JournalItemUnlocked = 8,
 }

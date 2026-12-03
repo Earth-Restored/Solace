@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Solace.ApiServer.Services;
 using Solace.BuildplateImporter;
 using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Player;
 using Solace.ObjectStore.Client;
 
@@ -78,7 +80,7 @@ internal sealed class Rewards
         return this;
     }
 
-    public async Task ToRedeemQueryAsync(EarthDbContext earthDb, ResultsEF.Builder results, ObjectStoreClient objectStore, Guid profileId, DateTimeOffset currentTime, StaticData.StaticDataProvider staticData, CancellationToken cancellationToken = default)
+    public async Task ToRedeemQueryAsync(EarthDbContext earthDb, ResultsEF.Builder results, ObjectStoreClient objectStore, Guid profileId, DateTimeOffset currentTime, StaticData.StaticDataProvider staticData, ChallengeService? challengeService = null, List<Guid>? newlyUnlockedJournalItemsCollector = null, CancellationToken cancellationToken = default)
     {
         var checkLevelUp = false;
         if (_rubies > 0 || _experiencePoints > 0)
@@ -115,6 +117,7 @@ internal sealed class Rewards
 
         if (_items.Count > 0)
         {
+            List<Guid>? unlockedJournalItems = null;
             foreach (var (itemId, quantity) in _items)
             {
                 if (quantity > 0)
@@ -136,6 +139,9 @@ internal sealed class Rewards
                         if (item.JournalEntry is not null)
                         {
                             await TokenUtils.AddTokenAsync(earthDb, results, new JournalItemUnlockedTokenEF(profileId, itemId), cancellationToken);
+                            unlockedJournalItems ??= [];
+                            unlockedJournalItems.Add(itemId);
+                            newlyUnlockedJournalItemsCollector?.Add(itemId);
                         }
                     }
                 }
@@ -145,6 +151,11 @@ internal sealed class Rewards
 
             results.Inventory();
             results.Journal();
+
+            if (challengeService is not null && unlockedJournalItems is { Count: > 0 })
+            {
+                await challengeService.TrackObjectiveProgressAsync(earthDb, profileId, ObjectiveTypeEF.JournalItemUnlocked, unlockedJournalItems, results, cancellationToken);
+            }
         }
 
         if (_buildplates.Count > 0)

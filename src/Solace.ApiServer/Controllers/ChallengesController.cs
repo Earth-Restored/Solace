@@ -15,12 +15,12 @@ namespace Solace.ApiServer.Controllers;
 internal sealed class ChallengesController : SolaceControllerBase
 {
     private readonly EarthDbContext _earthDb;
-    private readonly SeasonChallengeService _seasonChallengeService;
+    private readonly ChallengeService _challengeService;
 
-    public ChallengesController(EarthDbContext earthDb, SeasonChallengeService seasonChallengeService)
+    public ChallengesController(EarthDbContext earthDb, ChallengeService challengeService)
     {
         _earthDb = earthDb;
-        _seasonChallengeService = seasonChallengeService;
+        _challengeService = challengeService;
     }
 
     [HttpGet("player/challenges")]
@@ -32,7 +32,7 @@ internal sealed class ChallengesController : SolaceControllerBase
         }
 
         var results = new ResultsEF.Builder();
-        var (response, hasUpdates) = await _seasonChallengeService.GetChallengesResponseAsync(_earthDb, profileId, results, cancellationToken);
+        var (response, hasUpdates) = await _challengeService.GetChallengesResponseAsync(_earthDb, profileId, results, cancellationToken);
         if (hasUpdates)
         {
             var updates = new EarthUpdatesResponse(await results.BuildAsync(_earthDb, profileId, cancellationToken));
@@ -51,7 +51,7 @@ internal sealed class ChallengesController : SolaceControllerBase
         }
 
         var results = new ResultsEF.Builder();
-        var success = await _seasonChallengeService.SetActiveSeasonChallengeAsync(_earthDb, profileId, id, results, cancellationToken);
+        var success = await _challengeService.SetActiveSeasonChallengeAsync(_earthDb, profileId, id, results, cancellationToken);
         if (!success)
         {
             return TypedResults.BadRequest();
