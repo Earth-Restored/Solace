@@ -309,6 +309,7 @@ var authServerOidcAllowInsecure = builder.AddConfigParameter("Shared:Oidc:WebPor
 var captchaProvider = builder.AddConfigParameter("Shared:Captcha:Provider", defaultValue: "NoOp");
 var captchaCloudflareTurnstileSiteKey = builder.AddConfigParameter("Shared:Captcha:CloudflareTurnstileSiteKey", isOptional: true);
 var captchaCloudflareTurnstileSecretKey = builder.AddConfigParameter("Shared:Captcha:CloudflareTurnstileSecretKey", isSecret: true, isOptional: true);
+var skinPackEncryptionKey = builder.AddConfigParameter("AuthServer:SkinPackEncryptionKey", defaultValue: "EarthRestoredCustomSkinPackKey01");
 
 // todo: seperate playfab into it's own project
 var authServer = builder.AddDotnetProject("auth-server", "../Solace.AuthServer")
@@ -334,6 +335,7 @@ var authServer = builder.AddDotnetProject("auth-server", "../Solace.AuthServer")
     .WithEnvironmentParameter(captchaProvider, prefixToRemove: "Shared:")
     .WithEnvironmentParameter(captchaCloudflareTurnstileSiteKey, prefixToRemove: "Shared:")
     .WithEnvironmentParameter(captchaCloudflareTurnstileSecretKey, prefixToRemove: "Shared:")
+    .WithEnvironmentParameter(skinPackEncryptionKey, prefixToRemove: "AuthServer:")
     .WithEnvironment("StaticDataPath", staticDataPath)
     .PublishAsDockerComposeService((resource, service) =>
     {

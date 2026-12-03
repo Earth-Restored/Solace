@@ -4,7 +4,10 @@ using System.Text.RegularExpressions;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using OData2Linq;
+using Solace.AuthServer.Features.PlayfabApi.Skins;
+using Solace.Db.Earth;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 
@@ -13,6 +16,8 @@ namespace Solace.AuthServer.Features.PlayfabApi.Catalog;
 [MapGroup<PlayfabApiGroup>]
 public sealed partial class Search(
     CatalogService catalog,
+    SkinPackService skinPackService,
+    IDbContextFactory<EarthDbContext> earthDbFactory,
     IHttpContextAccessor httpContextAccessor,
     ILogger<Search> logger
 )
@@ -41,7 +46,11 @@ public sealed partial class Search(
             // so split it into one check per tag. Each platform sends its own store, e.g. android.googleplay or ios.store.
             var filter = GetPlatformFilterRegex().Replace(query.Filter, "platforms/any(${var}: ${var} eq '${first}') and platforms/any(${var}: ${var} eq '${second}')");
 
-            var itemsQueryOData = await catalog.CreateItemsQueryAsync(cancellationToken);
+            var customSkinItems = await skinPackService.GetMatchingCatalogItemsAsync(filter, earthDbFactory, cancellationToken);
+            var itemsQueryOData = await catalog.CreateItemsQueryAsync(
+                customSkinItems.Count > 0 ? customSkinItems : null,
+                cancellationToken
+            );
 
             itemsQueryOData = itemsQueryOData.Filter(filter);
 
