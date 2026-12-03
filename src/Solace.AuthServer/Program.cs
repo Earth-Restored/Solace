@@ -249,6 +249,32 @@ internal sealed partial class Program2
 
         // app.UseHttpsRedirection();
 
+        // Patched clients can send PlayFab title API requests to /<titleId>.playfabapi.com/<path>,
+        // so rewrite them to the 20CA2.playfabapi.com route group.
+        app.Use(async (context, next) =>
+        {
+            var path = context.Request.Path.Value;
+            if (path is { Length: > 1 })
+            {
+                var end = path.IndexOf('/', 1);
+                if (end < 0)
+                {
+                    end = path.Length;
+                }
+
+                var segment = path.AsSpan(1, end - 1);
+                if (segment.EndsWith(".playfabapi.com", StringComparison.OrdinalIgnoreCase) &&
+                    !segment.Equals("20CA2.playfabapi.com", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Request.Path = end < path.Length
+                        ? $"/20CA2.playfabapi.com{path[end..]}"
+                        : "/20CA2.playfabapi.com";
+                }
+            }
+
+            await next();
+        });
+
         app.UseStaticFiles(new StaticFileOptions()
         {
             OnPrepareResponse = static ctx =>
@@ -282,10 +308,14 @@ internal sealed partial class Program2
             },
         });
 
+        app.UseRouting();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.UseAntiforgery();
 
         Features.Live.Login.DeviceAddCredential.MapEndpoint(app);
         Features.Live.Login.RST2.MapEndpoint(app);
+        Features.Live.Login.OAuthToken.MapEndpoint(app);
 
         app.MapSolaceAuthServerEndpoints();
 

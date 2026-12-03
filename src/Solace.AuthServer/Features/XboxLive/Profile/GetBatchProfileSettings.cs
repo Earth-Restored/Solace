@@ -21,7 +21,7 @@ public sealed partial class GetBatchProfileSettings(
     [JsonNamingPolicy(JsonKnownNamingPolicy.CamelCase)]
     public sealed record Query(
         string[] Settings,
-        Guid[] UserIds
+        string[] UserIds
     );
 
     private async ValueTask<Results<Ok<ProfileUtils.ProfileSettingsResponse>, NotFound, UnauthorizedHttpResult, BadRequest>> HandleAsync(
@@ -40,7 +40,7 @@ public sealed partial class GetBatchProfileSettings(
 
         foreach (var userId in query.UserIds)
         {
-            if (userId != token.UserId)
+            if (!XuidUtils.Matches(userId, token.UserId))
             {
                 return TypedResults.Unauthorized();
             }

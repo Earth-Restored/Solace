@@ -1,6 +1,8 @@
 @page "/login.live.com/ppsecure/InlineConnect.srf"
+@page "/login.live.com/ppsecure/oauth20_authorize.srf"
 @using System.Diagnostics.CodeAnalysis
 @using System.Security.Claims
+@using System.Text.Json
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.EntityFrameworkCore
@@ -41,7 +43,7 @@
         <NotAuthorized>
             <h1 id="formTitle">WebPortal Authentication</h1>
 
-            <a href="/login" class="bp-submit-btn">
+            <a href="@LoginUrl" class="bp-submit-btn">
                 Log In
             </a>
         </NotAuthorized>
@@ -58,30 +60,53 @@
                     This account does not have permission to create profiles.
                 </p>
                 <div style="margin-top: 20px; text-align: center;">
-                    <a href="/logout?returnUrl=@(Uri.EscapeDataString("/login.live.com/ppsecure/InlineConnect.srf"))" style="color: #fff; text-decoration: underline;">
+                    <a href="/logout?returnUrl=@(Uri.EscapeDataString(CurrentUrl))" style="color: #fff; text-decoration: underline;">
                         Sign out
                     </a>
                 </div>
             }
             else if (SelectedProfile is not null)
             {
-                <h1 id="formTitle">Logging in...</h1>
-                <p class="subtitle">Welcome, @SelectedProfile.Username! Launching game...</p>
+                @if (!string.IsNullOrEmpty(OAuthRedirectUri))
+                {
+                    @if (!OAuthRedirectUri.StartsWith("ms-xal-", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <h1 id="formTitle">Invalid Redirect</h1>
+                        <div class="bp-status error" role="alert">Invalid redirect</div>
+                    }
+                    else
+                    {
+                        var separator = OAuthRedirectUri.Contains('?', StringComparison.Ordinal) ? '&' : '?';
+                        var redirectTarget = $"{OAuthRedirectUri}{separator}code={Uri.EscapeDataString(HandoffToken!)}&state={Uri.EscapeDataString(OAuthState ?? "")}";
 
-                <script>
-                                external.Property('DAToken', `<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#" Id="BinaryDAToken0"><CipherData><CipherValue>@HandoffToken</CipherValue></CipherData></EncryptedData>`);
-                                external.Property('DAStartTime', '@(HandoffTokenValidity!.Value.IssuedStr)');
-                                external.Property('DAExpires', '@(HandoffTokenValidity!.Value.ExpiresStr)');
-                                external.Property('DASessionKey', '@CryptoSecrets.LoginUserTokenSessionKeyBase64');
-                                external.Property('FirstName', '@SelectedProfile.Username');
-                                external.Property('LastName', '@SelectedProfile.Username');
-                                external.Property('SigninName', '@SelectedProfile.Username');
-                                external.Property('Username', '@SelectedProfile.Username');
-                                external.Property('CID', '@SelectedProfile.Id');
-                                external.Property('PUID', '@SelectedProfile.Id');
+                        <h1 id="formTitle">Logging in...</h1>
+                        <p class="subtitle">Welcome, @SelectedProfile.Username! Launching game...</p>
 
-                                external.FinalNext();
-                </script>
+                        <script>
+                                        window.location.href = @((MarkupString)JsonSerializer.Serialize(redirectTarget));
+                        </script>
+                    }
+                }
+                else
+                {
+                    <h1 id="formTitle">Logging in...</h1>
+                    <p class="subtitle">Welcome, @SelectedProfile.Username! Launching game...</p>
+
+                    <script>
+                                    external.Property('DAToken', `<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#" Id="BinaryDAToken0"><CipherData><CipherValue>@HandoffToken</CipherValue></CipherData></EncryptedData>`);
+                                    external.Property('DAStartTime', '@(HandoffTokenValidity!.Value.IssuedStr)');
+                                    external.Property('DAExpires', '@(HandoffTokenValidity!.Value.ExpiresStr)');
+                                    external.Property('DASessionKey', '@CryptoSecrets.LoginUserTokenSessionKeyBase64');
+                                    external.Property('FirstName', '@SelectedProfile.Username');
+                                    external.Property('LastName', '@SelectedProfile.Username');
+                                    external.Property('SigninName', '@SelectedProfile.Username');
+                                    external.Property('Username', '@SelectedProfile.Username');
+                                    external.Property('CID', '@SelectedProfile.Id');
+                                    external.Property('PUID', '@SelectedProfile.Id');
+
+                                    external.FinalNext();
+                    </script>
+                }
             }
             else if (Profiles is null)
             {
@@ -162,7 +187,7 @@
                 }
 
                 <div class="logout-wrapper">
-                    <a class="logout-link" href="/logout?returnUrl=@(Uri.EscapeDataString("/login.live.com/ppsecure/InlineConnect.srf"))">Sign out</a>
+                    <a class="logout-link" href="/logout?returnUrl=@(Uri.EscapeDataString(CurrentUrl))">Sign out</a>
                 </div>
             }
         </Authorized>
@@ -184,6 +209,17 @@
     private string? Email => HttpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.Email)?.Value;
 
     private bool CanCreateProfile => HttpContextAccessor.HttpContext?.User.HasClaim("can_create_profile", "true") ?? false;
+
+    private string CurrentUrl => HttpContextAccessor.HttpContext?.Request is { } request
+        ? $"{request.Path}{request.QueryString}"
+        : "/login.live.com/ppsecure/InlineConnect.srf";
+
+    private string LoginUrl => string.IsNullOrEmpty(OAuthRedirectUri)
+        ? "/login"
+        : $"/login?returnUrl={Uri.EscapeDataString(CurrentUrl)}";
+
+    private string? OAuthRedirectUri => HttpContextAccessor.HttpContext?.Request.Query["redirect_uri"].FirstOrDefault();
+    private string? OAuthState => HttpContextAccessor.HttpContext?.Request.Query["state"].FirstOrDefault();
 
     protected override async Task OnInitializedAsync()
     {
@@ -218,7 +254,7 @@
             return;
         }
 
-        var profile = Profiles?.FirstOrDefault(p => p.Id == profileId);
+        var profile = Profiles?.FirstOrDefault(profile => profile.Id == profileId);
         if (profile is null)
         {
             return;

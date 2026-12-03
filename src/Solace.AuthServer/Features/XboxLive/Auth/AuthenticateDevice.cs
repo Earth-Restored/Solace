@@ -26,8 +26,8 @@ public sealed partial class AuthenticateDevice(
         [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
         public sealed record PropertiesR(
             string AuthMethod,
-            string RpsTicket,
-            string SiteName
+            string? RpsTicket,
+            string? SiteName
         );
     }
 
@@ -43,11 +43,14 @@ public sealed partial class AuthenticateDevice(
         Command command,
         CancellationToken cancellationToken)
     {
-        var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger)?.Data;
-
-        if (ticket is null)
+        if (command.Properties.RpsTicket is not null)
         {
-            return TypedResults.Unauthorized();
+            var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger)?.Data;
+
+            if (ticket is null)
+            {
+                return TypedResults.Unauthorized();
+            }
         }
 
         var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes);

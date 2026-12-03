@@ -60,7 +60,10 @@ public sealed partial class AuthorizeXsts(
             return TypedResults.Unauthorized();
         }
 
-        switch (command.RelyingParty)
+        var relyingParty = NormalizeRelyingParty(command.RelyingParty);
+        var numericXid = !string.Equals(relyingParty, command.RelyingParty, StringComparison.Ordinal);
+
+        switch (relyingParty)
         {
             case "http://xboxlive.com":
                 {
@@ -76,7 +79,7 @@ public sealed partial class AuthorizeXsts(
                             ["xui"] = [
                                 new(StringComparer.Ordinal)
                                 {
-                                    ["xid"] = userToken.Xid.ToString(),
+                                    ["xid"] = numericXid ? XuidUtils.ToNumericString(userToken.Xid) : userToken.Xid.ToString(),
                                     ["uhs"] = userToken.Uhs.ToString(),
 
                                     ["gtg"] = userToken.Username,
@@ -133,7 +136,34 @@ public sealed partial class AuthorizeXsts(
                 }
 
             default:
+                LogUnknownRelyingParty(command.RelyingParty);
                 return TypedResults.BadRequest();
         }
     }
+
+    // The patched iOS client prefixes redirected relying parties with the server address,
+    // e.g. http://server:8080/xboxlive.com instead of http://xboxlive.com
+    private static string NormalizeRelyingParty(string relyingParty)
+    {
+        var schemeEnd = relyingParty.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0)
+        {
+            return relyingParty;
+        }
+
+        var rest = relyingParty[(schemeEnd + 3)..];
+        var slash = rest.IndexOf('/', StringComparison.Ordinal);
+        if (slash < 0 || slash == rest.Length - 1)
+        {
+            return relyingParty;
+        }
+
+        var redirected = rest[(slash + 1)..];
+        return redirected.EndsWith("xboxlive.com", StringComparison.Ordinal)
+            ? $"http://{redirected}"
+            : relyingParty;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Unknown XSTS relying party: {RelyingParty}")]
+    private partial void LogUnknownRelyingParty(string relyingParty);
 }

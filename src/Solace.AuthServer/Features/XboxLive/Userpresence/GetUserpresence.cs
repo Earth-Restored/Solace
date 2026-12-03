@@ -25,7 +25,7 @@ public sealed partial class GetUserpresence(
 
     [JsonNamingPolicy(JsonKnownNamingPolicy.CamelCase)]
     public sealed record Response(
-        Guid Xuid,
+        string Xuid,
         string State,
         Device[] Devices
     );
@@ -63,13 +63,13 @@ public sealed partial class GetUserpresence(
 
         var xuidString = xuidMatch.Success ? xuidMatch.Groups["xuid"].Value : null;
 
-        if (xuidString is null || !Guid.TryParse(xuidString, out var xuid))
+        if (xuidString is null || (!Guid.TryParse(xuidString, out _) && !ulong.TryParse(xuidString, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
         {
             return TypedResults.BadRequest();
         }
 
         return TypedResults.Ok(new Response(
-            xuid,
+            xuidString,
             "Online",
             [
                 new Device(

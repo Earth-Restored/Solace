@@ -39,21 +39,34 @@ public sealed partial class GetProfileSettings(
             return results.Result is UnauthorizedHttpResult unauthorized ? unauthorized : (BadRequest)results.Result;
         }
 
-        string? gt;
-        if (query.GtParam is "me")
+        var profileId = token.UserId.ToString();
+        var xuidMatch = XuidUtils.GetXuidRegex().Match(query.GtParam);
+        if (xuidMatch.Success)
         {
-            gt = token.Username;
+            profileId = xuidMatch.Groups["xuid"].Value;
+            if (!XuidUtils.Matches(profileId, token.UserId))
+            {
+                return TypedResults.Unauthorized();
+            }
         }
         else
         {
-            var gtMatch = GetGtRegex().Match(query.GtParam);
+            string? gt;
+            if (query.GtParam is "me")
+            {
+                gt = token.Username;
+            }
+            else
+            {
+                var gtMatch = GetGtRegex().Match(query.GtParam);
 
-            gt = gtMatch.Success ? gtMatch.Groups["gt"].Value : null;
-        }
+                gt = gtMatch.Success ? gtMatch.Groups["gt"].Value : null;
+            }
 
-        if (gt != token.Username)
-        {
-            return TypedResults.Unauthorized();
+            if (gt != token.Username)
+            {
+                return TypedResults.Unauthorized();
+            }
         }
 
         if (!httpContext.Request.Query.TryGetValue("settings", out var settings))
@@ -72,8 +85,8 @@ public sealed partial class GetProfileSettings(
 
         return TypedResults.Ok(new ProfileUtils.ProfileSettingsResponse([
             new ProfileUtils.ProfileUser(
-                token.UserId,
-                token.UserId,
+                profileId,
+                profileId,
                 ProfileUtils.GetProfileFields(account, settings[0]?.Split(',') ?? [], httpContext.Request),
                 false
             ),

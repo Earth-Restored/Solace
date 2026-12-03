@@ -10,10 +10,11 @@ public static class ProfileUtils
         IEnumerable<ProfileUser> ProfileUsers
     );
 
+    // Echo the id in the form the client used: Guid (Android) or numeric xuid (iOS)
     [JsonNamingPolicy(JsonKnownNamingPolicy.CamelCase)]
     public sealed record ProfileUser(
-        Guid Id,
-        Guid HostId,
+        string Id,
+        string HostId,
         IEnumerable<ProfileSetting> Settings,
         bool IsSponsoredUser
     );

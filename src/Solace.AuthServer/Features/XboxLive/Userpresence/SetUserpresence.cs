@@ -60,12 +60,12 @@ public sealed partial class SetUserpresence(
 
         var xuidString = xuidMatch.Success ? xuidMatch.Groups["xuid"].Value : null;
 
-        if (xuidString is null || !Guid.TryParse(xuidString, out var xuid))
+        if (xuidString is null)
         {
             return TypedResults.BadRequest();
         }
 
-        if (xuid != token.UserId)
+        if (!XuidUtils.Matches(xuidString, token.UserId))
         {
             return TypedResults.Unauthorized();
         }

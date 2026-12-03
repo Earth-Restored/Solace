@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -36,9 +37,9 @@ public sealed partial class Search(
         int? count = null;
         try
         {
-            // doesn't make sense but the client requests it like this, somehow works on the original server
-            var filter = query.Filter
-                .Replace("platforms/any(tp: tp eq 'android.googleplay' and tp eq 'title.earth')", "platforms/any(tp: tp eq 'android.googleplay') and platforms/any(tp: tp eq 'title.earth')");
+            // The client asks for one platform tag equal to both the store and the title, which never matches,
+            // so split it into one check per tag. Each platform sends its own store, e.g. android.googleplay or ios.store.
+            var filter = GetPlatformFilterRegex().Replace(query.Filter, "platforms/any(${var}: ${var} eq '${first}') and platforms/any(${var}: ${var} eq '${second}')");
 
             var itemsQueryOData = await catalog.CreateItemsQueryAsync(cancellationToken);
 
@@ -93,6 +94,9 @@ public sealed partial class Search(
             response
         ));
     }
+
+    [GeneratedRegex(@"platforms/any\((?<var>\w+): \k<var> eq '(?<first>[^']*)' and \k<var> eq '(?<second>[^']*)'\)", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 200)]
+    private static partial Regex GetPlatformFilterRegex();
 
     [LoggerMessage(Level = LogLevel.Error, Message = "An error occured while searching for items")]
     private partial void LogSearchError(Exception exception);
