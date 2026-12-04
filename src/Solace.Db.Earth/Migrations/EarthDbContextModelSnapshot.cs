@@ -17,13 +17,13 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261124094413_SeasonRemoveKeyMakeDatesNullable";
+    public override string LastMigrationId => "20261203105429_AddJournalChallenges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0-rc.3.26522.148")
+            .HasAnnotation("ProductVersion", "11.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -33,6 +33,18 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
+
+                b.Property<int>("Category")
+                    .HasColumnType("integer");
+
+                b.Property<string>("CategoryKey")
+                    .HasColumnType("text");
+
+                b.Property<int>("Duration")
+                    .HasColumnType("integer");
+
+                b.Property<bool>("IsEnabled")
+                    .HasColumnType("boolean");
 
                 b.Property<bool>("IsFinalSeasonChallenge")
                     .HasColumnType("boolean");
@@ -62,9 +74,14 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("TotalThreshold")
                     .HasColumnType("integer");
 
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
+
                 b.HasKey("Id");
 
                 b.HasIndex("SeasonId");
+
+                b.HasIndex("Type", "IsEnabled");
 
                 b.ToTable("Challenges");
             });

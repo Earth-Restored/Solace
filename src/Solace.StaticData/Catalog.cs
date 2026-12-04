@@ -68,10 +68,27 @@ public sealed class Catalog
                 }
             }
 
+            var byGroup = new Dictionary<string, HashSet<Guid>>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in Items)
             {
                 itemsById[item.Id] = item;
+
+                if (item.JournalEntry is { Group: { Length: > 0 } groupName })
+                {
+                    if (!byGroup.TryGetValue(groupName, out var set))
+                    {
+                        set = [];
+                        byGroup[groupName] = set;
+                    }
+
+                    set.Add(item.Id);
+                }
             }
+
+            JournalGroups = byGroup.ToFrozenDictionary(
+                kvp => kvp.Key,
+                kvp => kvp.Value.ToFrozenSet(),
+                StringComparer.OrdinalIgnoreCase);
         }
 
         public Item? GetItem(Guid id)
@@ -79,6 +96,11 @@ public sealed class Catalog
 
         public bool TryGetItem(Guid id, [MaybeNullWhen(false)] out Item item)
             => itemsById.TryGetValue(id, out item);
+
+        public FrozenSet<Guid> GetItemIdsInJournalGroup(string groupName)
+            => JournalGroups.GetValueOrDefault(groupName, []);
+
+        public FrozenDictionary<string, FrozenSet<Guid>> JournalGroups { get; }
 
         [JsonSerializable(typeof(Item), TypeInfoPropertyName = "ItemCatalogItem")]
         public sealed record Item(
@@ -352,6 +374,7 @@ public sealed class Catalog
     public sealed class ItemJournalGroupsCatalogR
     {
         public readonly ImmutableArray<JournalGroup> Groups;
+        private readonly FrozenDictionary<string, JournalGroup> groupsByName;
 
         internal ItemJournalGroupsCatalogR(string file)
         {
@@ -377,7 +400,15 @@ public sealed class Catalog
                     throw new StaticDataException($"Duplicate journal group name {journalGroup.Name}");
                 }
             }
+
+            groupsByName = Groups.ToFrozenDictionary(group => group.Name, StringComparer.OrdinalIgnoreCase);
         }
+
+        public bool TryGetGroup(string name, [MaybeNullWhen(false)] out JournalGroup group)
+            => groupsByName.TryGetValue(name, out group);
+
+        public Guid? GetGroupId(string name)
+            => groupsByName.TryGetValue(name, out var group) && Guid.TryParse(group.Id, out var id) ? id : null;
 
         public sealed record JournalGroup(
             string Id,

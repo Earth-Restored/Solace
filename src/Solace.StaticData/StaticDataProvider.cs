@@ -23,7 +23,7 @@ public sealed class StaticDataProvider
 
     public Playfab Playfab => field ??= new Playfab(Path.Combine(Directory, "playfab"));
 
-    public SeasonsCatalog Seasons => field ??= new SeasonsCatalog(Path.Combine(Directory, "seasons"));
+    public ChallengesCatalog Challenges => field ??= new ChallengesCatalog(Path.Combine(Directory, "challenges"));
 
     public Resourcepacks Resourcepacks => field ??= new Resourcepacks(Path.Combine(Directory, "resourcepacks"));
 }

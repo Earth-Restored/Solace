@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Text;
+using Solace.ApiServer.Services;
 using Solace.Buildplate.Connector.Model;
 using Solace.Common;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Player;
 using Solace.EventBus.Client;
 using Solace.ObjectStore.Client;
@@ -20,17 +22,19 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
     private readonly ObjectStoreClient _objectStoreClient;
     private readonly Catalog _catalog;
     private readonly BuildplateInstancesManager _buildplateInstancesManager;
+    private readonly ChallengeService _challengeService;
 
     private readonly ILogger<BuildplateInstanceRequestHandler> _logger;
 
     private RequestHandler? _requestHandler;
 
-    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticData.StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, ILogger<BuildplateInstanceRequestHandler> logger)
+    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticData.StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, ChallengeService challengeService, ILogger<BuildplateInstanceRequestHandler> logger)
     {
         _earthDbFactory = earthDbFactory;
         _objectStoreClient = objectStoreClient;
         _catalog = staticData.Catalog;
         _buildplateInstancesManager = buildplateInstancesManager;
+        _challengeService = challengeService;
         _logger = logger;
     }
 
@@ -879,6 +883,11 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             {
                 await TokenUtils.AddTokenAsync(earthDb, ResultsEF.Builder.Null, new JournalItemUnlockedTokenEF(playerDisconnectedRequest.PlayerId, itemId), cancellationToken);
             }
+
+            if (unlockedJournalItems.Count > 0)
+            {
+                await _challengeService.TrackObjectiveProgressAsync(earthDb, playerDisconnectedRequest.PlayerId, ObjectiveTypeEF.JournalItemUnlocked, [.. unlockedJournalItems], ResultsEF.Builder.Null, cancellationToken);
+            }
         }
 
         if (instanceInfo.PlayerId is not null && instanceInfo.PlayerId == playerDisconnectedRequest.PlayerId)
@@ -1056,6 +1065,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         if (journalItemUnlocked)
         {
             await TokenUtils.AddTokenAsync(earthDb, ResultsEF.Builder.Null, new JournalItemUnlockedTokenEF(inventoryAddItemMessage.PlayerId, inventoryAddItemMessage.ItemId), cancellationToken);
+            await _challengeService.TrackObjectiveProgressAsync(earthDb, inventoryAddItemMessage.PlayerId, ObjectiveTypeEF.JournalItemUnlocked, inventoryAddItemMessage.ItemId, 1, ResultsEF.Builder.Null, cancellationToken);
         }
 
         return true;

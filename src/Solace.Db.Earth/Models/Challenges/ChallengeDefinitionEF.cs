@@ -6,9 +6,20 @@ public sealed class ChallengeDefinitionEF
 {
     public Guid Id { get; set; }
 
-    // Nullable for non-season challenges (Daily, Career, Tappable)
+    // Nullable for non-season challenges (Daily, Career, Tappable, Journal)
     public Guid? SeasonId { get; set; }
     public SeasonEF? Season { get; set; }
+
+    public ChallengeCategoryEF Category { get; set; } = ChallengeCategoryEF.Season;
+
+    public ChallengeDurationEF Duration { get; set; } = ChallengeDurationEF.Season;
+
+    public ChallengeTypeEF Type { get; set; } = ChallengeTypeEF.Regular;
+
+    // For journal challenges, holds the lowercase JournalGroup name (e.g. "chicken").
+    public string? CategoryKey { get; set; }
+
+    public bool IsEnabled { get; set; } = true;
 
     public Guid? ParentId { get; set; }
 

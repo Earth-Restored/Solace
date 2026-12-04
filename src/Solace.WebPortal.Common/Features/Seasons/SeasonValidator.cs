@@ -287,7 +287,7 @@ public static partial class SeasonValidator
         }
     }
 
-    private static void ValidateRewards(SeasonRewardsDto? rewards, string ownerLabel, bool requireAtLeastOne, Action<string> addError)
+    internal static void ValidateRewards(SeasonRewardsDto? rewards, string ownerLabel, bool requireAtLeastOne, Action<string> addError)
     {
         if (rewards is null)
         {
@@ -353,7 +353,7 @@ public static partial class SeasonValidator
         }
     }
 
-    private static string? ValidatePrintfSingleInt(string text)
+    internal static string? ValidatePrintfSingleInt(string text)
     {
         var intSpecifierCount = 0;
 
@@ -394,7 +394,7 @@ public static partial class SeasonValidator
         return null;
     }
 
-    private static bool ContainsNewline(string? value)
+    internal static bool ContainsNewline(string? value)
         => !string.IsNullOrEmpty(value) && (value.Contains('\n') || value.Contains('\r'));
 
     private static void CheckNoNewlines(string? value, string fieldName, List<string> errors)

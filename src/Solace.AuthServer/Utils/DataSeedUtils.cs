@@ -214,19 +214,19 @@ internal static class DataSeedUtils
                 TabId = tab.TabId,
                 TabTitle = tab.TabTitle,
                 TabIcon = tab.TabIcon,
-                ScreenLayoutQueries = [.. tab.ScreenLayoutQueries.Select(sq => new ScreenLayoutQueryEF()
+                ScreenLayoutQueries = [.. tab.ScreenLayoutQueries.Select(layoutQuery => new ScreenLayoutQueryEF()
                 {
-                    ColumnType = sq.ColumnType switch{
+                    ColumnType = layoutQuery.ColumnType switch{
                         Playfab.Tab.ColumnType.Rectangle => ColumnTypeEF.Rectangle,
                         Playfab.Tab.ColumnType.Square => ColumnTypeEF.Square,
                         Playfab.Tab.ColumnType.Grid => ColumnTypeEF.Grid,
                         _ => throw new UnreachableException(),
                     },
-                    ComponentId = sq.ComponentId,
-                    Queries = [.. sq.Queries.Select(q => new QueryEF() {
-                        TopCount = q.TopCount,
-                        ProductIds = [..q.ProductIds.Select(Guid.Parse)],
-                        QueryContentTypes = [..q.QueryContentTypes.Select(ct => ct switch
+                    ComponentId = layoutQuery.ComponentId,
+                    Queries = [.. layoutQuery.Queries.Select(query => new QueryEF() {
+                        TopCount = query.TopCount,
+                        ProductIds = [..query.ProductIds.Select(Guid.Parse)],
+                        QueryContentTypes = [..query.QueryContentTypes.Select(contentType => contentType switch
                         {
                             Playfab.ContentType.Durable => ContentTypeEF.Durable,
                             Playfab.ContentType.Collection => ContentTypeEF.Collection,
@@ -262,14 +262,16 @@ internal static class DataSeedUtils
         }
     }
 
-    public static async Task SeedSeasonsDataAsync(EarthDbContext earthDb, SeasonsCatalog staticData, bool update, bool force, CancellationToken cancellationToken = default)
+    public const string ChallengesDataSeedKey = "ChallengesData";
+
+    public static async Task SeedChallengesDataAsync(EarthDbContext earthDb, ChallengesCatalog staticData, Catalog catalog, bool update, bool force, CancellationToken cancellationToken = default)
     {
         var staticVersion = staticData.Version;
         await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
-            var seedHistory = await earthDb.SeedingHistory.FirstOrDefaultAsync(history => history.Key == "SeasonsData", cancellationToken);
+            var seedHistory = await earthDb.SeedingHistory.FirstOrDefaultAsync(history => history.Key == ChallengesDataSeedKey, cancellationToken);
             var isFirstTime = seedHistory is null;
             var hasNewVersion = seedHistory is not null && staticVersion > seedHistory.Version;
 
@@ -288,7 +290,7 @@ internal static class DataSeedUtils
 
             foreach (var (_, staticSeason) in staticData.Seasons)
             {
-                var seasonEF = await earthDb.Seasons.Include(s => s.Challenges).FirstOrDefaultAsync(s => s.Id == staticSeason.Id, cancellationToken);
+                var seasonEF = await earthDb.Seasons.Include(season => season.Challenges).FirstOrDefaultAsync(season => season.Id == staticSeason.Id, cancellationToken);
                 if (seasonEF is null)
                 {
                     seasonEF = new SeasonEF
@@ -305,9 +307,6 @@ internal static class DataSeedUtils
                 }
                 else
                 {
-                    seasonEF.StartDate = null;
-                    seasonEF.EndDate = null;
-                    seasonEF.IsActive = false;
                     seasonEF.ExclusiveRewards = staticSeason.ExclusiveRewards is not null ? ConvertRewards(staticSeason.ExclusiveRewards) : null;
                 }
 
@@ -322,6 +321,11 @@ internal static class DataSeedUtils
                         {
                             Id = staticChallenge.Id,
                             SeasonId = seasonEF.Id,
+                            Category = ChallengeCategoryEF.Season,
+                            Duration = ChallengeDurationEF.Season,
+                            Type = ChallengeTypeEF.Regular,
+                            CategoryKey = null,
+                            IsEnabled = true,
                             ParentId = staticChallenge.ParentId,
                             PrerequisiteIds = [.. staticChallenge.PrerequisiteIds],
                             PrerequisiteLogicalCondition = MapLogicalCondition(staticChallenge.PrerequisiteLogicalCondition),
@@ -337,6 +341,11 @@ internal static class DataSeedUtils
                     }
                     else
                     {
+                        challengeEF.Category = ChallengeCategoryEF.Season;
+                        challengeEF.Duration = ChallengeDurationEF.Season;
+                        challengeEF.Type = ChallengeTypeEF.Regular;
+                        challengeEF.CategoryKey = null;
+                        challengeEF.IsEnabled = true;
                         challengeEF.ParentId = staticChallenge.ParentId;
                         challengeEF.PrerequisiteIds = [.. staticChallenge.PrerequisiteIds];
                         challengeEF.PrerequisiteLogicalCondition = MapLogicalCondition(staticChallenge.PrerequisiteLogicalCondition);
@@ -367,30 +376,66 @@ internal static class DataSeedUtils
                     }
                 }
 
-                foreach (var (language, key, value) in staticSeason.GetAllTranslations())
+                await UpsertTranslationsAsync(earthDb, staticSeason.GetAllTranslations(), cancellationToken);
+            }
+
+            foreach (var (_, staticJournalChallenge) in staticData.JournalChallenges)
+            {
+                var challengeEF = await earthDb.Challenges.FirstOrDefaultAsync(challenge => challenge.Id == staticJournalChallenge.Id, cancellationToken);
+                var rewards = ConvertRewards(staticJournalChallenge.Rewards);
+                var groupId = catalog.ItemJournalGroupsCatalog.GetGroupId(staticJournalChallenge.Category);
+
+                if (challengeEF is null)
                 {
-                    var existingTranslation = await earthDb.ResourcePackTranslations.FirstOrDefaultAsync(translation => translation.Language == language && translation.Key == key, cancellationToken);
-                    if (existingTranslation is null)
+                    challengeEF = new ChallengeDefinitionEF
                     {
-                        earthDb.ResourcePackTranslations.Add(new ResourcePackTranslationEF
-                        {
-                            Language = language,
-                            Key = key,
-                            Value = value,
-                        });
-                    }
-                    else
-                    {
-                        existingTranslation.Value = value;
-                    }
+                        Id = staticJournalChallenge.Id,
+                        SeasonId = null,
+                        Category = ChallengeCategoryEF.Journal,
+                        Duration = ChallengeDurationEF.Career,
+                        Type = ChallengeTypeEF.Journal,
+                        CategoryKey = staticJournalChallenge.Category,
+                        IsEnabled = true,
+                        ParentId = null,
+                        PrerequisiteIds = [],
+                        PrerequisiteLogicalCondition = LogicalConditionEF.And,
+                        Order = staticJournalChallenge.Order,
+                        TotalThreshold = staticJournalChallenge.TotalThreshold,
+                        ObjectiveType = ObjectiveTypeEF.JournalItemUnlocked,
+                        ObjectiveTarget = groupId,
+                        IsFinalSeasonChallenge = false,
+                        Rewards = rewards,
+                    };
+
+                    earthDb.Challenges.Add(challengeEF);
                 }
+                else
+                {
+                    challengeEF.SeasonId = null;
+                    challengeEF.Category = ChallengeCategoryEF.Journal;
+                    challengeEF.Duration = ChallengeDurationEF.Career;
+                    challengeEF.Type = ChallengeTypeEF.Journal;
+                    challengeEF.CategoryKey = staticJournalChallenge.Category;
+                    challengeEF.IsEnabled = true;
+                    challengeEF.ParentId = null;
+                    challengeEF.PrerequisiteIds = [];
+                    challengeEF.PrerequisiteLogicalCondition = LogicalConditionEF.And;
+                    challengeEF.Order = staticJournalChallenge.Order;
+                    challengeEF.TotalThreshold = staticJournalChallenge.TotalThreshold;
+                    challengeEF.ObjectiveType = ObjectiveTypeEF.JournalItemUnlocked;
+                    challengeEF.ObjectiveTarget = groupId;
+                    challengeEF.IsFinalSeasonChallenge = false;
+                    challengeEF.Rewards = rewards;
+                }
+
+                await UpsertTranslationsAsync(earthDb, staticJournalChallenge.GetAllTranslations(), cancellationToken);
             }
 
             if (seedHistory is null)
             {
                 earthDb.SeedingHistory.Add(new Db.Earth.Models.SeedingHistory
                 {
-                    Key = "SeasonsData",
+                    Key = ChallengesDataSeedKey,
                     SeededAt = DateTimeOffset.UtcNow,
                     Version = staticVersion,
                 });
@@ -410,7 +455,28 @@ internal static class DataSeedUtils
             throw;
         }
 
-        static Db.Earth.Models.Common.Rewards ConvertRewards(SeasonsCatalog.Rewards rewards)
+        static async Task UpsertTranslationsAsync(EarthDbContext db, IEnumerable<(string Language, string Key, string Value)> translations, CancellationToken cancellationToken)
+        {
+            foreach (var (language, key, value) in translations)
+            {
+                var existingTranslation = await db.ResourcePackTranslations.FirstOrDefaultAsync(translation => translation.Language == language && translation.Key == key, cancellationToken);
+                if (existingTranslation is null)
+                {
+                    db.ResourcePackTranslations.Add(new ResourcePackTranslationEF
+                    {
+                        Language = language,
+                        Key = key,
+                        Value = value,
+                    });
+                }
+                else
+                {
+                    existingTranslation.Value = value;
+                }
+            }
+        }
+
+        static Db.Earth.Models.Common.Rewards ConvertRewards(ChallengesCatalog.Rewards rewards)
         {
             var items = new Dictionary<Guid, int>();
             foreach (var item in rewards.Inventory)
@@ -450,6 +516,7 @@ internal static class DataSeedUtils
                 ObjectiveType.DefeatMob => ObjectiveTypeEF.DefeatMob,
                 ObjectiveType.SeasonCapstone => ObjectiveTypeEF.SeasonCapstone,
                 ObjectiveType.PlaceBlock => ObjectiveTypeEF.PlaceBlock,
+                ObjectiveType.JournalItemUnlocked => ObjectiveTypeEF.JournalItemUnlocked,
                 _ => throw new InvalidEnumArgumentException(nameof(type), (int)type, typeof(ObjectiveType)),
             };
         }

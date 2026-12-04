@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
+using Solace.ApiServer.Services;
 using Solace.ApiServer.Types.Inventory;
 using Solace.ApiServer.Utils;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Player;
 using Solace.StaticData;
 using Microsoft.EntityFrameworkCore;
@@ -20,11 +22,13 @@ internal sealed class InventoryController : SolaceControllerBase
 {
     private readonly EarthDbContext _earthDb;
     private readonly Catalog _catalog;
+    private readonly ChallengeService _challengeService;
 
-    public InventoryController(EarthDbContext earthDB, StaticDataProvider staticData)
+    public InventoryController(EarthDbContext earthDB, StaticDataProvider staticData, ChallengeService challengeService)
     {
         _earthDb = earthDB;
         _catalog = staticData.Catalog;
+        _challengeService = challengeService;
     }
 
     [HttpGet]
@@ -201,6 +205,7 @@ internal sealed class InventoryController : SolaceControllerBase
             return TypedResults.Ok(EarthApiResponse.Default);
         }
 
+        Guid? unlockedReturnItemId = null;
         var returnItemIdNullable = item.ConsumeInfo.ReturnItemId;
         if (returnItemIdNullable is { } returnItemId)
         {
@@ -221,6 +226,7 @@ internal sealed class InventoryController : SolaceControllerBase
                 if (returnItem.JournalEntry is not null)
                 {
                     await TokenUtils.AddTokenAsync(_earthDb, results, new JournalItemUnlockedTokenEF(accountId, returnItemId), cancellationToken);
+                    unlockedReturnItemId = returnItemId;
                 }
             }
         }
@@ -245,6 +251,11 @@ internal sealed class InventoryController : SolaceControllerBase
             .ExecuteUpdateAsync(setters => setters.SetProperty(profile => profile.Health, profileHealth), cancellationToken);
 
         await _earthDb.SaveChangesAsync(cancellationToken);
+
+        if (unlockedReturnItemId is { } unlockedItemId)
+        {
+            await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.JournalItemUnlocked, unlockedItemId, 1, results, cancellationToken);
+        }
 
         results
             .Inventory()

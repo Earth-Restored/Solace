@@ -463,6 +463,7 @@ public sealed class EarthDbContext : DbContext
         {
             b.HasKey(c => c.Id);
             b.HasIndex(c => c.SeasonId);
+            b.HasIndex(c => new { c.Type, c.IsEnabled });
 
             b.OwnsOne(c => c.Rewards, navigationBuilder =>
             {

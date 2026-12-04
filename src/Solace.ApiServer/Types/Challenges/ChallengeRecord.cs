@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Solace.ApiServer.Types.Common;
 
 namespace Solace.ApiServer.Types.Challenges;
@@ -11,7 +12,7 @@ internal sealed record ChallengeRecord(
     string Category,
     Rarity? Rarity,
     int Order,
-    string EndTimeUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EndTimeUtc,
     ChallengeState State,
     bool IsComplete,
     int PercentComplete,
