@@ -42,60 +42,70 @@
     <script src="@Assets["Components/Account/Shared/PasskeySubmit.razor.js"]" type="module"></script>
     <script>
         (function () {
-        var toggling = false;
-        function applyDark() {
-        var html = document.documentElement;
-        if (localStorage.getItem('darkMode') === 'true') html.classList.add('dark');
-        else html.classList.remove('dark');
-        }
-        applyDark();
-        window.toggleDarkMode = function () {
-        toggling = true;
-        var html = document.documentElement;
-        var isDark = html.classList.toggle('dark');
-        localStorage.setItem('darkMode', isDark);
-        setTimeout(function () { toggling = false; }, 100);
-        };
-        new MutationObserver(function () {
-        if (toggling) return;
-        if (localStorage.getItem('darkMode') === 'true' && !document.documentElement.classList.contains('dark'))
-        document.documentElement.classList.add('dark');
-        }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+            var toggling = false;
+            function applyDark() {
+                var html = document.documentElement;
+                if (localStorage.getItem('darkMode') === 'true') html.classList.add('dark');
+                else html.classList.remove('dark');
+            }
+            applyDark();
+            window.isDarkMode = function () {
+                return localStorage.getItem('darkMode') === 'true';
+            };
+            window.setDarkClass = function (isDark) {
+                toggling = true;
+                var html = document.documentElement;
+                html.classList.toggle('dark', !!isDark);
+                localStorage.setItem('darkMode', !!isDark);
+                setTimeout(function () { toggling = false; }, 100);
+            };
+            window.toggleDarkMode = function () {
+                toggling = true;
+                var html = document.documentElement;
+                var isDark = html.classList.toggle('dark');
+                localStorage.setItem('darkMode', isDark);
+                setTimeout(function () { toggling = false; }, 100);
+            };
+            new MutationObserver(function () {
+                if (toggling) return;
+                if (localStorage.getItem('darkMode') === 'true' && !document.documentElement.classList.contains('dark'))
+                    document.documentElement.classList.add('dark');
+            }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         })();
 
         window.copyTextDirect = function (text) {
-        if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).catch(function (err) {
-        console.warn("Modern clipboard failed: ", err);
-        });
-        return;
-        }
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).catch(function (err) {
+                    console.warn("Modern clipboard failed: ", err);
+                });
+                return;
+            }
 
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        textArea.style.position = "fixed";
-        textArea.style.opacity = "0";
-        textArea.style.left = "-9999px";
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.opacity = "0";
+            textArea.style.left = "-9999px";
 
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
 
-        try {
-        document.execCommand('copy');
-        } catch (err) {
-        console.error('Fallback copy failed', err);
-        }
+            try {
+                document.execCommand('copy');
+            } catch (err) {
+                console.error('Fallback copy failed', err);
+            }
 
-        document.body.removeChild(textArea);
+            document.body.removeChild(textArea);
         };
 
         window.triggerFileDownload = (fileName, url) => {
-        const anchorElement = document.createElement('a');
-        anchorElement.href = url;
-        anchorElement.download = fileName ?? '';
-        anchorElement.click();
-        anchorElement.remove();
+            const anchorElement = document.createElement('a');
+            anchorElement.href = url;
+            anchorElement.download = fileName ?? '';
+            anchorElement.click();
+            anchorElement.remove();
         }
     </script>
 </body>

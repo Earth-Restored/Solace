@@ -5,131 +5,108 @@
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthStateProvider
 
-<script type="module" src="@Assets["Layout/NavMenu.razor.js"]"></script>
+<FluentNav Id="main-menu" Width="260px" Style="padding-top: 8px; height: 100%;">
+    <FluentNavItem Href="/" Match="NavLinkMatch.All" IconRest="@(new Icons.Regular.Size20.Home())" IconActive="@(new Icons.Filled.Size20.Home())">
+        Home
+    </FluentNavItem>
 
-<div class="top-row navbar navbar-dark">
-    <a href="/"><img class="navbar-brand" src="/banner.png" alt="Solace" /></a>
-</div>
+    <AuthorizeView>
+        <Authorized>
+            @if (HasPermission(Permissions.CreateProfile))
+            {
+                <FluentNavItem Href="MyProfiles" IconRest="@(new Icons.Regular.Size20.ContactCard())" IconActive="@(new Icons.Filled.Size20.ContactCard())">
+                    My Profiles
+                </FluentNavItem>
+            }
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+            @if (HasPermission(Permissions.ViewPlayers))
+            {
+                <FluentNavItem Href="Players" IconRest="@(new Icons.Regular.Size20.PeopleList())" IconActive="@(new Icons.Filled.Size20.PeopleList())">
+                    Players
+                </FluentNavItem>
+            }
 
-<div id="nav-scrollable" class="nav-scrollable">
-    <nav class="nav flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
+            @if (HasPermission(Permissions.ViewBuildplates))
+            {
+                <FluentNavItem Href="BuildplateTemplates" IconRest="@(new Icons.Regular.Size20.CubeMultiple())" IconActive="@(new Icons.Filled.Size20.CubeMultiple())">
+                    Buildplate Templates
+                </FluentNavItem>
+            }
 
-        <AuthorizeView>
-            <Authorized>
-                @if (HasPermission(Permissions.CreateProfile))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="MyProfiles">
-                            <span class="bi bi-person-vcard" aria-hidden="true"></span> My Profiles
-                        </NavLink>
-                    </div>
-                }
+            @if (HasPermission(Permissions.ViewStore))
+            {
+                <FluentNavItem Href="Store" IconRest="@(new Icons.Regular.Size20.StoreMicrosoft())" IconActive="@(new Icons.Filled.Size20.StoreMicrosoft())">
+                    Store
+                </FluentNavItem>
+            }
 
-                @if (HasPermission(Permissions.ViewPlayers))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="Players">
-                            <span class="bi bi-person-lines-fill" aria-hidden="true"></span> Players
-                        </NavLink>
-                    </div>
-                }
+            @if (HasPermission(Permissions.ViewSeasonsAndChallenges))
+            {
+                <FluentNavItem Href="Challenges" IconRest="@(new Icons.Regular.Size20.Trophy())" IconActive="@(new Icons.Filled.Size20.Trophy())">
+                    Challenges
+                </FluentNavItem>
+            }
 
-                @if (HasPermission(Permissions.ViewBuildplates))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="BuildplateTemplates">
-                            <span class="bi bi-boxes" aria-hidden="true"></span> Buildplate Templates
-                        </NavLink>
-                    </div>
-                }
+            @if (HasPermission(Permissions.ViewData))
+            {
+                <FluentNavItem Href="Data" IconRest="@(new Icons.Regular.Size20.Database())" IconActive="@(new Icons.Filled.Size20.Database())">
+                    Manage Data
+                </FluentNavItem>
+            }
 
-                @if (HasPermission(Permissions.ViewStore))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="Store">
-                            <span class="bi bi-shop" aria-hidden="true"></span> Store
-                        </NavLink>
-                    </div>
-                }
+            @if (HasPermission(Permissions.ViewUsers))
+            {
+                <FluentNavItem Href="Users" IconRest="@(new Icons.Regular.Size20.People())" IconActive="@(new Icons.Filled.Size20.People())">
+                    Users
+                </FluentNavItem>
+            }
 
-                @if (HasPermission(Permissions.ViewSeasonsAndChallenges))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="Challenges">
-                            <span class="bi bi-trophy" aria-hidden="true"></span> Challenges
-                        </NavLink>
-                    </div>
-                }
+            @if (HasPermission(Permissions.EditRoles))
+            {
+                <FluentNavItem Href="Roles" IconRest="@(new Icons.Regular.Size20.ShieldLock())" IconActive="@(new Icons.Filled.Size20.ShieldLock())">
+                    Roles
+                </FluentNavItem>
+            }
 
-                @if (HasPermission(Permissions.ViewData))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="Data">
-                            <span class="bi bi-hdd" aria-hidden="true"></span> Manage Data
-                        </NavLink>
-                    </div>
-                }
+            <FluentDivider />
 
-                @if (HasPermission(Permissions.ViewUsers))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="Users">
-                            <span class="bi bi-people-fill" aria-hidden="true"></span> Users
-                        </NavLink>
-                    </div>
-                }
+            <FluentNavCategory Title="@(context.User.Identity?.Name ?? "Account")" Tooltip="@context.User.Identity?.Name" IconRest="@(new Icons.Regular.Size20.Person())" IconActive="@(new Icons.Filled.Size20.Person())" Expanded="@IsAccountManageRoute">
+                <FluentNavItem Href="Account/Manage" Match="NavLinkMatch.All">Profile</FluentNavItem>
+                <FluentNavItem Href="Account/Manage/Email">Email</FluentNavItem>
+                <FluentNavItem Href="Account/Manage/ChangePassword">Password</FluentNavItem>
+                <FluentNavItem Href="Account/Manage/TwoFactorAuthentication">Two-factor authentication</FluentNavItem>
+                <FluentNavItem Href="Account/Manage/Passkeys">Passkeys</FluentNavItem>
+                <FluentNavItem Href="Account/Manage/PersonalData">Personal data</FluentNavItem>
+            </FluentNavCategory>
 
-                @if (HasPermission(Permissions.EditRoles))
-                {
-                    <div class="nav-item px-3">
-                        <NavLink class="nav-link" href="Roles">
-                            <span class="bi bi-shield-lock" aria-hidden="true"></span> Roles
-                        </NavLink>
-                    </div>
-                }
+            <form action="Account/Logout" method="post" style="padding: 4px 8px;">
+                <AntiforgeryToken />
+                <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.SignOut())" Style="width: 100%; justify-content: flex-start;">
+                    Logout
+                </FluentButton>
+            </form>
+        </Authorized>
+        <NotAuthorized>
+            <FluentDivider />
 
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Manage" title="@context.User.Identity?.Name">
-                        <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span>
-                        <span class="nav-text">@context.User.Identity?.Name</span>
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <form action="Account/Logout" method="post">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
-                        <button type="submit" class="nav-link">
-                            <span class="bi bi-arrow-bar-left-nav-menu" aria-hidden="true"></span> Logout
-                        </button>
-                    </form>
-                </div>
-            </Authorized>
-            <NotAuthorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Register">
-                        <span class="bi bi-person-nav-menu" aria-hidden="true"></span> Register
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Login">
-                        <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Login
-                    </NavLink>
-                </div>
-            </NotAuthorized>
-        </AuthorizeView>
-    </nav>
-</div>
+            <FluentNavItem Href="Account/Register" IconRest="@(new Icons.Regular.Size20.PersonAdd())" IconActive="@(new Icons.Filled.Size20.PersonAdd())">
+                Register
+            </FluentNavItem>
+            <FluentNavItem Href="Account/Login" IconRest="@(new Icons.Regular.Size20.Person())" IconActive="@(new Icons.Filled.Size20.Person())">
+                Login
+            </FluentNavItem>
+        </NotAuthorized>
+    </AuthorizeView>
+</FluentNav>
 
 @code {
     private string? currentUrl;
     private ClaimsPrincipal? _user;
+
+    private bool IsAccountManageRoute =>
+        currentUrl is not null &&
+        currentUrl.StartsWith("Account/Manage", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {
@@ -166,4 +143,3 @@
         NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }
-

@@ -1,27 +1,93 @@
 ﻿@inherits LayoutComponentBase
+@inject IThemeService ThemeService
+@inject IJSRuntime JS
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
-
-    <main>
-        <div class="top-row px-4">
-            <button class="dark-mode-btn" onclick="toggleDarkMode()" title="Toggle dark mode">
-                <span class="dmb-moon">🌙</span>
-                <span class="dmb-sun">☀️</span>
-            </button>
-            <a href="/About">About</a>
+<FluentLayout>
+    <FluentLayoutItem Area="LayoutArea.Header">
+        <div class="header-bar">
+            <FluentLayoutHamburger />
+            <a href="/" class="header-brand-link" title="Solace WebPortal">
+                <img class="header-brand-logo" src="/banner.png" alt="Solace" />
+            </a>
+            <div class="header-actions">
+                @if (RendererInfo.IsInteractive)
+                {
+                    <FluentButton Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Toggle dark mode" aria-label="Toggle dark mode" OnClick="ToggleDarkModeAsync">
+                        <span class="theme-icon-moon">
+                            <FluentIcon Value="@(new Icons.Regular.Size20.WeatherMoon())" />
+                        </span>
+                        <span class="theme-icon-sun">
+                            <FluentIcon Value="@(new Icons.Regular.Size20.WeatherSunny())" />
+                        </span>
+                    </FluentButton>
+                }
+                else
+                {
+                    <span onclick="toggleDarkMode()" style="display: inline-flex;">
+                        <FluentButton Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Toggle dark mode" aria-label="Toggle dark mode">
+                            <span class="theme-icon-moon">
+                                <FluentIcon Value="@(new Icons.Regular.Size20.WeatherMoon())" />
+                            </span>
+                            <span class="theme-icon-sun">
+                                <FluentIcon Value="@(new Icons.Regular.Size20.WeatherSunny())" />
+                            </span>
+                        </FluentButton>
+                    </span>
+                }
+                <FluentLink Href="/About">About</FluentLink>
+            </div>
         </div>
+    </FluentLayoutItem>
 
-        <article class="content px-4">
+    <FluentLayoutItem Area="LayoutArea.Navigation">
+        <NavMenu />
+    </FluentLayoutItem>
+
+    <FluentLayoutItem Area="LayoutArea.Content" Class="main">
+        <div class="content">
             @Body
-        </article>
-    </main>
-</div>
+        </div>
+    </FluentLayoutItem>
+</FluentLayout>
+
+<FluentProviders />
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private bool _isDarkMode;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _isDarkMode = await JS.InvokeAsync<bool>("isDarkMode");
+                await ThemeService.SetThemeAsync(_isDarkMode ? ThemeMode.Dark : ThemeMode.Light);
+            }
+            catch (JSException)
+            {
+                // Ignore if JS interop is unavailable
+            }
+        }
+    }
+
+    private async Task ToggleDarkModeAsync()
+    {
+        _isDarkMode = !_isDarkMode;
+        await ThemeService.SetThemeAsync(_isDarkMode ? ThemeMode.Dark : ThemeMode.Light);
+        try
+        {
+            await JS.InvokeVoidAsync("setDarkClass", _isDarkMode);
+        }
+        catch (JSException)
+        {
+            // Ignore if JS interop is unavailable
+        }
+    }
+}

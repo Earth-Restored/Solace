@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.FluentUI.AspNetCore.Components;
 using OpenIddict.Abstractions;
 using Solace.Common;
 using Solace.Common.Asp.Oidc;
@@ -89,6 +90,8 @@ internal sealed partial class Program2
             {
                 options.SerializeAllClaims = true;
             });
+
+        builder.Services.AddFluentUIComponents();
 
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddScoped<IdentityRedirectManager>();

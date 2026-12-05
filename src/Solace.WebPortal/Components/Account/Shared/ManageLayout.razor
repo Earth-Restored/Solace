@@ -1,17 +1,13 @@
 ﻿@inherits LayoutComponentBase
 @layout Solace.WebPortal.Client.Layout.MainLayout
 
-<h1>Manage your account</h1>
-
-<div>
-    <h2>Change your account settings</h2>
-    <hr />
-    <div class="row">
-        <div class="col-lg-3">
-            <ManageNavMenu />
-        </div>
-        <div class="col-lg-9">
-            @Body
-        </div>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+    <div>
+        <FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold">Manage your account</FluentText>
+        <FluentText As="TextTag.H2" Size="TextSize.Size400" Weight="TextWeight.Regular">Change your account settings</FluentText>
     </div>
-</div>
+    <FluentDivider Style="width: 100%;" />
+    <div style="width: 100%;">
+        @Body
+    </div>
+</FluentStack>
