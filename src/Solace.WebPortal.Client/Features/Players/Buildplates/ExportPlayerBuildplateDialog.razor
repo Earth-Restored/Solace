@@ -1,0 +1,97 @@
+@inherits FluentDialogInstance
+@inject IJSRuntime JSRuntime
+@inject ILogger<ExportPlayerBuildplateDialog> Logger
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        <FluentText>
+            Select export format for <strong>@BuildplateName</strong>:
+        </FluentText>
+
+        <FluentSelect TOption="ExportFormatOption" TValue="string" Items="@_formatOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="_exportFormat" Disabled="@_isExporting" Style="width: 100%;" />
+
+        @if (_isExporting)
+        {
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Generating file...</FluentText>
+                <FluentProgressBar Thickness="ProgressThickness.Large" Width="100%" />
+            </FluentStack>
+        }
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    private sealed record ExportFormatOption(string Value, string Label);
+
+    private static readonly ExportFormatOption[] _formatOptions =
+    [
+        new("Solace", "Solace/Vienna (.zip)"),
+        new("Earth", "Project Earth (.json)"),
+    ];
+
+    [Parameter] public Guid AccountId { get; set; }
+    [Parameter] public Guid BuildplateId { get; set; }
+    [Parameter] public string BuildplateName { get; set; } = string.Empty;
+
+    private string _exportFormat = "Solace";
+    private bool _isExporting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Export Buildplate";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Export";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isExporting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            
+            return;
+        }
+
+        if (_isExporting)
+        {
+            return;
+        }
+
+        _isExporting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var url = $"/api/players/{AccountId}/buildplates/{BuildplateId}/export?format={_exportFormat}";
+            var extension = _exportFormat is "Solace" ? "zip" : "json";
+            var fileName = $"{BuildplateName.Replace(" ", "_")}_export.{extension}";
+
+            await JSRuntime.InvokeVoidAsync("fetchAndDownloadFile", url, fileName);
+            await DialogInstance.CloseAsync(true);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to download buildplate file");
+            _errorMessage = $"Export failed: {exception.Message}";
+        }
+        finally
+        {
+            _isExporting = false;
+            StateHasChanged();
+        }
+    }
+}

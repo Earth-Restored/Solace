@@ -106,6 +106,12 @@ html:not(.dark) .theme-icon-sun {
     display: none !important;
 }
 
+fluent-badge {
+    white-space: nowrap;
+    flex-shrink: 0;
+    width: max-content;
+}
+
 html.dark {
     color-scheme: dark;
 

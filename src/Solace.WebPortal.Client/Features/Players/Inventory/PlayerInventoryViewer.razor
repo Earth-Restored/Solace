@@ -4,234 +4,106 @@
 @using Solace.WebPortal.Common.Features.Catalog
 @using Solace.WebPortal.Common.Features.Players.Inventory
 @inject HttpClient Http
-@inject IConfiguration Configuration
 @inject CatalogCacheService CatalogService
 @inject ILogger<PlayerInventoryViewer> Logger
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 
 <div class="inventory-container">
     @if (IsLoading)
     {
         <div class="loading-screen">
-            <div class="spinner"></div>
-            <p>Loading...</p>
+            <FluentSpinner Size="SpinnerSize.Medium" />
+            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Loading inventory...</FluentText>
         </div>
     }
     else
     {
         <div class="filters">
             <div class="header-actions">
-                <input type="text" placeholder="Search items..." @bind="SearchTerm" @bind:event="oninput" class="search-input" />
+                <div class="search-wrapper">
+                    <FluentTextInput Placeholder="Search items..." @bind-Value="SearchTerm" Immediate="true" Style="width: 100%;">
+                        <StartTemplate>
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Search())" />
+                        </StartTemplate>
+                        <EndTemplate>
+                            @if (!string.IsNullOrEmpty(SearchTerm))
+                            {
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" Title="Clear search" IconOnly="true" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => SearchTerm = string.Empty)" />
+                            }
+                        </EndTemplate>
+                    </FluentTextInput>
+                </div>
+
                 @if (IsEditable)
                 {
-                    <button class="btn btn-success" @onclick="OpenAddModal">+ Add Item</button>
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick="OpenAddModal">
+                        Add Item
+                    </FluentButton>
                 }
             </div>
 
             <div class="select-group">
-                <select @bind="SelectedType">
-                    <option value="">All Types</option>
-                    @foreach (var type in Enum.GetValues<ItemDtoType>())
-                    {
-                        <option value="@type">@type</option>
-                    }
-                </select>
-
-                <select @bind="SelectedCategory">
-                    <option value="">All Categories</option>
-                    @foreach (var cat in Enum.GetValues<ItemDtoCategory>())
-                    {
-                        <option value="@cat">@cat</option>
-                    }
-                </select>
-
-                <select @bind="SelectedRarity">
-                    <option value="">All Rarities</option>
-                    @foreach (var rarity in Enum.GetValues<ItemDtoRarity>())
-                    {
-                        <option value="@rarity">@rarity</option>
-                    }
-                </select>
-
-                <select @bind="SelectedSort">
-                    <option value="@SortOption.NameAsc">Name (A-Z)</option>
-                    <option value="@SortOption.NameDesc">Name (Z-A)</option>
-                    <option value="@SortOption.AmountAsc">Amount (Low to High)</option>
-                    <option value="@SortOption.AmountDesc">Amount (High to Low)</option>
-                </select>
+                <FluentSelect TOption="SelectOption" TValue="string" Items="@_typeOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="SelectedTypeValue" Style="width: 100%;" />
+                <FluentSelect TOption="SelectOption" TValue="string" Items="@_categoryOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="SelectedCategoryValue" Style="width: 100%;" />
+                <FluentSelect TOption="SelectOption" TValue="string" Items="@_rarityOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="SelectedRarityValue" Style="width: 100%;" />
+                <FluentSelect TOption="SelectOption" TValue="string" Items="@_sortOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="SelectedSortValue" Style="width: 100%;" />
             </div>
         </div>
 
-        <div class="grid">
-            @foreach (var slot in PaginatedInventory)
-            {
-                <div class="item-card" @onclick="() => OpenItemDetails(slot)">
-                    <div class="slot" title="@slot.BaseItem.Name">
-                        <img @key="(slot.BaseItem.Id, slot.InstanceId)" src="@slot.TextureUrl" alt="@slot.BaseItem.Name" onerror="this.onerror=null; this.src='/static/missing_texture.png';" />
+        @if (FilteredInventory.Count == 0)
+        {
+            <div class="empty-inventory">
+                <FluentText Size="TextSize.Size300" Style="color: var(--colorNeutralForeground3);">
+                    No items found.
+                </FluentText>
+            </div>
+        }
+        else
+        {
+            <div class="grid">
+                @foreach (var slot in PaginatedInventory)
+                {
+                    <div class="item-card" @onclick="() => OpenItemDetailsAsync(slot)">
+                        <div class="slot" title="@slot.BaseItem.Name">
+                            <img @key="(slot.BaseItem.Id, slot.InstanceId)" src="@slot.TextureUrl" alt="@slot.BaseItem.Name" onerror="this.onerror=null; this.src='/static/missing_texture.png';" />
 
-                        @if (slot.BaseItem.Stackable)
-                        {
-                            <span class="count-badge">@slot.Count</span>
-                        }
-                        else if (slot.BaseItem.ToolInfo is not null)
-                        {
-                            <div class="durability-bar">
-                                <div class="durability-fill" style="width: @(slot.HealthPercentage)%; background-color: @(GetHealthColor(slot.HealthPercentage));">
+                            @if (slot.BaseItem.Stackable)
+                            {
+                                <span class="count-badge">@slot.Count</span>
+                            }
+                            else if (slot.BaseItem.ToolInfo is not null)
+                            {
+                                <div class="durability-bar">
+                                    <div class="durability-fill" style="width: @(slot.HealthPercentage)%; background-color: @(GetHealthColor(slot.HealthPercentage));"></div>
                                 </div>
-                            </div>
-                        }
+                            }
+                        </div>
+                        <div class="item-label">@slot.BaseItem.Name</div>
                     </div>
-                    <div class="item-label">@slot.BaseItem.Name</div>
-                </div>
-            }
-        </div>
+                }
+            </div>
 
-        <div class="pagination">
-            <button @onclick="PrevPage" disabled="@(!CanGoPrev)" class="pag-btn">Previous</button>
-            <span class="pag-info">Page @CurrentPage of @TotalPages <span class="total-count">(Total: @FilteredInventory.Count)</span></span>
-            <button @onclick="NextPage" disabled="@(!CanGoNext)" class="pag-btn">Next</button>
-        </div>
+            <div class="pagination">
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!CanGoPrev)" OnClick="PrevPage">
+                    Previous
+                </FluentButton>
+                <span class="pag-info">
+                    Page @CurrentPage of @TotalPages <span class="total-count">(Total: @FilteredInventory.Count)</span>
+                </span>
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!CanGoNext)" OnClick="NextPage">
+                    Next
+                </FluentButton>
+            </div>
+        }
     }
 </div>
-
-@if (SelectedItemSlot is not null)
-{
-    <div class="modal-backdrop" @onclick="CloseItemDetails">
-        <div class="modal-content" @onclick:stopPropagation>
-            <button class="modal-close" @onclick="CloseItemDetails">&times;</button>
-
-            <h3 class="modal-title">@SelectedItemSlot.BaseItem.Name</h3>
-            <span class="modal-id">ID: @SelectedItemSlot.BaseItem.Id</span>
-            @if (SelectedItemSlot.InstanceId is not null)
-            {
-                <span class="modal-id">Instance ID: @SelectedItemSlot.InstanceId</span>
-            }
-
-            <hr class="modal-divider" />
-
-            @if (IsEditable)
-            {
-                <div class="edit-controls info-group">
-                    <h4>Admin Controls</h4>
-                    <div class="edit-actions">
-                        @if (SelectedItemSlot.BaseItem.Stackable)
-                        {
-                            <div class="edit-count-group">
-                                <label>Count:</label>
-                                <input type="number" @bind="EditCount" min="1" class="edit-input" />
-                                <button class="btn btn-primary" @onclick="SaveItemChanges">Save</button>
-                            </div>
-                        }
-                        <button class="btn btn-danger" @onclick="() => RemoveItem(SelectedItemSlot)">Remove Item</button>
-                    </div>
-                </div>
-            }
-
-            <table class="modal-table">
-                <tr>
-                    <td>Type</td>
-                    <td>@SelectedItemSlot.BaseItem.Type</td>
-                </tr>
-                <tr>
-                    <td>Category</td>
-                    <td>@SelectedItemSlot.BaseItem.Category</td>
-                </tr>
-                <tr>
-                    <td>Rarity</td>
-                    <td><span style="font-weight: bold; color: @GetRarityColor(SelectedItemSlot.BaseItem.Rarity)">@SelectedItemSlot.BaseItem.Rarity</span></td>
-                </tr>
-                <tr>
-                    <td>Stackable</td>
-                    <td>@(SelectedItemSlot.BaseItem.Stackable ? "Yes" : "No")</td>
-                </tr>
-                @if (SelectedItemSlot.BaseItem.Stackable && !IsEditable)
-                {
-                    <tr>
-                        <td>Current Count</td>
-                        <td><strong>@SelectedItemSlot.Count</strong></td>
-                    </tr>
-                }
-                <tr>
-                    <td>Primary Use</td>
-                    <td>@SelectedItemSlot.BaseItem.UseType</td>
-                </tr>
-            </table>
-
-            @if (SelectedItemSlot.BaseItem.ToolInfo is { } toolInfo)
-            {
-                <div class="info-group" style="border-left-color: #e74c3c;">
-                    <h4>Tool Specs</h4>
-                    <p><strong>Block Damage:</strong> @toolInfo.BlockDamage</p>
-                    <p><strong>Mob Damage:</strong> @toolInfo.MobDamage</p>
-                    <p><strong>Durability:</strong> @(toolInfo.MaxWear - SelectedItemSlot.CurrentWear) / @toolInfo.MaxWear (@((int)SelectedItemSlot.HealthPercentage)%)</p>
-                    @if (!string.IsNullOrEmpty(toolInfo.EfficiencyCategory))
-                    {
-                        <p><strong>Efficiency Type:</strong> @toolInfo.EfficiencyCategory</p>
-                    }
-                </div>
-            }
-
-            @if (SelectedItemSlot.BaseItem.BlockInfo is not null)
-            {
-                <div class="info-group" style="border-left-color: #9b59b6;">
-                    <h4>Block Specs</h4>
-                    <p><strong>Breaking Health:</strong> @SelectedItemSlot.BaseItem.BlockInfo.BreakingHealth</p>
-                    @if (!string.IsNullOrEmpty(SelectedItemSlot.BaseItem.BlockInfo.EfficiencyCategory))
-                    {
-                        <p><strong>Efficiency Category:</strong> @SelectedItemSlot.BaseItem.BlockInfo.EfficiencyCategory</p>
-                    }
-                </div>
-            }
-
-            @if (SelectedItemSlot.BaseItem.ConsumeInfo is not null)
-            {
-                <div class="info-group" style="border-left-color: #2ecc71;">
-                    <h4>Consumable Info</h4>
-                    <p><strong>Heal Capacity:</strong> +@SelectedItemSlot.BaseItem.ConsumeInfo.Heal HP</p>
-                    @if (SelectedItemSlot.BaseItem.ConsumeInfo.ReturnItemId is not null)
-                    {
-                        <p><strong>Recycled Trash Item:</strong> @SelectedItemSlot.BaseItem.ConsumeInfo.ReturnItemId</p>
-                    }
-                </div>
-            }
-
-            @if (SelectedItemSlot.BaseItem.FuelInfo is not null)
-            {
-                <div class="info-group" style="border-left-color: #e67e22;">
-                    <h4>Burn/Fuel Values</h4>
-                    <p><strong>Total Burn Time:</strong> @SelectedItemSlot.BaseItem.FuelInfo.BurnTime seconds</p>
-                    <p><strong>Heat generation/s:</strong> @SelectedItemSlot.BaseItem.FuelInfo.HeatPerSecond</p>
-                </div>
-            }
-
-            @if (SelectedItemSlot.BaseItem.BoostInfo is { } boostInfo)
-            {
-                <div class="info-group" style="border-left-color: #1abc9c;">
-                    <h4>Active Buff Effects</h4>
-                    <p><strong>Buff Name:</strong> @boostInfo.Name</p>
-                    @if (boostInfo.Level is { } boostLevel)
-                    {
-                        <p><strong>Buff Level:</strong> @boostLevel</p>
-                    }
-                    <p><strong>Buff Category:</strong> @boostInfo.Type</p>
-                    <p><strong>Duration:</strong> @(TimeSpan.FromMilliseconds(boostInfo.Duration))</p>
-                </div>
-            }
-
-            <div class="info-group info-group-xp">
-                <h4>Yield Profiles (XP)</h4>
-                <p class="xp-metrics">
-                    Tappable: <b>@SelectedItemSlot.BaseItem.Experience.Tappable</b> |
-                    Encounter: <b>@SelectedItemSlot.BaseItem.Experience.Encounter</b> |
-                    Crafting: <b>@SelectedItemSlot.BaseItem.Experience.Crafting</b>
-                </p>
-            </div>
-        </div>
-    </div>
-}
 
 <ItemPickerModal Visible="IsAddModalOpen" Title="Add New Item" ConfirmText="Confirm Add" ShowQuantity="true" ShowNonStackableWarning="true" OnCancel="CloseAddModal" OnItemSelected="ConfirmAddItem" />
 
 @code {
+    private sealed record SelectOption(string Value, string Label);
+
     private enum SortOption
     {
         NameAsc,
@@ -240,6 +112,32 @@
         AmountDesc
     }
 
+    private static readonly SelectOption[] _typeOptions =
+    [
+        new(string.Empty, "All Types"),
+        .. Enum.GetValues<ItemDtoType>().Select(t => new SelectOption(t.ToString(), t.ToString()))
+    ];
+
+    private static readonly SelectOption[] _categoryOptions =
+    [
+        new(string.Empty, "All Categories"),
+        .. Enum.GetValues<ItemDtoCategory>().Select(c => new SelectOption(c.ToString(), c.ToString()))
+    ];
+
+    private static readonly SelectOption[] _rarityOptions =
+    [
+        new(string.Empty, "All Rarities"),
+        .. Enum.GetValues<ItemDtoRarity>().Select(r => new SelectOption(r.ToString(), r.ToString()))
+    ];
+
+    private static readonly SelectOption[] _sortOptions =
+    [
+        new(nameof(SortOption.NameAsc), "Name (A-Z)"),
+        new(nameof(SortOption.NameDesc), "Name (Z-A)"),
+        new(nameof(SortOption.AmountAsc), "Amount (Low to High)"),
+        new(nameof(SortOption.AmountDesc), "Amount (High to Low)"),
+    ];
+
     [Parameter]
     public required Guid AccountId { get; set; }
 
@@ -247,17 +145,13 @@
     public int PageSize { get; set; } = 28;
 
     [Parameter]
-    public bool IsEditable { get; set; } = false;
+    public bool IsEditable { get; set; }
 
     private bool IsLoading = true;
-    private InventorySlot? SelectedItemSlot;
-    private int EditCount = 1;
-
     private CatalogCacheService.SyncAccessor Catalog;
+    private bool IsAddModalOpen;
 
-    private bool IsAddModalOpen = false;
-
-    private string _searchTerm = "";
+    private string _searchTerm = string.Empty;
     private string SearchTerm
     {
         get => _searchTerm;
@@ -265,31 +159,50 @@
     }
 
     private ItemDtoType? _selectedType;
-    private ItemDtoType? SelectedType
+    private string SelectedTypeValue
     {
-        get => _selectedType;
-        set { _selectedType = value; CurrentPage = 1; }
+        get => _selectedType?.ToString() ?? string.Empty;
+        set
+        {
+            _selectedType = Enum.TryParse<ItemDtoType>(value, out var parsed) ? parsed : null;
+            CurrentPage = 1;
+        }
     }
 
     private ItemDtoCategory? _selectedCategory;
-    private ItemDtoCategory? SelectedCategory
+    private string SelectedCategoryValue
     {
-        get => _selectedCategory;
-        set { _selectedCategory = value; CurrentPage = 1; }
+        get => _selectedCategory?.ToString() ?? string.Empty;
+        set
+        {
+            _selectedCategory = Enum.TryParse<ItemDtoCategory>(value, out var parsed) ? parsed : null;
+            CurrentPage = 1;
+        }
     }
 
     private ItemDtoRarity? _selectedRarity;
-    private ItemDtoRarity? SelectedRarity
+    private string SelectedRarityValue
     {
-        get => _selectedRarity;
-        set { _selectedRarity = value; CurrentPage = 1; }
+        get => _selectedRarity?.ToString() ?? string.Empty;
+        set
+        {
+            _selectedRarity = Enum.TryParse<ItemDtoRarity>(value, out var parsed) ? parsed : null;
+            CurrentPage = 1;
+        }
     }
 
     private SortOption _selectedSort = SortOption.AmountDesc;
-    private SortOption SelectedSort
+    private string SelectedSortValue
     {
-        get => _selectedSort;
-        set { _selectedSort = value; CurrentPage = 1; }
+        get => _selectedSort.ToString();
+        set
+        {
+            if (Enum.TryParse<SortOption>(value, out var parsed))
+            {
+                _selectedSort = parsed;
+                CurrentPage = 1;
+            }
+        }
     }
 
     private int CurrentPage = 1;
@@ -305,11 +218,11 @@
         {
             var query = FullInventory
                 .Where(s => string.IsNullOrWhiteSpace(SearchTerm) || s.BaseItem.Name.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase))
-                .Where(s => SelectedType == null || s.BaseItem.Type == SelectedType)
-                .Where(s => SelectedCategory == null || s.BaseItem.Category == SelectedCategory)
-                .Where(s => SelectedRarity == null || s.BaseItem.Rarity == SelectedRarity);
+                .Where(s => _selectedType is null || s.BaseItem.Type == _selectedType)
+                .Where(s => _selectedCategory is null || s.BaseItem.Category == _selectedCategory)
+                .Where(s => _selectedRarity is null || s.BaseItem.Rarity == _selectedRarity);
 
-            query = SelectedSort switch
+            query = _selectedSort switch
             {
                 SortOption.NameAsc => query.OrderBy(s => s.BaseItem.Name).ThenBy(s => s.BaseItem.Id),
                 SortOption.NameDesc => query.OrderByDescending(s => s.BaseItem.Name).ThenBy(s => s.BaseItem.Id),
@@ -364,7 +277,7 @@
                     continue;
                 }
 
-                FullInventory.Add(new InventorySlot()
+                FullInventory.Add(new InventorySlot
                 {
                     BaseItem = item,
                     Count = stackable.Count,
@@ -378,7 +291,7 @@
                     continue;
                 }
 
-                FullInventory.Add(new InventorySlot()
+                FullInventory.Add(new InventorySlot
                 {
                     BaseItem = item,
                     CurrentWear = nonStackable.Wear,
@@ -399,6 +312,7 @@
             CurrentPage--;
         }
     }
+
     private void NextPage()
     {
         if (CanGoNext)
@@ -407,14 +321,30 @@
         }
     }
 
-    private void OpenItemDetails(InventorySlot slot)
+    private async Task OpenItemDetailsAsync(InventorySlot slot)
     {
-        SelectedItemSlot = slot;
-        EditCount = slot.Count;
-    }
+        var result = await DialogService.ShowDialogAsync<InventoryItemDetailsDialog>(options =>
+        {
+            options.Modal = true;
+            options.Parameters.Add(nameof(InventoryItemDetailsDialog.AccountId), AccountId);
+            options.Parameters.Add(nameof(InventoryItemDetailsDialog.Slot), slot);
+            options.Parameters.Add(nameof(InventoryItemDetailsDialog.IsEditable), IsEditable);
+        });
 
-    private void CloseItemDetails()
-        => SelectedItemSlot = null;
+        if (!result.Cancelled)
+        {
+            await ReloadInventoryAsync();
+            var action = result.Value as string;
+            if (action == "removed")
+            {
+                await NotificationService.ShowSuccessToastAsync($"Removed {slot.BaseItem.Name}.");
+            }
+            else if (action == "updated")
+            {
+                await NotificationService.ShowSuccessToastAsync($"Updated {slot.BaseItem.Name}.");
+            }
+        }
+    }
 
     private void OpenAddModal()
         => IsAddModalOpen = true;
@@ -429,88 +359,38 @@
             return;
         }
 
-        var uri = $"api/players/{AccountId}/inventory";
-        using var response = await Http.PostAsJsonAsync(uri, new AddItemCommand(selection.Item.Id, selection.Quantity));
+        try
+        {
+            var uri = $"api/players/{AccountId}/inventory";
+            using var response = await Http.PostAsJsonAsync(uri, new AddItemCommand(selection.Item.Id, selection.Quantity));
 
-        if (response.IsSuccessStatusCode)
-        {
-            CloseAddModal();
-            await ReloadInventoryAsync();
+            if (response.IsSuccessStatusCode)
+            {
+                CloseAddModal();
+                await ReloadInventoryAsync();
+                await NotificationService.ShowSuccessToastAsync($"Added {selection.Quantity}x {selection.Item.Name}.");
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                await NotificationService.ShowErrorToastAsync(string.IsNullOrEmpty(error) ? "Failed to add item." : error);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            // todo: show error
-        }
-    }
-
-    private async Task SaveItemChanges()
-    {
-        if (SelectedItemSlot is null or { BaseItem: { Stackable: false, }, })
-        {
-            return;
-        }
-
-        if (EditCount <= 0)
-        {
-            await RemoveItem(SelectedItemSlot);
-            return;
-        }
-
-        var uri = $"api/players/{AccountId}/inventory";
-        using var response = await Http.PutAsJsonAsync(uri, new UpdateItemCommand(SelectedItemSlot.BaseItem.Id, null, EditCount, null));
-
-        if (response.IsSuccessStatusCode)
-        {
-            CloseItemDetails();
-            await ReloadInventoryAsync();
-        }
-        else
-        {
-            // todo: show error
+            Logger.LogError(ex, "Failed to add item {ItemId} to AccountId {AccountId}", selection.Item.Id, AccountId);
+            await NotificationService.ShowErrorToastAsync("Failed to add item.");
         }
     }
 
-    private async Task RemoveItem(InventorySlot slot)
-    {
-        var uri = $"api/players/{AccountId}/inventory/{slot.BaseItem.Id}";
-        if (slot.InstanceId is { } instanceId)
-        {
-            uri += $"?instanceId={instanceId}";
-        }
-
-        using var response = await Http.DeleteAsync(uri);
-
-        if (response.IsSuccessStatusCode)
-        {
-            CloseItemDetails();
-            await ReloadInventoryAsync();
-        }
-        else
-        {
-            // todo: show error
-        }
-    }
-
-    private string GetHealthColor(double percentage)
+    private static string GetHealthColor(double percentage)
         => percentage switch { > 50 => "#00ff00", > 20 => "#ffff00", _ => "#ff0000" };
-
-    private string GetRarityColor(ItemDtoRarity rarity)
-        => rarity switch
-        {
-            ItemDtoRarity.Common => "#7f8c8d",
-            ItemDtoRarity.Uncommon => "#2ecc71",
-            ItemDtoRarity.Rare => "#3498db",
-            ItemDtoRarity.Epic => "#9b59b6",
-            ItemDtoRarity.Legendary => "#e67e22",
-            ItemDtoRarity.OOBE => "#d35400",
-            _ => "#7f8c8d"
-        };
 
     public sealed class InventorySlot
     {
         public required ItemDto BaseItem { get; set; }
         public int Count { get; set; } = 1;
-        public int CurrentWear { get; set; } = 0;
+        public int CurrentWear { get; set; }
         public Guid? InstanceId { get; set; }
 
         public double HealthPercentage
