@@ -108,6 +108,19 @@
             anchorElement.remove();
         };
 
+        window.fetchAndDownloadFile = async (url, fileName) => {
+            const response = await fetch(url, { credentials: 'include' });
+            if (!response.ok) {
+                const text = await response.text().catch(() => '');
+                throw new Error(text || `Download failed (${response.status})`);
+            }
+
+            const blob = await response.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            window.triggerFileDownload(fileName, blobUrl);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        };
+
         window.togglePasswordVisibility = function (trigger) {
             var container = trigger.closest('.solace-password-input') || trigger.closest('fluent-field') || trigger.parentElement;
             if (!container) return;

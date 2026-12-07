@@ -1,0 +1,269 @@
+@using System.Net
+@using Solace.WebPortal.Common.Features.Data
+@inherits FluentDialogInstance
+@inject HttpClient Http
+@inject AntiforgeryStateProvider AntiforgeryStateProvider
+@inject ILogger<ImportDataDialog> Logger
+
+<FluentDialogBody Style="width: 100%; max-width: 100%;">
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        <fieldset disabled="@_isImporting" style="border: none; padding: 0; margin: 0;">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                    <FluentText Weight="TextWeight.Semibold">Backup File (.zip)</FluentText>
+                    <InputFile @key="_inputFileId" OnChange="HandleFileSelected" class="fluent-file-input" accept=".zip" />
+
+                    @if (_selectedFile is not null)
+                    {
+                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px">
+                            <FluentIcon Value="@(new Icons.Filled.Size16.CheckmarkCircle())" Color="Color.Success" />
+                            <FluentText Size="TextSize.Size200" Color="Color.Success">
+                                Ready to upload: <strong>@_selectedFile.Name</strong> (@FormatBytes(_selectedFile.Size))
+                            </FluentText>
+                        </FluentStack>
+                    }
+                </FluentStack>
+
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                    <FluentText Weight="TextWeight.Semibold">Conflict Resolution Strategy</FluentText>
+
+                    <label class="conflict-option @(_conflictResolution == DataConflictResolution.Ignore ? "selected-ignore" : "")">
+                        <input type="radio" name="conflict-resolution-modal" checked="@(_conflictResolution == DataConflictResolution.Ignore)" @onchange="() => _conflictResolution = DataConflictResolution.Ignore" />
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
+                            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px">
+                                <FluentIcon Value="@(new Icons.Regular.Size16.ShieldCheckmark())" Color="Color.Primary" />
+                                <FluentText Weight="TextWeight.Semibold" Color="Color.Primary">Ignore Existing Records</FluentText>
+                            </FluentStack>
+                            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                                Skip records that already exist in the database. Only missing or new entities will be added.
+                            </FluentText>
+                        </FluentStack>
+                    </label>
+
+                    <label class="conflict-option @(_conflictResolution == DataConflictResolution.Overwrite ? "selected-overwrite" : "")">
+                        <input type="radio" name="conflict-resolution-modal" checked="@(_conflictResolution == DataConflictResolution.Overwrite)" @onchange="() => _conflictResolution = DataConflictResolution.Overwrite" />
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
+                            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px">
+                                <FluentIcon Value="@(new Icons.Regular.Size16.ArrowRepeatAll())" Color="Color.Error" />
+                                <FluentText Weight="TextWeight.Semibold" Color="Color.Error">Overwrite Existing Records</FluentText>
+                            </FluentStack>
+                            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                                Replace existing records with matching keys from the ZIP backup. Existing field values will be overwritten.
+                            </FluentText>
+                        </FluentStack>
+                    </label>
+                </FluentStack>
+            </FluentStack>
+        </fieldset>
+
+        @if (_isImporting)
+        {
+            <FluentDivider Style="width: 100%;" />
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Width="100%">
+                    <FluentText Size="TextSize.Size200" Weight="TextWeight.Semibold">@_importStageText</FluentText>
+                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                        @($"{_importProgressPercent:F0}%") (@FormatBytes(_bytesUploaded) / @FormatBytes(_totalBytesToUpload))
+                    </FluentText>
+                </FluentStack>
+                <FluentProgressBar Min="0" Max="100" Value="@(_bytesUploaded >= _totalBytesToUpload && _totalBytesToUpload > 0 ? null : (int)_importProgressPercent)" Thickness="ProgressThickness.Large" Width="100%" />
+            </FluentStack>
+        }
+
+        @if (!string.IsNullOrEmpty(_uploadError))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_uploadError
+            </FluentMessageBar>
+        }
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    private bool _isImporting;
+    private double _importProgressPercent;
+    private long _bytesUploaded;
+    private long _totalBytesToUpload;
+    private string _importStageText = string.Empty;
+    private Guid _inputFileId = Guid.NewGuid();
+    private IBrowserFile? _selectedFile;
+    private string? _uploadError;
+    private DataConflictResolution _conflictResolution = DataConflictResolution.Ignore;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Import Data";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Start Import";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        _uploadError = null;
+        _selectedFile = e.File;
+
+        if (!_selectedFile.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            _uploadError = "Please select a valid .zip file.";
+            _selectedFile = null;
+        }
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isImporting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isImporting)
+        {
+            return;
+        }
+
+        if (_selectedFile is null)
+        {
+            _uploadError = "Please select a .zip backup file first.";
+            StateHasChanged();
+            return;
+        }
+
+        _isImporting = true;
+        _uploadError = null;
+        _importProgressPercent = 0;
+        _bytesUploaded = 0;
+        _totalBytesToUpload = _selectedFile.Size;
+        _importStageText = "Uploading backup archive...";
+        StateHasChanged();
+
+        try
+        {
+            var token = AntiforgeryStateProvider.GetAntiforgeryToken();
+
+            using var content = new MultipartFormDataContent();
+            await using var fileStream = _selectedFile.OpenReadStream(1024L * 1024L * 1024L);
+
+            var progressContent = new ProgressStreamContent(
+                fileStream,
+                _selectedFile.Size,
+                81920,
+                (uploaded, total) =>
+                {
+                    _bytesUploaded = uploaded;
+                    _totalBytesToUpload = total;
+                    _importProgressPercent = total > 0 ? double.Min(100.0, ((double)uploaded / total) * 100.0) : 0;
+
+                    if (uploaded >= total)
+                    {
+                        _importStageText = "Processing backup on server...";
+                    }
+
+                    _ = InvokeAsync(StateHasChanged);
+                });
+
+            content.Add(progressContent, "File", _selectedFile.Name);
+            content.Add(new StringContent(_conflictResolution.ToString()), "ConflictResolution");
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/data/import")
+            {
+                Content = content,
+            };
+
+            if (token is not null)
+            {
+                request.Headers.Add("RequestVerificationToken", token.Value);
+            }
+
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var message = await response.Content.ReadAsStringAsync();
+                _uploadError = string.IsNullOrWhiteSpace(message)
+                    ? $"Import failed. Status Code: {response.StatusCode}"
+                    : message;
+                return;
+            }
+
+            await DialogInstance.CloseAsync(true);
+        }
+        catch (Exception exception)
+        {
+            _uploadError = "An unexpected error occurred during import.";
+            Logger.LogError(exception, "Error occurred in ImportDataDialog.");
+        }
+        finally
+        {
+            _isImporting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static readonly string[] SizeUnits = ["B", "KB", "MB", "GB", "TB", "PB"];
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 0)
+        {
+            return "? B";
+        }
+
+        if (bytes is 0)
+        {
+            return "0 B";
+        }
+
+        int unitIndex = 0;
+        double displaySize = bytes;
+
+        while (displaySize >= 1024 && unitIndex < SizeUnits.Length - 1)
+        {
+            displaySize /= 1024;
+            unitIndex++;
+        }
+
+        return $"{displaySize:n2} {SizeUnits[unitIndex]}";
+    }
+
+    private sealed class ProgressStreamContent : HttpContent
+    {
+        private readonly Stream _stream;
+        private readonly long _totalBytes;
+        private readonly int _bufferSize;
+        private readonly Action<long, long> _onProgress;
+
+        public ProgressStreamContent(Stream stream, long totalBytes, int bufferSize, Action<long, long> onProgress)
+        {
+            _stream = stream;
+            _totalBytes = totalBytes;
+            _bufferSize = bufferSize;
+            _onProgress = onProgress;
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
+        }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            var buffer = new byte[_bufferSize];
+            long uploaded = 0;
+            int bytesRead;
+
+            while ((bytesRead = await _stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+            {
+                await stream.WriteAsync(buffer.AsMemory(0, bytesRead));
+                uploaded += bytesRead;
+                _onProgress(uploaded, _totalBytes);
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _totalBytes;
+            return true;
+        }
+    }
+}

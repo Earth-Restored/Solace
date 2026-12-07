@@ -1,0 +1,41 @@
+.fluent-file-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    font-size: var(--fontSizeBase300);
+}
+
+.conflict-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusMedium);
+    background-color: var(--colorNeutralBackground1);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+    cursor: pointer;
+}
+
+.conflict-option input[type="radio"] {
+    margin-top: 4px;
+    flex-shrink: 0;
+}
+
+.conflict-option:hover {
+    border-color: var(--colorNeutralStroke1Hover);
+    background-color: var(--colorNeutralBackground1Hover);
+}
+
+.conflict-option.selected-ignore {
+    border-color: var(--colorBrandStroke1);
+    background-color: var(--colorBrandBackground2);
+}
+
+.conflict-option.selected-overwrite {
+    border-color: var(--colorStatusDangerBorder2);
+    background-color: var(--colorStatusDangerBackground1);
+}
