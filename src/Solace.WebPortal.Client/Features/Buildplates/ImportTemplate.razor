@@ -8,144 +8,110 @@
 @inject NavigationManager NavManager
 @inject HttpClient Http
 @inject AntiforgeryStateProvider Antiforgery
+@inject IDialogService DialogService
 
 <PageTitle>Import Buildplate(s) - Solace</PageTitle>
 
-<div class="import-container">
-    <button class="btn-back-link" @onclick="GoBack" title="Back to Templates">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-            <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8" />
-        </svg>
-        <span>Back</span>
-    </button>
-
-    <h2>Import Buildplate</h2>
-    <p>Upload your buildplates here.</p>
-
-    <div class="drop-zone @(isHovering ? "hovering" : "") @(isImporting ? "disabled-zone" : "")" @ondragenter="@(() => { if (!isImporting) isHovering = true; })" @ondragleave="@(() => isHovering = false)" @ondrop="@(() => isHovering = false)">
-
-        @foreach (var batchId in batchIds)
-        {
-            <InputFile @key="batchId" OnChange="(e) => HandleFileSelection(e, batchId)" multiple accept=".zip,.json" class="file-input" style="@(batchId == activeBatchId ? "" : "display: none;")" />
-        }
-
-        <div class="drop-zone-content">
-            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="upload-icon" viewBox="0 0 16 16">
-                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
-                <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708z" />
-            </svg>
-            <p><strong>Drag and drop</strong> your files here, or <strong>click to browse</strong></p>
-            <p class="file-hint">Accepts .zip (Solace/Vienna) or .json (Project Earth)</p>
-        </div>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 800px; margin: 16px auto;">
+    <div>
+        <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowLeft())" OnClick="GoBack">
+            Back to Templates
+        </FluentButton>
     </div>
 
-    @if (selectedFiles.Any())
-    {
-        <div class="file-list">
-            @foreach (var file in selectedFiles)
+    <FluentCard Style="width: 100%; padding: 24px;">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <div>
+                <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold">Import Buildplate</FluentText>
+                <FluentText Size="TextSize.Size300" Style="color: var(--colorNeutralForeground3);">Upload your buildplates here.</FluentText>
+            </div>
+
+            <div class="drop-zone @(isHovering ? "hovering" : "") @(isImporting ? "disabled-zone" : "")" @ondragenter="@(() => { if (!isImporting) isHovering = true; })" @ondragleave="@(() => isHovering = false)" @ondrop="@(() => isHovering = false)">
+
+                @foreach (var batchId in batchIds)
+                {
+                    <InputFile @key="batchId" OnChange="(e) => HandleFileSelection(e, batchId)" multiple accept=".zip,.json" class="file-input" style="@(batchId == activeBatchId ? "" : "display: none;")" />
+                }
+
+                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="8px" Class="drop-zone-content">
+                    <FluentIcon Value="@(new Icons.Regular.Size24.ArrowUpload())" Width="48px" Color="Color.Primary" />
+                    <FluentText><strong>Drag and drop</strong> your files here, or <strong>click to browse</strong></FluentText>
+                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                        Accepts .zip (Solace/Vienna) or .json (Project Earth)
+                    </FluentText>
+                </FluentStack>
+            </div>
+
+            @if (selectedFiles.Any())
             {
-                <div class="file-item">
-                    <div class="file-header">
-                        <span class="file-name">@file.File.Name</span>
-                        <div class="file-actions">
-                            @if (file.HasError && !isImporting)
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                    @foreach (var file in selectedFiles)
+                    {
+                        <div class="file-item">
+                            <div class="file-header">
+                                <FluentText Weight="TextWeight.Semibold" Style="word-break: break-all;">@file.File.Name</FluentText>
+                                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px">
+                                    @if (file.HasError && !isImporting)
+                                    {
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" OnClick="@(() => RetryFile(file))">
+                                            Retry
+                                        </FluentButton>
+                                    }
+                                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Remove file" aria-label="Remove file" Disabled="@(file.IsComplete || file.IsUploading || isImporting)" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => RemoveFile(file))" />
+                                </FluentStack>
+                            </div>
+
+                            @if (file.HasError)
                             {
-                                <button class="btn-retry" @onclick="() => RetryFile(file)" title="Retry upload">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                                        <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z" />
-                                        <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
-                                    </svg>
-                                    Retry
-                                </button>
+                                <FluentText Size="TextSize.Size200" Color="Color.Error">@file.ErrorMessage</FluentText>
                             }
-                            <button class="btn-remove" @onclick="() => RemoveFile(file)" disabled="@(file.IsComplete || file.IsUploading || isImporting)" title="Remove file">
-                                ✕
-                            </button>
+                            else if (file.IsComplete)
+                            {
+                                <FluentText Size="TextSize.Size200" Color="Color.Success">Import Complete</FluentText>
+                            }
+                            else if (file.IsProcessing)
+                            {
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px" Width="100%">
+                                    <FluentProgressBar Width="100%" />
+                                    <FluentText Size="TextSize.Size200" Color="Color.Primary">Processing on server...</FluentText>
+                                </FluentStack>
+                            }
+                            else if (file.IsUploading)
+                            {
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px" Width="100%">
+                                    <FluentProgressBar Min="0" Max="100" Value="@((int)file.ProgressPercentage)" Width="100%" />
+                                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Uploading: @(double.Round(file.ProgressPercentage))%</FluentText>
+                                </FluentStack>
+                            }
+                            else
+                            {
+                                <FluentText Size="TextSize.Size200" Color="Color.Info">Ready to Import</FluentText>
+                            }
                         </div>
-                    </div>
+                    }
+                </FluentStack>
 
-                    @if (file.HasError)
+                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px" Width="100%">
+                    <FluentButton Appearance="ButtonAppearance.Primary" Style="flex: 1;" Loading="@isImporting" Disabled="@(isImporting || !selectedFiles.Any(f => f.IsReady && !f.HasError && !f.IsComplete))" OnClick="ProcessImportsAsync">
+                        @(isImporting ? "Importing..." : "Import Buildplates")
+                    </FluentButton>
+
+                    @if (!isImporting)
                     {
-                        <span class="text-danger file-status">@file.ErrorMessage</span>
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="GoBack">Cancel</FluentButton>
                     }
-                    else if (file.IsComplete)
-                    {
-                        <span class="text-success file-status">Import Complete</span>
-                    }
-                    else if (file.IsProcessing)
-                    {
-                        <span class="text-primary file-status">Processing on server...</span>
-                    }
-                    else if (file.IsUploading)
-                    {
-                        <div class="progress-bar-container">
-                            <div class="progress-bar" style="width: @(file.ProgressPercentage)%"></div>
-                        </div>
-                        <span class="file-status">Uploading: @(double.Round(file.ProgressPercentage))%</span>
-                    }
-                    else
-                    {
-                        <span class="text-info file-status">Ready to Import</span>
-                    }
-                </div>
+                </FluentStack>
             }
-        </div>
-
-        <div class="button-group">
-            <button class="btn btn-primary import-btn" @onclick="ProcessImports" disabled="@(isImporting || !selectedFiles.Any(f => f.IsReady && !f.HasError && !f.IsComplete))">
-                @(isImporting ? "Importing..." : "Import Buildplates")
-            </button>
-
-            @if (!isImporting)
-            {
-                <button class="btn btn-link" @onclick="GoBack">Cancel</button>
-            }
-        </div>
-    }
-</div>
-
-@if (showDialog)
-{
-    <div class="dialog-overlay">
-        <div class="dialog-card">
-            <h3 class="@(isSuccess ? "text-success" : "text-danger")">
-                @(isSuccess ? "Success" : "Finished with Errors")
-            </h3>
-            <p>@dialogMessage</p>
-            <button class="btn @(isSuccess ? "btn-primary" : "btn-secondary")" @onclick="CloseDialog">
-                @(isSuccess ? "Back to Templates" : "Close")
-            </button>
-        </div>
-    </div>
-}
-
-<style>
-    .file-input {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        opacity: 0;
-        cursor: pointer;
-        z-index: 10;
-    }
-
-    .disabled-zone {
-        pointer-events: none;
-        opacity: 0.6;
-    }
-</style>
+        </FluentStack>
+    </FluentCard>
+</FluentStack>
 
 @code {
     private bool isHovering;
     private bool isImporting;
-    private bool showDialog;
-    private bool isSuccess;
-    private string dialogMessage = string.Empty;
 
     private const long MaxFileSize = 1024 * 1024 * 25; // 25MB
-    private List<FileUploadState> selectedFiles = new();
+    private List<FileUploadState> selectedFiles = [];
 
     private List<Guid> batchIds = [Guid.NewGuid()];
     private Guid activeBatchId => batchIds.Last();
@@ -231,7 +197,7 @@
     private void RetryFile(FileUploadState fileState)
         => fileState.Reset();
 
-    private async Task ProcessImports()
+    private async Task ProcessImportsAsync()
     {
         if (isImporting)
         {
@@ -293,14 +259,9 @@
                 {
                     var errorString = await response.Content.ReadAsStringAsync(fileState.Cts.Token);
                     fileState.HasError = true;
-                    if (string.IsNullOrWhiteSpace(errorString))
-                    {
-                        fileState.ErrorMessage = $"HTTP {response.StatusCode}.";
-                    }
-                    else
-                    {
-                        fileState.ErrorMessage = errorString;
-                    }
+                    fileState.ErrorMessage = string.IsNullOrWhiteSpace(errorString)
+                        ? $"HTTP {response.StatusCode}."
+                        : errorString;
                 }
             }
             catch (OperationCanceledException)
@@ -325,27 +286,18 @@
 
         if (successCount == totalAttempted)
         {
-            ShowDialog(true, $"Successfully imported {successCount} buildplate(s).");
+            await DialogService.ShowSuccessAsync(
+                message: $"Successfully imported {successCount} buildplate(s).",
+                title: "Import Complete",
+                button: "Back to Templates");
+            NavManager.NavigateTo("/BuildplateTemplates");
         }
         else
         {
-            ShowDialog(false, $"Finished. {successCount} succeeded, {totalAttempted - successCount} failed.");
-        }
-    }
-
-    private void ShowDialog(bool success, string message)
-    {
-        isSuccess = success;
-        dialogMessage = message;
-        showDialog = true;
-    }
-
-    private void CloseDialog()
-    {
-        showDialog = false;
-        if (isSuccess)
-        {
-            NavManager.NavigateTo("/BuildplateTemplates");
+            await DialogService.ShowWarningAsync(
+                message: $"Finished. {successCount} succeeded, {totalAttempted - successCount} failed.",
+                title: "Finished with Errors",
+                button: "Close");
         }
     }
 

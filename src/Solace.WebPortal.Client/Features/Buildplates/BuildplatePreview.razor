@@ -9,83 +9,73 @@
 @inject ILogger<BuildplatePreview> Logger
 @implements IAsyncDisposable
 
-<div @ref="_previewContainer" class="bg-dark text-secondary d-flex align-items-center justify-content-center position-relative preview-container" style="height: 220px; overflow: hidden;">
+<div @ref="_previewContainer" class="preview-container">
     @if (_isPreviewLoading)
     {
-        <div class="d-flex flex-column align-items-center justify-content-center w-75">
-            <div class="text-info mb-2 fw-bold text-center small">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="8px" Style="width: 75%;">
+            <FluentText Size="TextSize.Size200" Weight="TextWeight.Semibold" Style="color: #7cc4fa; text-align: center;">
                 @(_progressStatus ?? "Loading 3D preview...")
-            </div>
-            <div class="progress w-100 bg-secondary bg-opacity-25" style="height: 4px;">
-                <div class="progress-bar bg-info" role="progressbar" style="width: @((int)(_currentProgress * 100))%; transition: width 0.2s ease;" aria-valuenow="@((int)(_currentProgress * 100))" aria-valuemin="0" aria-valuemax="100">
-                </div>
-            </div>
-
+            </FluentText>
+            <FluentProgressBar Min="0" Max="100" Value="@(_currentProgress > 0 ? (int)(_currentProgress * 100) : null)" Width="100%" />
             @if (_currentProgress > 0)
             {
-                <div class="text-info small mt-1" style="font-size: 0.75rem;">
+                <FluentText Size="TextSize.Size100" Style="color: #7cc4fa;">
                     @(double.Round(_currentProgress * 100, 1))%
-                </div>
+                </FluentText>
             }
-        </div>
+        </FluentStack>
     }
     else if (_isPreviewFailed)
     {
-        <div class="text-danger d-flex flex-column align-items-center">
-            <i class="bi bi-x-circle fs-3 mb-1"></i>
-            <span class="small fw-bold">Preview unavailable</span>
-        </div>
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="6px">
+            <FluentIcon Value="@(new Icons.Regular.Size28.DismissCircle())" Color="Color.Error" />
+            <FluentText Size="TextSize.Size200" Weight="TextWeight.Semibold" Color="Color.Error">Preview unavailable</FluentText>
+        </FluentStack>
     }
     else if (_previewDataUri is not null)
     {
-        <div @ref="_threeJsContainer" class="w-100 h-100"></div>
+        <div @ref="_threeJsContainer" style="width: 100%; height: 100%;"></div>
     }
 
     @if (DisplayScale is not null)
     {
-        <span class="position-absolute top-0 start-0 m-2 badge bg-info">
+        <span class="preview-badge preview-badge-tl preview-badge-info">
             @DisplayScale
         </span>
     }
 
     @if (IsNight is { } isNight)
     {
-        <span class="position-absolute top-0 end-0 m-2 badge @(isNight ? "bg-secondary" : "bg-info")">
+        <span class="preview-badge preview-badge-tr @(isNight ? "preview-badge-night" : "preview-badge-info")">
             @(isNight ? "Night" : "Day")
         </span>
     }
 
     @if (!_isPreviewLoading)
     {
-        <div class="position-absolute bottom-0 start-0 m-2 d-flex gap-1">
-            <button class="btn btn-sm btn-light opacity-75 hover-opacity-100" @onclick="RefreshPreviewAsync" title="Refresh Preview">
-                <i class="bi bi-arrow-clockwise"></i>
-            </button>
+        <div class="preview-controls-bl">
+            <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconOnly="true" Class="preview-ctrl-btn" Title="Refresh Preview" aria-label="Refresh Preview" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" OnClick="RefreshPreviewAsync" />
 
             @if (_previewDataUri is not null)
             {
-                <button class="btn btn-sm @(_isFirstPerson ? "btn-info" : "btn-light") opacity-75 hover-opacity-100" @onclick="ToggleControlModeAsync" title="Toggle Free Fly Mode">
-                    <i class="bi @(_isFirstPerson ? "bi-controller" : "bi-box")"></i>
-                </button>
+                <FluentButton Size="ButtonSize.Small" Appearance="@(_isFirstPerson ? ButtonAppearance.Primary : ButtonAppearance.Outline)" IconOnly="true" Class="preview-ctrl-btn" Title="Toggle Free Fly Mode" aria-label="Toggle Free Fly Mode" IconStart="@(_isFirstPerson ? (Icon)new Icons.Regular.Size16.Games() : new Icons.Regular.Size16.Cube())" OnClick="ToggleControlModeAsync" />
             }
         </div>
 
         @if (_isFirstPerson && _previewDataUri is not null)
         {
-            <div class="position-absolute bottom-0 start-50 translate-middle-x mb-2" style="pointer-events: none; z-index: 10;">
-                <div class="bg-black text-white border border-secondary px-3 py-1 rounded shadow text-center" style="font-size: 0.8rem; white-space: nowrap;">
-                    <span class="fw-bold text-info">WASD</span> Move &bull;
-                    <span class="fw-bold text-info">Space/Shift</span> Up/Down &bull;
-                    <span class="fw-bold text-info">Tab</span> Exit
-                </div>
+            <div class="preview-fly-hint">
+                <span class="fly-key">WASD</span> Move &bull;
+                <span class="fly-key">Space/Shift</span> Up/Down &bull;
+                <span class="fly-key">Tab</span> Exit
             </div>
         }
 
         if (_previewDataUri is not null)
         {
-            <button class="btn btn-sm btn-light position-absolute bottom-0 end-0 m-2 opacity-75 hover-opacity-100" @onclick="ToggleFullscreen" title="Toggle Fullscreen">
-                <i class="bi bi-arrows-fullscreen"></i>
-            </button>
+            <div class="preview-controls-br">
+                <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconOnly="true" Class="preview-ctrl-btn" Title="Toggle Fullscreen" aria-label="Toggle Fullscreen" IconStart="@(new Icons.Regular.Size16.FullScreenMaximize())" OnClick="ToggleFullscreen" />
+            </div>
         }
     }
 </div>
