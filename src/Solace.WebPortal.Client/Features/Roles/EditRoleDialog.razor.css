@@ -1,0 +1,73 @@
+.role-color-picker {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusSmall);
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.role-color-picker:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.perm-category-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    background: var(--colorNeutralBackground2);
+    border-bottom: 1px solid var(--colorNeutralStroke1);
+}
+
+.permission-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    background-color: var(--colorNeutralStroke2);
+    gap: 1px;
+}
+
+.permission-tile {
+    background-color: var(--colorNeutralBackground1);
+    padding: 10px 14px;
+    transition: background-color 0.12s ease, color 0.12s ease;
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+}
+
+.permission-tile:hover:not(.readonly) {
+    background-color: var(--colorNeutralBackground1Hover);
+}
+
+.permission-tile.selected {
+    background-color: var(--colorBrandBackground2);
+}
+
+.permission-tile.selected .permission-title {
+    color: var(--colorBrandForeground1);
+    font-weight: var(--fontWeightSemibold);
+}
+
+.permission-tile.readonly {
+    cursor: default;
+    opacity: 0.7;
+}
+
+.permission-title {
+    font-size: var(--fontSizeBase300);
+    font-weight: var(--fontWeightMedium);
+    color: var(--colorNeutralForeground1);
+}
+
+.permission-desc {
+    font-size: var(--fontSizeBase200);
+    color: var(--colorNeutralForeground3);
+    line-height: 1.3;
+}

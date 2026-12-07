@@ -1,0 +1,58 @@
+.fluent-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--colorNeutralForeground1);
+    font-size: var(--fontSizeBase300);
+}
+
+.fluent-table thead {
+    background: var(--colorNeutralBackground2);
+    border-bottom: 1px solid var(--colorNeutralStroke1);
+}
+
+.fluent-table th {
+    text-align: left;
+    padding: 12px 16px;
+    font-weight: var(--fontWeightSemibold);
+    color: var(--colorNeutralForeground2);
+}
+
+.fluent-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+    vertical-align: middle;
+}
+
+.fluent-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.fluent-table tbody tr:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.role-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    font-size: var(--fontSizeBase200);
+    border-radius: var(--borderRadiusSmall);
+    border: 1px solid var(--colorNeutralStroke1);
+    border-left-width: 3px;
+    background: var(--colorNeutralBackground2);
+    color: var(--colorNeutralForeground1);
+}
+
+.users-mobile {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .users-desktop {
+        display: none;
+    }
+
+    .users-mobile {
+        display: block;
+    }
+}

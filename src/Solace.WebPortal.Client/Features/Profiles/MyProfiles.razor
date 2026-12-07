@@ -1,134 +1,98 @@
 @page "/MyProfiles"
+@using System.Net
 @using Microsoft.AspNetCore.Authorization
-@using Microsoft.AspNetCore.Components.Authorization
-@using System.Security.Claims
-@using Solace.Common.Constants
-@using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Common
 @using Solace.WebPortal.Common.Features.Profiles
 @attribute [Authorize(Policy = Permissions.CreateProfile)]
 @rendermode InteractiveWebAssembly
 @inject HttpClient Http
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 
 <PageTitle>My Profiles - Solace</PageTitle>
 
-<div class="container my-4" style="max-width: 900px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 900px; margin: 16px auto;">
 
     @if (isLoading)
     {
-        <div class="d-flex justify-content-center my-5">
-            <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Loading...</span>
-            </div>
-        </div>
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px" Style="padding: 48px 0;">
+            <FluentSpinner Size="SpinnerSize.Medium" />
+            <FluentText>Loading profiles...</FluentText>
+        </FluentStack>
     }
     else
     {
         @if (!string.IsNullOrEmpty(errorMessage))
         {
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                @errorMessage
-                <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
-            </div>
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                <ChildContent>@errorMessage</ChildContent>
+                <ActionsTemplate>
+                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Dismiss" aria-label="Dismiss" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => errorMessage = null)" />
+                </ActionsTemplate>
+            </FluentMessageBar>
         }
 
-        <div class="card shadow-sm">
-            <div class="card-header pb-0 pt-3 px-3 d-flex flex-wrap align-items-end justify-content-between gap-3">
-                <div class="d-flex align-items-end gap-3">
-                    <h4 class="mb-2 text-dark fw-bold me-2">My Profiles</h4>
+        <FluentCard Style="width: 100%; padding: 0; overflow: hidden;">
+            <div class="profiles-header">
+                <div class="profiles-header-left">
+                    <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Bold" Class="profiles-title">
+                        My Profiles
+                    </FluentText>
 
-                    <ul class="nav nav-tabs card-header-tabs mb-0">
+                    <div class="profiles-tabs" role="tablist">
                         @foreach (var profile in profiles)
                         {
                             var isSelected = selectedProfile?.Id == profile.Id;
-                            <li class="nav-item">
-                                <button class="nav-link @(isSelected ? "active fw-semibold" : "") d-inline-flex align-items-center gap-2" @onclick="() => SelectProfile(profile)">
-                                    <span>@(string.IsNullOrWhiteSpace(profile.Username) ? "Unnamed Profile" : profile.Username)</span>
+                            var displayName = string.IsNullOrWhiteSpace(profile.Username) ? "Unnamed Profile" : profile.Username;
 
-                                    @if (isSelected)
-                                    {
-                                        <span class="text-danger p-0 lh-1" role="button" title="Delete Profile" @onclick="() => PromptDeleteProfile(profile)" @onclick:stopPropagation="true">
-                                            <i class="bi bi-trash"></i>
-                                        </span>
-                                    }
-                                </button>
-                            </li>
+                            <button type="button" role="tab" aria-selected="@isSelected" class="profile-tab @(isSelected ? "active" : "")" @onclick="@(() => SelectProfile(profile))">
+                                <span>@displayName</span>
+
+                                @if (isSelected)
+                                {
+                                    <span class="profile-tab-delete" role="button" title="Delete Profile" aria-label="Delete Profile" @onclick="@(() => DeleteProfileAsync(profile))" @onclick:stopPropagation="true">
+                                        <FluentIcon Value="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" />
+                                    </span>
+                                }
+                            </button>
                         }
-                    </ul>
+                    </div>
                 </div>
 
                 @if (profiles.Count < 3)
                 {
-                    <div class="pb-2">
-                        <button class="btn btn-success btn-sm" @onclick="() => showCreateModal = true">
-                            + Create Profile
-                        </button>
+                    <div class="profiles-header-actions">
+                        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Add())" OnClick="OpenCreateDialogAsync">
+                            Create Profile
+                        </FluentButton>
                     </div>
                 }
             </div>
 
-            <div class="card-body p-4">
+            <div class="profiles-body">
                 @if (selectedProfile is not null)
                 {
-                    <div class="profile-view-container">
+                    <div class="profile-view-container" style="width: 100%;">
                         <Solace.WebPortal.Client.Features.Players.ProfileDisplay @key="selectedProfile.Id" ProfileId="@selectedProfile.Id" DisplayOwner="false" />
                     </div>
                 }
-                else if (profiles.Count == 0 && !showCreateModal)
+                else if (profiles.Count == 0)
                 {
-                    <div class="text-center py-4 text-muted">
-                        <p class="mb-0">No profiles found. Click <strong>"Create Profile"</strong> to get started!</p>
-                    </div>
+                    <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+                        No profiles found. Click <strong>"Create Profile"</strong> to get started!
+                    </FluentMessageBar>
                 }
             </div>
-        </div>
-
-        @if (showCreateModal && profiles.Count < 3)
-        {
-            <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" role="dialog">
-                <div class="modal-dialog modal-dialog-centered">
-                    <div class="modal-content shadow">
-                        <div class="modal-header">
-                            <h5 class="modal-title">New Profile</h5>
-                            <button type="button" class="btn-close" @onclick="CancelCreate"></button>
-                        </div>
-                        <div class="modal-body">
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold">Username</label>
-                                <input type="text" class="form-control" @bind="newUsername" placeholder="Enter username" minlength="@AccountConstants.UsernameLengthMin" maxlength="@AccountConstants.UsernameLengthMax" pattern="@AccountConstants.GetUsernameRegex()" title="Lowercase letters, numbers, underscore, and colon only" />
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button class="btn btn-secondary btn-sm" @onclick="CancelCreate">
-                                Cancel
-                            </button>
-                            <button class="btn btn-primary btn-sm" @onclick="CreateProfileAsync" disabled="@string.IsNullOrWhiteSpace(newUsername)">
-                                Create Profile
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        }
-
-        @if (showDeleteModal && profileToDelete is not null)
-        {
-            <DeleteConfirmModal Visible="true" IsBusy="isDeleting" Message="Are you sure you want to delete profile" ItemName="@(string.IsNullOrWhiteSpace(profileToDelete.Username) ? "Unnamed Profile" : profileToDelete.Username)" LoadingButtonText="Deleting..."  OnCancel="CancelDelete" OnConfirm="ConfirmDeleteAsync" />
-        }
+        </FluentCard>
     }
-</div>
+</FluentStack>
 
 @code {
-    private List<ProfileDto> profiles = new();
+    private List<ProfileDto> profiles = [];
     private ProfileDto? selectedProfile;
-    private ProfileDto? profileToDelete;
 
     private bool isLoading = true;
     private bool isDeleting = false;
-    private bool showCreateModal = false;
-    private bool showDeleteModal = false;
-
-    private string newUsername = string.Empty;
     private string? errorMessage;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -150,14 +114,9 @@
             var result = await Http.GetFromJsonAsync<List<ProfileDto>>("api/profiles");
             profiles = result ?? [];
 
-            if (selectedProfile is not null)
-            {
-                selectedProfile = profiles.FirstOrDefault(p => p.Id == selectedProfile.Id);
-            }
-            else
-            {
-                selectedProfile = profiles.FirstOrDefault();
-            }
+            selectedProfile = selectedProfile is not null
+                ? profiles.FirstOrDefault(profile => profile.Id == selectedProfile.Id)
+                : profiles.FirstOrDefault();
         }
         catch (Exception exception)
         {
@@ -172,70 +131,59 @@
     private void SelectProfile(ProfileDto profile)
     {
         selectedProfile = profile;
-        showCreateModal = false;
     }
 
-    private void CancelCreate()
+    private async Task OpenCreateDialogAsync()
     {
-        showCreateModal = false;
-        newUsername = string.Empty;
-    }
-
-    private async Task CreateProfileAsync()
-    {
-        if (profiles.Count >= 3 || string.IsNullOrWhiteSpace(newUsername))
+        if (profiles.Count >= 3)
         {
             return;
         }
 
-        try
+        var dialogResult = await DialogService.ShowDialogAsync<CreateProfileDialog>(options =>
         {
-            var response = await Http.PostAsJsonAsync("api/profiles", new CreateProfileCommand(newUsername));
+            options.Modal = true;
+        });
 
-            if (response.IsSuccessStatusCode)
-            {
-                newUsername = string.Empty;
-                showCreateModal = false;
-                await LoadProfilesAsync();
-
-                var result = await response.Content.ReadFromJsonAsync<CreateProfileResponse>();
-
-                if (result is not null)
-                {
-                    selectedProfile = profiles.FirstOrDefault(p => p.Id == result.ProfileId);
-                }
-                else
-                {
-                    selectedProfile = profiles.FirstOrDefault();
-                }
-            }
-            else
-            {
-                var error = await response.Content.ReadAsStringAsync();
-                errorMessage = string.IsNullOrEmpty(error) ? "Failed to create profile. Please try again." : error;
-            }
-        }
-        catch (Exception exception)
+        if (dialogResult.Cancelled)
         {
-            errorMessage = $"Error creating profile: {exception.Message}";
+            return;
         }
+
+        await LoadProfilesAsync();
+
+        if (dialogResult.Value is CreateProfileResponse result)
+        {
+            selectedProfile = profiles.FirstOrDefault(profile => profile.Id == result.ProfileId) ?? profiles.FirstOrDefault();
+        }
+        else
+        {
+            selectedProfile = profiles.FirstOrDefault();
+        }
+
+        await NotificationService.ShowSuccessToastAsync("Profile created", lifetime: 3);
     }
 
-    private void PromptDeleteProfile(ProfileDto profile)
+    private async Task DeleteProfileAsync(ProfileDto profile)
     {
-        profileToDelete = profile;
-        showDeleteModal = true;
-    }
+        if (isDeleting)
+        {
+            return;
+        }
 
-    private void CancelDelete()
-    {
-        showDeleteModal = false;
-        profileToDelete = null;
-    }
+        var displayName = string.IsNullOrWhiteSpace(profile.Username) ? "Unnamed Profile" : profile.Username;
 
-    private async Task ConfirmDeleteAsync()
-    {
-        if (profileToDelete is null)
+        var dialogResult = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Confirm Deletion",
+            Message = $"Are you sure you want to delete profile <strong>{WebUtility.HtmlEncode(displayName)}</strong>?<br />This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Error,
+            PrimaryButton = "Delete",
+            SecondaryButton = "Cancel",
+        });
+
+        if (dialogResult.Cancelled)
         {
             return;
         }
@@ -244,30 +192,28 @@
 
         try
         {
-            var response = await Http.DeleteAsync($"api/profiles/{profileToDelete.Id}");
+            var response = await Http.DeleteAsync($"api/profiles/{profile.Id}");
 
             if (response.IsSuccessStatusCode)
             {
-                if (selectedProfile?.Id == profileToDelete.Id)
+                if (selectedProfile?.Id == profile.Id)
                 {
                     selectedProfile = null;
                 }
 
-                showDeleteModal = false;
-                profileToDelete = null;
                 await LoadProfilesAsync();
+                await NotificationService.ShowSuccessToastAsync("Profile deleted", lifetime: 3);
             }
             else
             {
                 var error = await response.Content.ReadAsStringAsync();
-                errorMessage = string.IsNullOrEmpty(error) ? "Failed to delete profile." : error;
-                showDeleteModal = false;
+                var message = string.IsNullOrEmpty(error) ? "Failed to delete profile." : error;
+                await NotificationService.ShowErrorToastAsync(message);
             }
         }
         catch (Exception exception)
         {
-            errorMessage = $"Error deleting profile: {exception.Message}";
-            showDeleteModal = false;
+            await NotificationService.ShowErrorToastAsync($"Error deleting profile: {exception.Message}");
         }
         finally
         {

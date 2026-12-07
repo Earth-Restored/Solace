@@ -1,0 +1,86 @@
+@using Solace.WebPortal.Common.Features.Users
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        <FluentText>
+            Are you sure you want to delete user <strong>@User.UserName</strong>?
+        </FluentText>
+        <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+            This action cannot be undone.
+        </FluentText>
+
+        <FluentDivider Style="width: 100%;" />
+
+        <FluentCheckbox @bind-Value="_deleteProfiles" Disabled="@_isDeleting" Label="Also delete associated profiles" />
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public UserDto User { get; set; } = default!;
+
+    private bool _deleteProfiles;
+    private bool _isDeleting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Confirm Deletion";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Delete";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isDeleting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isDeleting)
+        {
+            return;
+        }
+
+        _isDeleting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"api/users/{User.Id}?deleteProfiles={_deleteProfiles}");
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to delete user." : error;
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Error deleting user: {exception.Message}";
+        }
+        finally
+        {
+            _isDeleting = false;
+            StateHasChanged();
+        }
+    }
+}

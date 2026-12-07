@@ -1,0 +1,239 @@
+@using Solace.WebPortal.Common
+@using Solace.WebPortal.Common.Features.Roles
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody Style="width: 100%; max-width: 100%;">
+    <div style="max-height: 70vh; overflow-y: auto; padding-right: 4px;">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                    @_errorMessage
+                </FluentMessageBar>
+            }
+
+            <FluentCard Style="width: 100%; padding: 16px; background: var(--colorNeutralBackground2);">
+                <FluentGrid Spacing="3" Style="width: 100%;">
+                    <FluentGridItem xs="12" sm="7">
+                        <FluentTextInput Label="Role Name" @bind-Value="_name" Disabled="@(!CanEditMetadata || _isSubmitting)" Placeholder="Enter role name..." Style="width: 100%;" />
+                    </FluentGridItem>
+                    <FluentGridItem xs="12" sm="5">
+                        <FluentTextInput Label="Badge Color" @bind-Value="_color" Disabled="@(!CanEditMetadata || _isSubmitting)" Style="width: 100%; font-family: monospace; text-transform: uppercase;">
+                            <StartTemplate>
+                                <input type="color" class="role-color-picker" @bind="_color" disabled="@(!CanEditMetadata || _isSubmitting)" />
+                            </StartTemplate>
+                        </FluentTextInput>
+                    </FluentGridItem>
+                </FluentGrid>
+            </FluentCard>
+
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Width="100%">
+                <FluentText Size="TextSize.Size200" Weight="TextWeight.Bold" Style="text-transform: uppercase; letter-spacing: 0.04em; color: var(--colorNeutralForeground3);">
+                    Permissions Configuration
+                </FluentText>
+                <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Medium">
+                    @_selectedPermissions.Count Selected
+                </FluentBadge>
+            </FluentStack>
+
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                @foreach (var categoryGroup in Permissions.AllWithInfo.GroupBy(permission => permission.Category))
+                {
+                    var categoryPermissions = categoryGroup.ToList();
+                    var categoryPermissionNames = categoryPermissions.Select(permission => permission.Name).ToList();
+                    var assignedCount = categoryPermissionNames.Count(permission => _selectedPermissions.Contains(permission));
+                    var isAllSelected = assignedCount == categoryPermissionNames.Count;
+
+                    <FluentCard Style="width: 100%; padding: 0; overflow: hidden;">
+                        <div class="perm-category-header">
+                            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
+                                <FluentText Weight="TextWeight.Semibold">@categoryGroup.Key</FluentText>
+                                <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">
+                                    @assignedCount / @categoryPermissionNames.Count
+                                </FluentBadge>
+                            </FluentStack>
+
+                            @if (!IsReadOnly)
+                            {
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" Disabled="@_isSubmitting" OnClick="@(() => ToggleCategoryPermissions(categoryPermissionNames, !isAllSelected))">
+                                    @(isAllSelected ? "Deselect All" : "Select All")
+                                </FluentButton>
+                            }
+                        </div>
+
+                        <div class="permission-grid">
+                            @foreach (var permission in categoryGroup)
+                            {
+                                var isAssigned = _selectedPermissions.Contains(permission.Name);
+
+                                <div class="permission-tile @(isAssigned ? "selected" : "") @(IsReadOnly ? "readonly" : "")" @onclick="@(() => TogglePermission(permission.Name, !isAssigned))">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                                        <span class="permission-title">@permission.Name</span>
+                                        <span style="display: inline-flex; align-items: center;">
+                                            @if (isAssigned)
+                                            {
+                                                <FluentIcon Value="@(new Icons.Filled.Size20.CheckmarkCircle())" Color="Color.Primary" />
+                                            }
+                                            else
+                                            {
+                                                <FluentIcon Value="@(new Icons.Regular.Size20.Circle())" Color="Color.Disabled" />
+                                            }
+                                        </span>
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(permission.Description))
+                                    {
+                                        <span class="permission-desc">@permission.Description</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </FluentCard>
+                }
+            </FluentStack>
+        </FluentStack>
+    </div>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public long? RoleId { get; set; }
+    [Parameter] public string InitialName { get; set; } = string.Empty;
+    [Parameter] public string InitialColor { get; set; } = "#99AAB5";
+    [Parameter] public IEnumerable<string> InitialPermissions { get; set; } = [];
+    [Parameter] public bool IsReadOnly { get; set; }
+    [Parameter] public bool CanEditMetadata { get; set; }
+
+    private string _name = string.Empty;
+    private string _color = "#99AAB5";
+    private HashSet<string> _selectedPermissions = [];
+    private string? _errorMessage;
+    private bool _isSubmitting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        _name = InitialName;
+        _color = InitialColor;
+        _selectedPermissions = InitialPermissions.ToHashSet();
+
+        DialogInstance.Options.Header.Title = IsReadOnly
+            ? "View Role Details"
+            : (RoleId is null ? "Create Role" : "Edit Role");
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Close";
+
+        if (IsReadOnly)
+        {
+            DialogInstance.Options.Footer.PrimaryAction.Visible = false;
+        }
+        else
+        {
+            DialogInstance.Options.Footer.PrimaryAction.Label = "Save Changes";
+        }
+    }
+
+    private void TogglePermission(string perm, bool assign)
+    {
+        if (IsReadOnly || _isSubmitting)
+        {
+            return;
+        }
+
+        if (assign)
+        {
+            _selectedPermissions.Add(perm);
+        }
+        else
+        {
+            _selectedPermissions.Remove(perm);
+        }
+    }
+
+    private void ToggleCategoryPermissions(IEnumerable<string> permissionNames, bool selectAll)
+    {
+        if (IsReadOnly || _isSubmitting)
+        {
+            return;
+        }
+
+        foreach (var name in permissionNames)
+        {
+            if (selectAll)
+            {
+                _selectedPermissions.Add(name);
+            }
+            else
+            {
+                _selectedPermissions.Remove(name);
+            }
+        }
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isSubmitting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            
+            return;
+        }
+
+        if (_isSubmitting || IsReadOnly)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        HttpResponseMessage? response = null;
+
+        try
+        {
+            if (RoleId is null)
+            {
+                var command = new CreateRoleCommand(
+                    string.IsNullOrWhiteSpace(_name) ? "new-role" : _name.Trim(),
+                    _color,
+                    _selectedPermissions.ToList()
+                );
+                response = await Http.PostAsJsonAsync("/api/roles", command);
+            }
+            else
+            {
+                var command = new UpdateRoleCommand(
+                    RoleId.Value,
+                    _name.Trim(),
+                    _color,
+                    _selectedPermissions.ToList()
+                );
+                response = await Http.PutAsJsonAsync("/api/roles", command);
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to save role." : error;
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"An error occurred while saving the role: {exception.Message}";
+        }
+        finally
+        {
+            response?.Dispose();
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+}

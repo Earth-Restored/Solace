@@ -1,264 +1,144 @@
 @page "/Roles"
+@using System.Net
+@using System.Net.Http.Json
 @using Microsoft.AspNetCore.Authorization
-@using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Common
 @using Solace.WebPortal.Common.Features.Common
 @using Solace.WebPortal.Common.Features.Roles
-@using System.Net.Http.Json
 @attribute [Authorize(Policy = Permissions.EditRoles)]
 @rendermode InteractiveWebAssembly
 @inject HttpClient Http
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 
 <PageTitle>Roles - Solace</PageTitle>
 
-<div class="container mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Role Hierarchy</h2>
-        <button class="btn btn-primary" @onclick="PrepareCreate">Create New Role</button>
-    </div>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 1200px; margin: 16px auto;">
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Wrap="true" HorizontalGap="12px" VerticalGap="10px" Width="100%">
+        <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold">Role Hierarchy</FluentText>
+        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="CreateRoleAsync">
+            Create New Role
+        </FluentButton>
+    </FluentStack>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+            <ChildContent>@_errorMessage</ChildContent>
+            <ActionsTemplate>
+                <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Dismiss" aria-label="Dismiss" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => _errorMessage = null)" />
+            </ActionsTemplate>
+        </FluentMessageBar>
+    }
 
     @if (_roles is null)
     {
-        <div class="d-flex justify-content-center my-5">
-            <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Loading...</span>
-            </div>
-        </div>
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px" Style="padding: 48px 0;">
+            <FluentSpinner Size="SpinnerSize.Medium" />
+            <FluentText>Loading roles...</FluentText>
+        </FluentStack>
     }
     else
     {
-        <div class="d-none d-md-block">
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead class="table-light">
+        <div class="roles-desktop">
+            <FluentCard Style="width: 100%; padding: 0; overflow-x: auto;">
+                <table class="fluent-table">
+                    <thead>
                         <tr>
                             <th>Position</th>
                             <th>Color</th>
                             <th>Name</th>
                             <th>Permissions</th>
-                            <th>Actions</th>
+                            <th style="text-align: right;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var role in _roles.OrderBy(r => r.Position))
+                        @foreach (var role in _roles.OrderBy(role => role.Position))
                         {
                             var canManage = role.Position > _userMinPosition && (!role.IsBuiltIn || role.Name == RoleConstants.Default);
-                            <tr style="border-left: 5px solid @role.Color">
+                            <tr style="border-left: 5px solid @role.Color;">
                                 <td>@role.Position</td>
                                 <td>
-                                    <div style="width: 20px; height: 20px; background:@role.Color; border-radius: 4px;"></div>
+                                    <div style="width: 20px; height: 20px; background: @role.Color; border-radius: 4px; border: 1px solid var(--colorNeutralStroke1);"></div>
                                 </td>
                                 <td>
-                                    <strong>@role.Name</strong>
-                                    @if (role.Name == RoleConstants.Default)
-                                    {
-                                        <span class="badge bg-info ms-2">Default</span>
-                                    }
-                                    else if (role.IsBuiltIn)
-                                    {
-                                        <span class="badge bg-secondary ms-2">System</span>
-                                    }
+                                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
+                                        <strong>@role.Name</strong>
+                                        @if (role.Name == RoleConstants.Default)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">Default</FluentBadge>
+                                        }
+                                        else if (role.IsBuiltIn)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">System</FluentBadge>
+                                        }
+                                    </FluentStack>
                                 </td>
-                                <td>
-                                    @RenderPermissions(role)
-                                </td>
-                                <td>
-                                    @RenderActions((role, canManage))
-                                </td>
+                                <td>@RenderPermissions(role)</td>
+                                <td style="text-align: right;">@RenderActions((role, canManage))</td>
                             </tr>
                         }
                     </tbody>
                 </table>
-            </div>
+            </FluentCard>
         </div>
 
-        <div class="d-md-none">
-            @foreach (var role in _roles.OrderBy(r => r.Position))
-            {
-                var canManage = role.Position > _userMinPosition && (!role.IsBuiltIn || role.Name == RoleConstants.Default);
+        <div class="roles-mobile">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                @foreach (var role in _roles.OrderBy(role => role.Position))
+                {
+                    var canManage = role.Position > _userMinPosition && (!role.IsBuiltIn || role.Name == RoleConstants.Default);
 
-                <div class="card mb-3 shadow-sm border-0" style="border-left: 5px solid @role.Color">
-                    <div class="card-body">
+                    <FluentCard Style="@($"width: 100%; padding: 16px; border-left: 5px solid {role.Color};")">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Width="100%">
+                                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
+                                    <strong>@role.Name</strong>
+                                    @if (role.Name == RoleConstants.Default)
+                                    {
+                                        <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">Default</FluentBadge>
+                                    }
+                                    else if (role.IsBuiltIn)
+                                    {
+                                        <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">System</FluentBadge>
+                                    }
+                                </FluentStack>
+                                <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">#@role.Position</FluentBadge>
+                            </FluentStack>
 
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <strong>@role.Name</strong>
-                                @if (role.Name == RoleConstants.Default)
-                                {
-                                    <span class="badge bg-info ms-2">Default</span>
-                                }
-                                else if (role.IsBuiltIn)
-                                {
-                                    <span class="badge bg-secondary ms-2">System</span>
-                                }
-                            </div>
-                            <span class="badge bg-light text-dark">
-                                #@role.Position
-                            </span>
-                        </div>
+                            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
+                                <div style="width: 16px; height: 16px; background: @role.Color; border-radius: 3px; border: 1px solid var(--colorNeutralStroke1);"></div>
+                                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3); font-family: monospace;">@role.Color</FluentText>
+                            </FluentStack>
 
-                        <div class="mt-2 d-flex align-items-center gap-2">
-                            <div style="width:16px;height:16px;background:@role.Color;border-radius:3px;"></div>
-                            <small class="text-muted">@role.Color</small>
-                        </div>
+                            <div>@RenderPermissions(role)</div>
 
-                        <div class="mt-2">
-                            @RenderPermissions(role)
-                        </div>
-
-                        <div class="mt-3 d-flex flex-wrap gap-2">
-                            @RenderActions((role, canManage))
-                        </div>
-                    </div>
-                </div>
-            }
+                            <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="6px" VerticalGap="6px" Style="margin-top: 4px;">
+                                @RenderActions((role, canManage))
+                            </FluentStack>
+                        </FluentStack>
+                    </FluentCard>
+                }
+            </FluentStack>
         </div>
     }
-</div>
-
-@if (_isEditing)
-{
-    <div class="modal show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5)">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">
-                        @(_editModel.IsReadOnly ? "View Role Details" : (_editModel.Id is null ? "Create Role" : "Edit Role"))
-                    </h5>
-                    <button type="button" class="btn-close" @onclick="() => _isEditing = false"></button>
-                </div>
-                <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
-                    @if (!string.IsNullOrEmpty(_errorMessage))
-                    {
-                        <div class="alert alert-danger d-flex align-items-center mb-3" role="alert">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                            <div>@_errorMessage</div>
-                        </div>
-                    }
-
-                    <div class="card mb-4 border-0 bg-light">
-                        <div class="card-body">
-                            <div class="row g-3">
-                                <div class="col-md-8">
-                                    <label class="form-label fw-semibold">Role Name</label>
-                                    <input class="form-control" @bind="_editModel.Name" disabled="@(!_editModel.CanEditMetadata)" placeholder="Enter role name..." />
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Badge Color</label>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <input type="color" class="form-control form-control-color flex-shrink-0" @bind="_editModel.Color" disabled="@(!_editModel.CanEditMetadata)" />
-                                        <input type="text" class="form-control font-monospace text-uppercase" @bind="_editModel.Color" disabled="@(!_editModel.CanEditMetadata)" />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h6 class="fw-bold mb-0 text-uppercase tracking-wide text-muted small">Permissions Configuration</h6>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill">
-                            @_modelPermissions.Count Selected
-                        </span>
-                    </div>
-
-                    <div class="d-flex flex-column gap-3">
-                        @foreach (var categoryGroup in Permissions.AllWithInfo.GroupBy(p => p.Category))
-                        {
-                            var categoryPerms = categoryGroup.ToList();
-                            var categoryPermNames = categoryPerms.Select(p => p.Name).ToList();
-                            var assignedCount = categoryPermNames.Count(p => _modelPermissions.Contains(p));
-                            var isAllSelected = assignedCount == categoryPermNames.Count;
-
-                            <div class="card border shadow-sm overflow-hidden mb-3">
-                                <div class="card-header bg-light d-flex justify-content-between align-items-center py-2 px-3 border-bottom">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="fw-semibold text-dark">@categoryGroup.Key</span>
-                                        <span class="badge bg-secondary-subtle text-secondary rounded-pill small">
-                                            @assignedCount / @categoryPermNames.Count
-                                        </span>
-                                    </div>
-                                    @if (!_editModel.IsReadOnly)
-                                    {
-                                        <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 fw-medium" @onclick="() => ToggleCategoryPermissions(categoryPermNames, !isAllSelected)">
-                                            @(isAllSelected ? "Deselect All" : "Select All")
-                                        </button>
-                                    }
-                                </div>
-
-                                <div class="permission-grid">
-                                    @foreach (var perm in categoryGroup)
-                                    {
-                                        var isAssigned = _modelPermissions.Contains(perm.Name);
-
-                                        <div class="permission-tile @(isAssigned ? "selected" : "") @(_editModel.IsReadOnly ? "readonly" : "")" @onclick="() => TogglePermission(perm.Name, !isAssigned)">
-
-                                            <div class="d-flex align-items-center justify-content-between gap-2">
-                                                <span class="permission-title">@perm.Name</span>
-
-                                                <div class="permission-indicator">
-                                                    @if (isAssigned)
-                                                    {
-                                                        <i class="bi bi-check-circle-fill text-primary"></i>
-                                                    }
-                                                    else
-                                                    {
-                                                        <i class="bi bi-circle text-tertiary"></i>
-                                                    }
-                                                </div>
-                                            </div>
-
-                                            @if (!string.IsNullOrWhiteSpace(perm.Description))
-                                            {
-                                                <span class="permission-desc mt-1">
-                                                    @perm.Description
-                                                </span>
-                                            }
-                                        </div>
-                                    }
-                                </div>
-                            </div>
-                        }
-                    </div>
-                </div>
-                <div class="modal-footer bg-light">
-                    <button class="btn btn-secondary" @onclick="() => _isEditing = false">Close</button>
-                    @if (!_editModel.IsReadOnly)
-                    {
-                        <button class="btn btn-primary" @onclick="SaveRole">Save Changes</button>
-                    }
-                </div>
-            </div>
-        </div>
-    </div>
-}
-
-@if (_showDeleteConfirm && _roleToDelete is not null)
-{
-    <DeleteConfirmModal Visible="true" Message="Are you sure you want to delete" ItemName="@_roleToDelete.Name" OnCancel="CloseDeleteConfirm" OnConfirm="DeleteConfirmed" />
-}
+</FluentStack>
 
 @code {
     private List<RoleDto>? _roles;
     private int _userMinPosition = 9999;
-
-    private bool _isEditing = false;
-    private RoleEditModel _editModel = new();
-    private HashSet<string> _modelPermissions = new();
-
-    private bool _showDeleteConfirm = false;
-    private RoleDto? _roleToDelete;
     private string? _errorMessage;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            await LoadData();
+            await LoadDataAsync();
             StateHasChanged();
         }
     }
 
-    private async Task LoadData()
+    private async Task LoadDataAsync()
     {
         try
         {
@@ -276,88 +156,50 @@
         }
     }
 
-    private void PrepareCreate()
+    private async Task CreateRoleAsync()
     {
-        _editModel = new RoleEditModel
+        var result = await DialogService.ShowDialogAsync<EditRoleDialog>(options =>
         {
-            Color = "#99AAB5",
-            CanEditMetadata = true,
-            IsReadOnly = false
-        };
-        _modelPermissions.Clear();
-        _isEditing = true;
+            options.Modal = true;
+            options.Size = DialogSize.Large;
+            options.Parameters.Add(nameof(EditRoleDialog.InitialColor), "#99AAB5");
+            options.Parameters.Add(nameof(EditRoleDialog.CanEditMetadata), true);
+            options.Parameters.Add(nameof(EditRoleDialog.IsReadOnly), false);
+        });
+
+        if (!result.Cancelled)
+        {
+            await LoadDataAsync();
+            await NotificationService.ShowSuccessToastAsync("Role created", lifetime: 3);
+        }
     }
 
-    private void EditRole(RoleDto role)
+    private async Task EditRoleAsync(RoleDto role)
     {
-        _errorMessage = null;
-
         var isDefaultRole = role.Name == RoleConstants.Default;
         var canEditPermissions = role.Position > _userMinPosition && (!role.IsBuiltIn || isDefaultRole);
         var canEditMetadata = !role.IsBuiltIn;
 
-        _editModel = new RoleEditModel
+        var result = await DialogService.ShowDialogAsync<EditRoleDialog>(options =>
         {
-            Id = role.Id,
-            Name = role.Name,
-            Color = role.Color,
-            IsReadOnly = !canEditPermissions,
-            CanEditMetadata = canEditMetadata
-        };
+            options.Modal = true;
+            options.Size = DialogSize.Large;
+            options.Parameters.Add(nameof(EditRoleDialog.RoleId), role.Id);
+            options.Parameters.Add(nameof(EditRoleDialog.InitialName), role.Name);
+            options.Parameters.Add(nameof(EditRoleDialog.InitialColor), role.Color);
+            options.Parameters.Add(nameof(EditRoleDialog.InitialPermissions), role.Permissions);
+            options.Parameters.Add(nameof(EditRoleDialog.IsReadOnly), !canEditPermissions);
+            options.Parameters.Add(nameof(EditRoleDialog.CanEditMetadata), canEditMetadata);
+        });
 
-        _modelPermissions = role.Permissions.ToHashSet();
-        _isEditing = true;
-    }
-
-    private async Task SaveRole()
-    {
-        _errorMessage = null;
-        HttpResponseMessage? response = null;
-
-        try
+        if (!result.Cancelled)
         {
-            if (_editModel.Id is null)
-            {
-                var command = new CreateRoleCommand(
-                    string.IsNullOrWhiteSpace(_editModel.Name) ? "new-role" : _editModel.Name.Trim(),
-                    _editModel.Color,
-                    _modelPermissions.ToList()
-                );
-                response = await Http.PostAsJsonAsync("/api/roles", command);
-            }
-            else
-            {
-                var command = new UpdateRoleCommand(
-                    _editModel.Id.Value,
-                    _editModel.Name.Trim(),
-                    _editModel.Color,
-                    _modelPermissions.ToList()
-                );
-                response = await Http.PutAsJsonAsync("/api/roles", command);
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                _isEditing = false;
-                await LoadData();
-            }
-            else
-            {
-                _errorMessage = await response.Content.ReadAsStringAsync();
-            }
-        }
-        catch (Exception exception)
-        {
-            _errorMessage = "An error occurred while saving the role.";
-            Console.WriteLine(exception);
-        }
-        finally
-        {
-            response?.Dispose();
+            await LoadDataAsync();
+            await NotificationService.ShowSuccessToastAsync("Role updated", lifetime: 3);
         }
     }
 
-    private async Task MoveUp(RoleDto role)
+    private async Task MoveUpAsync(RoleDto role)
     {
         if (_roles is null || role.Position <= 0 || role.Position <= _userMinPosition + 1 || role.IsBuiltIn)
         {
@@ -365,10 +207,10 @@
         }
 
         var neighbor = _roles.First(item => item.Position == role.Position - 1);
-        await SwapPositions(role, neighbor);
+        await SwapPositionsAsync(role, neighbor);
     }
 
-    private async Task MoveDown(RoleDto role)
+    private async Task MoveDownAsync(RoleDto role)
     {
         if (_roles is null || role.Position >= _roles.Count - 2 || role.Position <= _userMinPosition || role.IsBuiltIn)
         {
@@ -376,45 +218,38 @@
         }
 
         var neighbor = _roles.First(item => item.Position == role.Position + 1);
-        await SwapPositions(role, neighbor);
+        await SwapPositionsAsync(role, neighbor);
     }
 
-    private async Task SwapPositions(RoleDto roleA, RoleDto roleB)
+    private async Task SwapPositionsAsync(RoleDto roleA, RoleDto roleB)
     {
         var command = new SwapRolesCommand(roleA.Id, roleB.Id);
         using var response = await Http.PostAsJsonAsync("/api/roles/swap", command);
 
         if (response.IsSuccessStatusCode)
         {
-            await LoadData();
+            await LoadDataAsync();
         }
     }
 
-    private void ConfirmDelete(RoleDto role)
-    {
-        _roleToDelete = role;
-        _showDeleteConfirm = true;
-    }
-
-    private void CloseDeleteConfirm()
-    {
-        _showDeleteConfirm = false;
-        _roleToDelete = null;
-    }
-
-    private async Task DeleteConfirmed()
-    {
-        if (_roleToDelete is not null)
-        {
-            await DeleteRole(_roleToDelete);
-        }
-
-        CloseDeleteConfirm();
-    }
-
-    private async Task DeleteRole(RoleDto role)
+    private async Task DeleteRoleAsync(RoleDto role)
     {
         if (role.Position <= _userMinPosition || role.IsBuiltIn)
+        {
+            return;
+        }
+
+        var dialogResult = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Confirm Deletion",
+            Message = $"Are you sure you want to delete role <strong>{WebUtility.HtmlEncode(role.Name)}</strong>?<br />This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Error,
+            PrimaryButton = "Delete",
+            SecondaryButton = "Cancel",
+        });
+
+        if (dialogResult.Cancelled)
         {
             return;
         }
@@ -422,44 +257,13 @@
         using var response = await Http.DeleteAsync($"/api/roles/{role.Id}");
         if (response.IsSuccessStatusCode)
         {
-            await LoadData();
-        }
-    }
-
-    private void TogglePermission(string perm, object? checkedValue)
-    {
-        if (_editModel.IsReadOnly)
-        {
-            return;
-        }
-
-        if (checkedValue is bool b && b)
-        {
-            _modelPermissions.Add(perm);
+            await LoadDataAsync();
+            await NotificationService.ShowSuccessToastAsync("Role deleted", lifetime: 3);
         }
         else
         {
-            _modelPermissions.Remove(perm);
-        }
-    }
-
-    private void ToggleCategoryPermissions(IEnumerable<string> permissionNames, bool selectAll)
-    {
-        if (_editModel.IsReadOnly)
-        {
-            return;
-        }
-
-        foreach (var name in permissionNames)
-        {
-            if (selectAll)
-            {
-                _modelPermissions.Add(name);
-            }
-            else
-            {
-                _modelPermissions.Remove(name);
-            }
+            var error = await response.Content.ReadAsStringAsync();
+            await NotificationService.ShowErrorToastAsync(string.IsNullOrWhiteSpace(error) ? "Failed to delete role." : error);
         }
     }
 
@@ -467,20 +271,20 @@
     {
         @if (role.Permissions.Any())
         {
-            <div class="d-flex flex-wrap gap-1 align-items-center">
-                @foreach (var p in role.Permissions.Take(3))
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                @foreach (var permission in role.Permissions.Take(3))
                 {
-                    <span class="badge badge-subtle border text-dark fw-normal">@p</span>
+                    <span class="perm-pill">@permission</span>
                 }
                 @if (role.Permissions.Count > 3)
                 {
-                    <span class="badge bg-secondary-subtle text-secondary border">+@(role.Permissions.Count - 3) more</span>
+                    <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">+@(role.Permissions.Count - 3) more</FluentBadge>
                 }
             </div>
         }
         else
         {
-            <span class="text-muted small"><em>No permissions</em></span>
+            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);"><em>No permissions</em></FluentText>
         }
     };
 
@@ -488,35 +292,25 @@
     {
         var (role, canManage) = item;
 
-        <button class="btn btn-sm @(canManage ? "btn-outline-primary" : "btn-outline-secondary")" @onclick="() => EditRole(role)">
-            <i class="bi @(canManage ? "bi-pencil" : "bi-eye")"></i>
-            @(canManage ? "Edit" : "View")
-        </button>
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6px" HorizontalAlignment="HorizontalAlignment.End" Wrap="true">
+            <FluentButton Size="ButtonSize.Small" Appearance="@(canManage ? ButtonAppearance.Outline : ButtonAppearance.Subtle)" IconStart="@(canManage ? (Icon)new Icons.Regular.Size16.Edit() : new Icons.Regular.Size16.Eye())" OnClick="@(() => EditRoleAsync(role))">
+                @(canManage ? "Edit" : "View")
+            </FluentButton>
 
-        @if (canManage && !role.IsBuiltIn)
-        {
-            <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDelete(role)">Delete</button>
-            if (role.Position > 0 && role.Position > _userMinPosition + 1)
+            @if (canManage && !role.IsBuiltIn)
             {
-                <button class="btn btn-sm btn-light" @onclick="() => MoveUp(role)">▲</button>
+                <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" OnClick="@(() => DeleteRoleAsync(role))">
+                    Delete
+                </FluentButton>
+                if (role.Position > 0 && role.Position > _userMinPosition + 1)
+                {
+                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Move up" aria-label="Move up" IconStart="@(new Icons.Regular.Size16.ArrowUp())" OnClick="@(() => MoveUpAsync(role))" />
+                }
+                if (_roles is not null && role.Position < _roles.Count - 2)
+                {
+                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Move down" aria-label="Move down" IconStart="@(new Icons.Regular.Size16.ArrowDown())" OnClick="@(() => MoveDownAsync(role))" />
+                }
             }
-            if (_roles is not null && role.Position < _roles.Count - 2)
-            {
-                <button class="btn btn-sm btn-light" @onclick="() => MoveDown(role)">▼</button>
-            }
-        }
+        </FluentStack>
     };
-
-    public class RoleEditModel
-    {
-        public long? Id { get; set; }
-
-        public string Name { get; set; } = "";
-
-        public string Color { get; set; } = "#99AAB5";
-
-        public bool IsReadOnly { get; set; }
-
-        public bool CanEditMetadata { get; set; }
-    }
 }
