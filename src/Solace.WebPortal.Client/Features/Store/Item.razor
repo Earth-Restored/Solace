@@ -9,305 +9,289 @@
 @using Solace.WebPortal.Common.Features.Store
 @using System.Security.Claims
 @using CatalogItemDto = Solace.WebPortal.Common.Features.Catalog.ItemDto
-@using CatalogItemDtoCategory = Solace.WebPortal.Common.Features.Catalog.ItemDtoCategory
 @attribute [Authorize(Policy = Permissions.ViewStore)]
 @implements IDisposable
 @rendermode InteractiveWebAssembly
 @inject HttpClient Http
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavManager
-@inject IServiceProvider ServiceProvider
+@inject INotificationService NotificationService
 
 <PageTitle>Store Item - Solace</PageTitle>
 
-<div class="d-flex align-items-center gap-2">
-    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Cancel">
-        <i class="bi bi-arrow-left me-1"></i> Back
-    </button>
-    <h3>@(Id is null ? "Create New Item" : HasPermission(Permissions.EditStore) ? $"Edit {Model.Title}" : $"View {Model.Title}")</h3>
-</div>
-
-@if (!DataLoaded)
-{
-    <div class="d-flex justify-content-center my-5">
-        <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">Loading...</span>
-        </div>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 960px; margin: 16px auto;">
+    <div class="item-page-header">
+        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowLeft())" OnClick="Cancel">
+            Back
+        </FluentButton>
+        <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold" Style="margin: 0;">
+            @(Id is null ? "Create New Item" : HasPermission(Permissions.EditStore) ? $"Edit {Model.Title}" : $"View {Model.Title}")
+        </FluentText>
     </div>
-}
-else
-{
-    <EditForm Model="Model" OnValidSubmit="HandleSubmit">
-        <DataAnnotationsValidator />
 
-        <div class="mb-3">
-            <label>Title</label>
-            <InputText @bind-Value="Model.Title" class="form-control" readonly="@(!HasPermission(Permissions.EditStore))" />
+    @if (!DataLoaded)
+    {
+        <div class="item-loading">
+            <FluentSpinner Size="SpinnerSize.Large" />
+            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Loading item...</FluentText>
         </div>
+    }
+    else
+    {
+        <EditForm Model="Model" OnValidSubmit="HandleSubmit">
+            <DataAnnotationsValidator />
 
-        <div class="mb-3">
-            <label>Description</label>
-            <InputTextArea @bind-Value="Model.Description" class="form-control" readonly="@(!HasPermission(Permissions.EditStore))" />
-        </div>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentCard Style="padding: 16px;">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        <FluentTextInput Label="Title" @bind-Value="Model.Title" ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
 
-        <div class="mb-3 border p-3 rounded bg-white">
-            <button type="button" class="btn btn-link p-0 text-decoration-none text-dark d-flex align-items-center gap-2 fw-bold fs-5" @onclick="() => _showTranslations = !_showTranslations">
-                <i class="bi @(_showTranslations ? "bi-chevron-down" : "bi-chevron-right")"></i>
-                <span>Translations</span>
-                @if (ActiveTranslationCodes.Any())
-                {
-                    <span class="badge bg-secondary ms-1" style="font-size: 0.75rem;">@ActiveTranslationCodes.Count</span>
-                }
-            </button>
+                        <FluentTextArea Label="Description" @bind-Value="Model.Description" ReadOnly="@(!HasPermission(Permissions.EditStore))" Height="84px" Style="width: 100%;" />
 
-            @if (_showTranslations)
-            {
-                <div class="mt-3">
-                    <div class="row g-2 align-items-center mb-3">
-                        @if (HasPermission(Permissions.EditStore))
-                        {
-                            <div class="col-sm-6 col-md-4">
-                                <select class="form-select form-select-sm" @bind="_selectedLanguageToAdd">
-                                    <option value="">-- Add Language --</option>
-                                    @foreach (var lang in AvailableLanguages)
-                                    {
-                                        if (!ActiveTranslationCodes.Contains(lang.Code))
-                                        {
-                                            <option value="@lang.Code">@lang.DisplayName</option>
-                                        }
-                                    }
-                                </select>
-                            </div>
-                            <div class="col-auto">
-                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddLanguageTranslation" disabled="@string.IsNullOrEmpty(_selectedLanguageToAdd)">
-                                    <i class="bi bi-plus-lg me-1"></i> Add
-                                </button>
-                            </div>
-                        }
-                    </div>
-
-                    @if (!ActiveTranslationCodes.Any())
-                    {
-                        <div class="text-muted fst-italic p-2 border rounded bg-light small">No translations added yet.</div>
-                    }
-                    else
-                    {
-                        <div class="table-responsive border rounded bg-light p-2">
-                            <table class="table table-sm table-borderless align-middle mb-0">
-                                <thead>
-                                    <tr class="text-muted small border-bottom">
-                                        <th style="width: 25%;">Language</th>
-                                        <th style="width: 35%;">Title</th>
-                                        <th style="width: 35%;">Description</th>
-                                        @if (HasPermission(Permissions.EditStore))
-                                        {
-                                            <th style="width: 5%;" class="text-center"></th>
-                                        }
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var langCode in ActiveTranslationCodes)
-                                    {
-                                        <tr>
-                                            <td class="fw-semibold small">
-                                                @GetLanguageDisplayName(langCode)
-                                                <span class="badge bg-secondary ms-1" style="font-size: 0.65rem;">@langCode</span>
-                                            </td>
-                                            <td>
-                                                <input type="text" class="form-control form-control-sm" value="@GetTranslation(Model.TitleTranslations, langCode)" @onchange="@(e => SetTranslation(Model.TitleTranslations, langCode, e.Value?.ToString()))" placeholder="Title..." readonly="@(!HasPermission(Permissions.EditStore))" />
-                                            </td>
-                                            <td>
-                                                <input type="text" class="form-control form-control-sm" value="@GetTranslation(Model.DescriptionTranslations, langCode)" @onchange="@(e => SetTranslation(Model.DescriptionTranslations, langCode, e.Value?.ToString()))" placeholder="Description..." readonly="@(!HasPermission(Permissions.EditStore))" />
-                                            </td>
-                                            @if (HasPermission(Permissions.EditStore))
-                                            {
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-outline-danger btn-sm p-1" @onclick="() => RemoveLanguageTranslation(langCode)" title="Remove Translation">
-                                                        <i class="bi bi-trash"></i>
-                                                    </button>
-                                                </td>
-                                            }
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                        <div class="flags-row">
+                            <FluentCheckbox @bind-Value="Model.Purchasable" Label="Purchasable" Disabled="@(!HasPermission(Permissions.EditStore))" />
+                            <FluentCheckbox @bind-Value="Model.Discount" Label="Discount" Disabled="@(!HasPermission(Permissions.EditStore))" />
                         </div>
-                    }
-                </div>
-            }
-        </div>
 
-        <div class="mb-3 form-check">
-            <InputCheckbox @bind-Value="Model.Purchasable" class="form-check-input" id="purchasableCheck" disabled="@(!HasPermission(Permissions.EditStore))" />
-            <label class="form-check-label" for="purchasableCheck">Purchasable</label>
-        </div>
+                        <div class="datetime-field">
+                            <label class="field-label" for="startDateInput">Start Date</label>
+                            <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="Model.StartDate" class="fluent-datetime-input" id="startDateInput" disabled="@(!HasPermission(Permissions.EditStore))" />
+                        </div>
+                    </FluentStack>
+                </FluentCard>
 
-        <div class="mb-3 form-check">
-            <InputCheckbox @bind-Value="Model.Discount" class="form-check-input" id="discountCheck" disabled="@(!HasPermission(Permissions.EditStore))" />
-            <label class="form-check-label" for="discountCheck">Discount</label>
-        </div>
+                <FluentCard Style="padding: 16px;">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        <button type="button" class="collapse-toggle" @onclick="() => _showTranslations = !_showTranslations">
+                            <FluentIcon Value="@(_showTranslations ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
+                            <span>Translations</span>
+                            @if (ActiveTranslationCodes.Count > 0)
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@ActiveTranslationCodes.Count</FluentBadge>
+                            }
+                        </button>
 
-        <div class="mb-3">
-            <label class="form-label" for="startDateInput">Start Date</label>
-            <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="Model.StartDate" class="form-control" id="startDateInput" disabled="@(!HasPermission(Permissions.EditStore))" />
-        </div>
-
-        <div class="mb-3 border p-3 rounded">
-            <h4>Item Data</h4>
-            <div class="mb-3">
-                <label>Data Type</label>
-                <InputSelect @bind-Value="Model.ItemDataType" class="form-select" disabled="@(!HasPermission(Permissions.EditStore))">
-                    <option value="Buildplate">Buildplate</option>
-                    <option value="InventoryItem">Inventory Item</option>
-                </InputSelect>
-            </div>
-
-            @if (Model.ItemDataType is ItemDataType.Buildplate)
-            {
-                <div class="row mb-3">
-                    <div class="col-12 mb-2">
-                        <label>Target Buildplate</label>
-                        <div class="input-group">
-                            <InputText @bind-Value="SelectedBuildplateDisplay" class="form-control" disabled placeholder="No Buildplate Selected..." readonly="@(!HasPermission(Permissions.EditStore))" />
+                        @if (_showTranslations)
+                        {
                             @if (HasPermission(Permissions.EditStore))
                             {
-                                <button type="button" class="btn btn-secondary" @onclick="() => _showBuildplatePicker = true">
-                                    <i class="bi bi-search"></i> Select
-                                </button>
+                                <div class="add-lang-row">
+                                    <FluentSelect TOption="SelectOption" TValue="string" Items="@SelectableLanguages" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="_selectedLanguageToAdd" Style="width: 260px; max-width: 100%;" />
+                                    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Add())" Disabled="@string.IsNullOrEmpty(_selectedLanguageToAdd)" OnClick="AddLanguageTranslation">
+                                        Add
+                                    </FluentButton>
+                                </div>
                             }
-                            @if (Model.Buildplate.BuildplateId != Guid.Empty && HasPermission(Permissions.ViewBuildplates))
+
+                            @if (ActiveTranslationCodes.Count == 0)
                             {
-                                <a class="btn btn-outline-secondary" href="/BuildplateTemplates?q=@Model.Buildplate.BuildplateId" target="_blank">
-                                    <i class="bi bi-box-arrow-up-right me-1"></i> View
-                                </a>
+                                <div class="empty-box">No translations added yet.</div>
                             }
-                        </div>
-                        <ValidationMessage For="@(() => Model.Buildplate.BuildplateId)" />
-                    </div>
-                </div>
-                <div class="row mb-3">
-                    <div class="col"><label>Cost</label>
-                        <InputNumber @bind-Value="Model.Buildplate.Cost" class="form-control" readonly="@(!HasPermission(Permissions.EditStore))" />
-                    </div>
-                    <div class="col"><label>Unlock Level</label>
-                        <InputNumber @bind-Value="Model.Buildplate.UnlockLevel" class="form-control" readonly="@(!HasPermission(Permissions.EditStore))" />
-                    </div>
-                    <div class="col"><label>Rarity</label>
-                        <InputSelect @bind-Value="Model.Buildplate.Rarity" class="form-select" disabled="@(!HasPermission(Permissions.EditStore))">
-                            <option value="@Rarity.None">None</option>
-                            <option value="@Rarity.Common">Common</option>
-                            <option value="@Rarity.Uncommon">Uncommon</option>
-                            <option value="@Rarity.Epic">Epic</option>
-                            <option value="@Rarity.Rare">Rare</option>
-                            <option value="@Rarity.Legendary">Legendary</option>
-                        </InputSelect>
-                    </div>
-                </div>
+                            else
+                            {
+                                <div class="translations-table-wrap">
+                                    <table class="translations-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 24%;">Language</th>
+                                                <th style="width: 34%;">Title</th>
+                                                <th style="width: 36%;">Description</th>
+                                                @if (HasPermission(Permissions.EditStore))
+                                                {
+                                                    <th style="width: 6%;"></th>
+                                                }
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var languageCode in ActiveTranslationCodes)
+                                            {
+                                                <tr>
+                                                    <td>
+                                                        <div class="lang-cell">
+                                                            <span>@GetLanguageDisplayName(languageCode)</span>
+                                                            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@languageCode</FluentBadge>
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <FluentTextInput Value="@GetTranslation(Model.TitleTranslations, languageCode)" ValueChanged="@(v => SetTranslation(Model.TitleTranslations, languageCode, v))" Placeholder="Title..." ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                                    </td>
+                                                    <td>
+                                                        <FluentTextInput Value="@GetTranslation(Model.DescriptionTranslations, languageCode)" ValueChanged="@(v => SetTranslation(Model.DescriptionTranslations, languageCode, v))" Placeholder="Description..." ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                                    </td>
+                                                    @if (HasPermission(Permissions.EditStore))
+                                                    {
+                                                        <td style="text-align: center;">
+                                                            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove Translation" aria-label="Remove Translation" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => RemoveLanguageTranslation(languageCode))" />
+                                                        </td>
+                                                    }
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        }
+                    </FluentStack>
+                </FluentCard>
 
-                <div class="mb-3 form-check">
-                    <InputCheckbox @bind-Value="Model.Buildplate.Is1Player" class="form-check-input" id="is1PlayerCheck" disabled="@(!HasPermission(Permissions.EditStore))" />
-                    <label class="form-check-label" for="is1PlayerCheck">Is 1 Player</label>
-                </div>
+                <FluentCard Style="padding: 16px;">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="14px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
+                            Item Data
+                        </FluentText>
 
-                <div class="mb-3">
-                    <label class="form-label d-block fw-bold">Tags</label>
-                    <div class="d-flex flex-wrap gap-1 mb-2">
-                        @if (Model.Buildplate.Tags.Any())
+                        <FluentSelect Label="Data Type" TOption="SelectOption" TValue="string" Items="@_dataTypeOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" Value="@Model.ItemDataType.ToString()" ValueChanged="SetItemDataType" Disabled="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+
+                        @if (Model.ItemDataType is ItemDataType.Buildplate)
                         {
-                            @foreach (var tag in Model.Buildplate.Tags)
-                            {
-                                <span class="badge bg-secondary d-inline-flex align-items-center gap-1 p-2 fs-6">
-                                    @tag
+                            <div class="picker-field">
+                                <span class="field-label">Target Buildplate</span>
+                                <div class="picker-row">
+                                    <div style="flex: 1; min-width: 0;">
+                                        <FluentTextInput aria-label="Target Buildplate" Value="@SelectedBuildplateDisplay" Placeholder="No Buildplate Selected..." ReadOnly="true" Style="width: 100%;" />
+                                    </div>
                                     @if (HasPermission(Permissions.EditStore))
                                     {
-                                        <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.5rem;" @onclick="() => RemoveTag(tag)" title="Remove Tag"></button>
+                                        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Search())" OnClick="@(() => _showBuildplatePicker = true)">
+                                            Select
+                                        </FluentButton>
                                     }
-                                </span>
-                            }
+                                    @if (Model.Buildplate.BuildplateId != Guid.Empty && HasPermission(Permissions.ViewBuildplates))
+                                    {
+                                        <a class="view-template-link" href="/BuildplateTemplates?q=@Model.Buildplate.BuildplateId" target="_blank">
+                                            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Open())">
+                                                View
+                                            </FluentButton>
+                                        </a>
+                                    }
+                                </div>
+                                <ValidationMessage For="@(() => Model.Buildplate.BuildplateId)" />
+                            </div>
+
+                            <div class="three-col-grid">
+                                <FluentNumberInput Label="Cost" @bind-Value="Model.Buildplate.Cost" ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                <FluentNumberInput Label="Unlock Level" @bind-Value="Model.Buildplate.UnlockLevel" ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                <FluentSelect Label="Rarity" TOption="SelectOption" TValue="string" Items="@_rarityOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" Value="@Model.Buildplate.Rarity.ToString()" ValueChanged="SetBuildplateRarity" Disabled="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                            </div>
+
+                            <FluentCheckbox @bind-Value="Model.Buildplate.Is1Player" Label="Is 1 Player" Disabled="@(!HasPermission(Permissions.EditStore))" />
+
+                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                                <span class="field-label">Tags</span>
+
+                                <div class="tags-list">
+                                    @if (Model.Buildplate.Tags.Count > 0)
+                                    {
+                                        @foreach (var tag in Model.Buildplate.Tags)
+                                        {
+                                            <span class="tag-pill">
+                                                <span>@tag</span>
+                                                @if (HasPermission(Permissions.EditStore))
+                                                {
+                                                    <button type="button" class="tag-remove-btn" @onclick="@(() => RemoveTag(tag))" title="Remove Tag" aria-label="Remove Tag">
+                                                        &times;
+                                                    </button>
+                                                }
+                                            </span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="empty-tags">No tags added.</span>
+                                    }
+                                </div>
+
+                                @if (HasPermission(Permissions.EditStore))
+                                {
+                                    <div class="add-tag-row">
+                                        <FluentTextInput Placeholder="Add tag..." @bind-Value="_newTagInput" Immediate="true" @onkeyup="HandleTagKeyUp" Style="width: 240px;" />
+                                        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Add())" Disabled="@string.IsNullOrWhiteSpace(_newTagInput)" OnClick="AddTag">
+                                            Add Tag
+                                        </FluentButton>
+                                    </div>
+                                }
+                            </FluentStack>
                         }
-                        else
+                        else if (Model.ItemDataType is ItemDataType.InventoryItem)
                         {
-                            <span class="text-muted fst-italic small">No tags added.</span>
+                            <div class="picker-field">
+                                <span class="field-label">Target Item</span>
+                                <div class="picker-row">
+                                    <div style="flex: 1; min-width: 0;">
+                                        <FluentTextInput aria-label="Target Item" Value="@SelectedItemDisplay" Placeholder="No Item Selected..." ReadOnly="true" Style="width: 100%;" />
+                                    </div>
+                                    @if (HasPermission(Permissions.EditStore))
+                                    {
+                                        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Search())" OnClick="ShowItemPicker">
+                                            Select
+                                        </FluentButton>
+                                    }
+                                </div>
+                                <ValidationMessage For="@(() => Model.InventoryItem.ItemId)" />
+                            </div>
+
+                            <div class="three-col-grid">
+                                <FluentNumberInput Label="Cost" @bind-Value="Model.InventoryItem.Cost" ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                <FluentNumberInput Label="Amount" @bind-Value="Model.InventoryItem.Amount" ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                <FluentSelect Label="Rarity" TOption="SelectOption" TValue="string" Items="@_rarityOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" Value="@Model.InventoryItem.Rarity.ToString()" ValueChanged="SetInventoryItemRarity" Disabled="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                            </div>
                         }
-                    </div>
+                    </FluentStack>
+                </FluentCard>
 
-                    @if (HasPermission(Permissions.EditStore))
-                    {
-                        <div class="input-group input-group-sm" style="max-width: 320px;">
-                            <input type="text" class="form-control" placeholder="Add tag..." @bind="_newTagInput" @bind:event="oninput" @onkeyup="HandleTagKeyUp" />
-                            <button type="button" class="btn btn-outline-primary" @onclick="AddTag" disabled="@string.IsNullOrWhiteSpace(_newTagInput)">
-                                <i class="bi bi-plus-lg me-1"></i> Add Tag
-                            </button>
-                        </div>
-                    }
-                </div>
-            }
-            else if (Model.ItemDataType is ItemDataType.InventoryItem)
-            {
-                <div class="row mb-3">
-                    <div class="col-12 mb-2">
-                        <label>Target Item</label>
-                        <div class="input-group">
-                            <InputText @bind-Value="SelectedItemDisplay" class="form-control" disabled placeholder="No Item Selected..." readonly="@(!HasPermission(Permissions.EditStore))" />
-                            @if (HasPermission(Permissions.EditStore))
-                            {
-                                <button type="button" class="btn btn-secondary" @onclick="ShowItemPicker">
-                                    <i class="bi bi-search"></i> Select
-                                </button>
-                            }
-                        </div>
-                        <ValidationMessage For="@(() => Model.InventoryItem.ItemId)" />
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col"><label>Cost</label>
-                        <InputNumber @bind-Value="Model.InventoryItem.Cost" class="form-control" readonly="@(!HasPermission(Permissions.EditStore))" />
-                    </div>
-                    <div class="col"><label>Amount</label>
-                        <InputNumber @bind-Value="Model.InventoryItem.Amount" class="form-control" readonly="@(!HasPermission(Permissions.EditStore))" />
-                    </div>
-                    <div class="col"><label>Rarity</label>
-                        <InputSelect @bind-Value="Model.InventoryItem.Rarity" class="form-select" disabled="@(!HasPermission(Permissions.EditStore))">
-                            <option value="@Rarity.None">None</option>
-                            <option value="@Rarity.Common">Common</option>
-                            <option value="@Rarity.Uncommon">Uncommon</option>
-                            <option value="@Rarity.Epic">Epic</option>
-                            <option value="@Rarity.Rare">Rare</option>
-                            <option value="@Rarity.Legendary">Legendary</option>
-                        </InputSelect>
-                    </div>
-                </div>
-            }
-        </div>
-
-        @if (HasPermission(Permissions.EditStore))
-        {
-            <div class="d-flex gap-2 mt-3">
-                <button type="submit" class="btn btn-primary">Save Item</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">Cancel</button>
-            </div>
-        }
-    </EditForm>
-}
+                @if (HasPermission(Permissions.EditStore))
+                {
+                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+                        <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Loading="@_isSaving" Disabled="@_isSaving">
+                            Save Item
+                        </FluentButton>
+                        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Disabled="@_isSaving" OnClick="Cancel">
+                            Cancel
+                        </FluentButton>
+                    </FluentStack>
+                }
+            </FluentStack>
+        </EditForm>
+    }
+</FluentStack>
 
 <ItemPickerModal Visible="_showItemPicker" Title="Select Target Item" ConfirmText="Select Item" ShowQuantity="false" OnCancel="CloseModals" OnItemSelected="ConfirmItemSelection" />
 
 <BuildplatePickerModal Visible="_showBuildplatePicker" Title="Select Target Buildplate" OnCancel="CloseModals" OnBuildplateSelected="ConfirmBuildplateSelection" />
 
 @code {
+    private sealed record SelectOption(string Value, string Label);
+
+    private static readonly SelectOption[] _dataTypeOptions =
+    [
+        new(nameof(ItemDataType.Buildplate), "Buildplate"),
+        new(nameof(ItemDataType.InventoryItem), "Inventory Item"),
+    ];
+
+    private static readonly SelectOption[] _rarityOptions =
+    [
+        new(nameof(Rarity.None), "None"),
+        new(nameof(Rarity.Common), "Common"),
+        new(nameof(Rarity.Uncommon), "Uncommon"),
+        new(nameof(Rarity.Rare), "Rare"),
+        new(nameof(Rarity.Epic), "Epic"),
+        new(nameof(Rarity.Legendary), "Legendary"),
+    ];
+
     [Parameter] public Guid? Id { get; set; }
     private ClaimsPrincipal? _user;
     private ItemViewModel Model { get; set; } = new();
     private bool DataLoaded;
+    private bool _isSaving;
 
     private string SelectedBuildplateDisplay = string.Empty;
     private string SelectedItemDisplay = string.Empty;
 
     private string _newTagInput = string.Empty;
 
-    private bool _showItemPicker = false;
-    private bool _showBuildplatePicker = false;
-    private bool _showTranslations = false;
+    private bool _showItemPicker;
+    private bool _showBuildplatePicker;
+    private bool _showTranslations;
     private string _selectedLanguageToAdd = string.Empty;
 
     private static readonly List<(string Code, string DisplayName)> AvailableLanguages = Constants.LanguageNames
@@ -315,15 +299,17 @@ else
         .OrderBy(c => c.DisplayName)
         .ToList();
 
-    private HashSet<string> ActiveTranslationCodes
-    {
-        get
-        {
-            return Model.TitleTranslations.Keys
-                .Union(Model.DescriptionTranslations.Keys)
-                .ToHashSet();
-        }
-    }
+    private HashSet<string> ActiveTranslationCodes => Model.TitleTranslations.Keys
+        .Union(Model.DescriptionTranslations.Keys)
+        .ToHashSet();
+
+    private List<SelectOption> SelectableLanguages =>
+    [
+        new(string.Empty, "-- Add Language --"),
+        .. AvailableLanguages
+            .Where(language => !ActiveTranslationCodes.Contains(language.Code))
+            .Select(language => new SelectOption(language.Code, language.DisplayName))
+    ];
 
     protected override async Task OnInitializedAsync()
     {
@@ -368,20 +354,36 @@ else
             }
 
             DataLoaded = true;
-
             StateHasChanged();
         }
     }
 
-    private string GetLanguageDisplayName(string code)
+    private void SetItemDataType(string? value)
     {
-        if (Constants.LanguageNames.TryGetValue(code, out var name))
+        if (Enum.TryParse<ItemDataType>(value, out var parsed))
         {
-            return name;
+            Model.ItemDataType = parsed;
         }
-
-        return code;
     }
+
+    private void SetBuildplateRarity(string? value)
+    {
+        if (Enum.TryParse<Rarity>(value, out var parsed))
+        {
+            Model.Buildplate.Rarity = parsed;
+        }
+    }
+
+    private void SetInventoryItemRarity(string? value)
+    {
+        if (Enum.TryParse<Rarity>(value, out var parsed))
+        {
+            Model.InventoryItem.Rarity = parsed;
+        }
+    }
+
+    private static string GetLanguageDisplayName(string code)
+        => Constants.LanguageNames.TryGetValue(code, out var name) ? name : code;
 
     private void AddLanguageTranslation()
     {
@@ -390,16 +392,8 @@ else
             return;
         }
 
-        if (!Model.TitleTranslations.ContainsKey(_selectedLanguageToAdd))
-        {
-            Model.TitleTranslations[_selectedLanguageToAdd] = string.Empty;
-        }
-
-        if (!Model.DescriptionTranslations.ContainsKey(_selectedLanguageToAdd))
-        {
-            Model.DescriptionTranslations[_selectedLanguageToAdd] = string.Empty;
-        }
-
+        Model.TitleTranslations.TryAdd(_selectedLanguageToAdd, string.Empty);
+        Model.DescriptionTranslations.TryAdd(_selectedLanguageToAdd, string.Empty);
         _selectedLanguageToAdd = string.Empty;
     }
 
@@ -409,20 +403,11 @@ else
         Model.DescriptionTranslations.Remove(code);
     }
 
-    private string GetTranslation(Dictionary<string, string> dict, string code)
-    {
-        if (dict.TryGetValue(code, out var val))
-        {
-            return val;
-        }
+    private static string GetTranslation(Dictionary<string, string> dict, string code)
+        => dict.TryGetValue(code, out var val) ? val : string.Empty;
 
-        return string.Empty;
-    }
-
-    private void SetTranslation(Dictionary<string, string> dict, string code, string? value)
-    {
-        dict[code] = value ?? string.Empty;
-    }
+    private static void SetTranslation(Dictionary<string, string> dict, string code, string? value)
+        => dict[code] = value ?? string.Empty;
 
     private void ShowItemPicker()
         => _showItemPicker = true;
@@ -460,9 +445,7 @@ else
     }
 
     private void RemoveTag(string tag)
-    {
-        Model.Buildplate.Tags.Remove(tag);
-    }
+        => Model.Buildplate.Tags.Remove(tag);
 
     private void HandleTagKeyUp(KeyboardEventArgs e)
     {
@@ -473,25 +456,30 @@ else
     }
 
     private void Cancel()
-    {
-        NavManager.NavigateTo("/Store");
-    }
+        => NavManager.NavigateTo("/Store");
 
     private async Task HandleSubmit()
     {
-        HttpResponseMessage response;
-        if (Id.HasValue)
+        _isSaving = true;
+        try
         {
-            response = await Http.PutAsJsonAsync($"api/store/items/{Id.Value}", Model.ToDto());
-        }
-        else
-        {
-            response = await Http.PostAsJsonAsync("api/store/items", Model.ToDto());
-        }
+            using HttpResponseMessage response = Id.HasValue
+                ? await Http.PutAsJsonAsync($"api/store/items/{Id.Value}", Model.ToDto())
+                : await Http.PostAsJsonAsync("api/store/items", Model.ToDto());
 
-        if (response.IsSuccessStatusCode)
+            if (response.IsSuccessStatusCode)
+            {
+                await NotificationService.ShowSuccessToastAsync("Store item saved.");
+                NavManager.NavigateTo("/Store");
+            }
+            else
+            {
+                await NotificationService.ShowErrorToastAsync("Failed to save store item.");
+            }
+        }
+        finally
         {
-            NavManager.NavigateTo("/Store");
+            _isSaving = false;
         }
     }
 

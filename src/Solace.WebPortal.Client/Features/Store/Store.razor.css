@@ -1,0 +1,111 @@
+.store-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.store-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.tab-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--colorNeutralBackground2);
+    cursor: pointer;
+    user-select: none;
+}
+
+.tab-header:hover {
+    background: var(--colorNeutralBackground2Hover);
+}
+
+.tab-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.tab-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.unassigned-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--colorStatusWarningBackground1);
+    border-bottom: 1px solid var(--colorStatusWarningBorder1);
+}
+
+.tab-items-list {
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.tab-empty-row {
+    padding: 14px 20px;
+    color: var(--colorNeutralForeground3);
+    font-style: italic;
+    font-size: 0.9rem;
+}
+
+.store-item-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.store-item-row:last-child {
+    border-bottom: none;
+}
+
+.store-item-row:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.store-item-disabled {
+    opacity: 0.6;
+}
+
+.store-item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.store-item-title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.strike-text {
+    text-decoration: line-through;
+}
+
+.store-item-muted {
+    font-size: 0.8rem;
+    color: var(--colorNeutralForeground3);
+    font-style: italic;
+}

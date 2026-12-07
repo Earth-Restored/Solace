@@ -211,9 +211,9 @@
                 _errorMessage = string.IsNullOrEmpty(error) ? "Failed to update item count." : error;
             }
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _errorMessage = $"Failed to update item count: {ex.Message}";
+            _errorMessage = $"Failed to update item count: {exception.Message}";
         }
         finally
         {
@@ -251,9 +251,9 @@
                 _errorMessage = string.IsNullOrEmpty(error) ? "Failed to remove item." : error;
             }
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _errorMessage = $"Failed to remove item: {ex.Message}";
+            _errorMessage = $"Failed to remove item: {exception.Message}";
         }
         finally
         {

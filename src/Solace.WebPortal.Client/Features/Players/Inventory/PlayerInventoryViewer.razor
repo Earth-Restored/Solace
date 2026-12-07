@@ -376,9 +376,9 @@
                 await NotificationService.ShowErrorToastAsync(string.IsNullOrEmpty(error) ? "Failed to add item." : error);
             }
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            Logger.LogError(ex, "Failed to add item {ItemId} to AccountId {AccountId}", selection.Item.Id, AccountId);
+            Logger.LogError(exception, "Failed to add item {ItemId} to AccountId {AccountId}", selection.Item.Id, AccountId);
             await NotificationService.ShowErrorToastAsync("Failed to add item.");
         }
     }
