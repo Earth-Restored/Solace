@@ -11,27 +11,28 @@
 
 <PageTitle>Recovery code verification</PageTitle>
 
-<h1>Recovery code verification</h1>
-<hr />
-<StatusMessage Message="@message" />
-<p>
-    You have requested to log in with a recovery code. This login will not be remembered until you provide
-    an authenticator app code at log in or disable 2FA and log in again.
-</p>
-<div class="row">
-    <div class="col-md-4">
-        <EditForm Model="Input" FormName="login-with-recovery-code" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.RecoveryCode" id="Input.RecoveryCode" class="form-control" autocomplete="off" placeholder="RecoveryCode" />
-                <label for="Input.RecoveryCode" class="form-label">Recovery Code</label>
-                <ValidationMessage For="() => Input.RecoveryCode" class="text-danger" />
-            </div>
-            <button type="submit" class="w-100 btn btn-lg btn-primary">Log in</button>
-        </EditForm>
-    </div>
-</div>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 480px;">
+    <FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold">Recovery code verification</FluentText>
+    <FluentDivider Style="width: 100%;" />
+
+    <StatusMessage Message="@message" />
+    <FluentText>
+        You have requested to log in with a recovery code. This login will not be remembered until you provide
+        an authenticator app code at log in or disable 2FA and log in again.
+    </FluentText>
+
+    <EditForm Model="Input" FormName="login-with-recovery-code" OnValidSubmit="OnValidSubmitAsync" method="post">
+        <DataAnnotationsValidator />
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentValidationSummary role="alert" />
+
+            <FluentTextInput Name="Input.RecoveryCode" Id="Input.RecoveryCode" @bind-Value="Input.RecoveryCode" AutoComplete="off" Placeholder="Recovery code" Label="Recovery Code" Style="width: 100%;" />
+            <ValidationMessage For="() => Input.RecoveryCode" />
+
+            <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Log in</FluentButton>
+        </FluentStack>
+    </EditForm>
+</FluentStack>
 
 @code {
     private string? message;

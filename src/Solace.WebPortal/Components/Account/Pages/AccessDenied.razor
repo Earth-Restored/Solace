@@ -2,7 +2,9 @@
 
 <PageTitle>Access denied</PageTitle>
 
-<header>
-    <h1 class="text-danger">Access denied</h1>
-    <p class="text-danger">You do not have access to this resource.</p>
-</header>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+    <FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold" Color="Color.Error">Access denied</FluentText>
+    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+        You do not have access to this resource.
+    </FluentMessageBar>
+</FluentStack>

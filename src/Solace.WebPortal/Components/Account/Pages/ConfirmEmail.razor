@@ -10,8 +10,10 @@
 
 <PageTitle>Confirm email</PageTitle>
 
-<h1>Confirm email</h1>
-<StatusMessage Message="@statusMessage" />
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+    <FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold">Confirm email</FluentText>
+    <StatusMessage Message="@statusMessage" />
+</FluentStack>
 
 @code {
     private string? statusMessage;

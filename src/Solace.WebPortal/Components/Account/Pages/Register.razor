@@ -22,50 +22,41 @@
 
 <PageTitle>Register</PageTitle>
 
-<h1>Register</h1>
+<FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold" Style="margin-bottom: 16px;">Register</FluentText>
 
-<div class="row">
-    <div class="col-lg-6">
+<FluentGrid Spacing="4">
+    <FluentGridItem xs="12" md="6" lg="5">
         <StatusMessage Message="@Message" />
         <EditForm Model="Input" method="post" OnValidSubmit="RegisterUser" FormName="register">
             <DataAnnotationsValidator />
-            <h2>Create a new account.</h2>
-            <hr />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control" autocomplete="username" aria-required="true" placeholder="name@example.com" />
-                <label for="Input.Email">
-                    <DisplayName For="() => Input.Email" />
-                </label>
-            </div>
-            <ValidationMessage For="() => Input.Email" class="text-danger" />
-            <div class="form-floating mb-3">
-                <PasswordInput @bind-Value="Input.Password" id="Input.Password" class="form-control" autocomplete="new-password" aria-required="true" placeholder="password" />
-                <label for="Input.Password">
-                    <DisplayName For="() => Input.Password" />
-                </label>
-            </div>
-            <ValidationMessage For="() => Input.Password" class="text-danger" />
-            <div class="form-floating mb-3">
-                <PasswordInput @bind-Value="Input.ConfirmPassword" id="Input.ConfirmPassword" class="form-control" autocomplete="new-password" aria-required="true" placeholder="password" />
-                <label for="Input.ConfirmPassword" class="form-label">
-                    <DisplayName For="() => Input.ConfirmPassword" />
-                </label>
-            </div>
-            <ValidationMessage For="() => Input.ConfirmPassword" class="text-danger" />
-            <div id="captcha-container" class="mb-3" data-captcha="true">
-            </div>
-            <button type="submit" class="w-100 btn btn-lg btn-primary">Register</button>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold">Create a new account.</FluentText>
+                <FluentDivider Style="width: 100%;" />
+                <FluentValidationSummary role="alert" />
+
+                <FluentTextInput Name="Input.Email" Id="Input.Email" @bind-Value="Input.Email" AutoComplete="username" Required="true" Placeholder="name@example.com" Label="Email" Style="width: 100%;" />
+                <ValidationMessage For="() => Input.Email" />
+
+                <PasswordInput Name="Input.Password" Id="Input.Password" @bind-Value="Input.Password" AutoComplete="new-password" Required="true" Placeholder="password" Label="Password" Style="width: 100%;" />
+                <ValidationMessage For="() => Input.Password" />
+
+                <PasswordInput Name="Input.ConfirmPassword" Id="Input.ConfirmPassword" @bind-Value="Input.ConfirmPassword" AutoComplete="new-password" Required="true" Placeholder="password" Label="Confirm password" Style="width: 100%;" />
+                <ValidationMessage For="() => Input.ConfirmPassword" />
+
+                <div id="captcha-container" data-captcha="true"></div>
+
+                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Register</FluentButton>
+            </FluentStack>
         </EditForm>
-    </div>
-    <div class="col-lg-4 col-lg-offset-2">
-        <section>
-            <h3>Use another service to register.</h3>
-            <hr />
+    </FluentGridItem>
+    <FluentGridItem xs="12" md="6" lg="5">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">Use another service to register.</FluentText>
+            <FluentDivider Style="width: 100%;" />
             <ExternalLoginPicker />
-        </section>
-    </div>
-</div>
+        </FluentStack>
+    </FluentGridItem>
+</FluentGrid>
 
 @code {
     private IEnumerable<IdentityError>? identityErrors;

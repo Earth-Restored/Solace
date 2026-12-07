@@ -223,9 +223,9 @@ html.dark .top-row a {
 }
 
 html.dark article,
-html.dark .content {
-    background-color: #12122a;
-    color: #d0d0e0;
+html.dark .main>.content {
+    background-color: var(--colorNeutralBackground1, #12122a);
+    color: var(--colorNeutralForeground1, #d0d0e0);
 }
 
 html.dark .container,

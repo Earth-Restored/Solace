@@ -106,7 +106,33 @@
             anchorElement.download = fileName ?? '';
             anchorElement.click();
             anchorElement.remove();
-        }
+        };
+
+        window.togglePasswordVisibility = function (trigger) {
+            var container = trigger.closest('.solace-password-input') || trigger.closest('fluent-field') || trigger.parentElement;
+            if (!container) return;
+            var fluentInput = container.querySelector('fluent-text-input');
+            var nativeInput = (fluentInput && fluentInput.shadowRoot && fluentInput.shadowRoot.querySelector('input'))
+                || container.querySelector('input');
+            var currentType = (nativeInput && nativeInput.type)
+                || (fluentInput && (fluentInput.type || fluentInput.getAttribute('type')))
+                || 'password';
+            var isPass = currentType === 'password';
+            var nextType = isPass ? 'text' : 'password';
+            if (fluentInput) {
+                fluentInput.type = nextType;
+                fluentInput.setAttribute('type', nextType);
+            }
+            if (nativeInput) {
+                nativeInput.type = nextType;
+            }
+            var showIcon = trigger.querySelector('.pwd-eye-show');
+            var hideIcon = trigger.querySelector('.pwd-eye-hide');
+            if (showIcon) showIcon.style.display = isPass ? 'none' : 'inline-flex';
+            if (hideIcon) hideIcon.style.display = isPass ? 'inline-flex' : 'none';
+            var btn = trigger.querySelector('fluent-button');
+            if (btn) btn.setAttribute('aria-label', isPass ? 'Hide password' : 'Show password');
+        };
     </script>
 </body>
 

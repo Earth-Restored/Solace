@@ -8,24 +8,25 @@
 
 <PageTitle>Personal Data</PageTitle>
 
-<StatusMessage Message="@message" />
-<h3>Personal Data</h3>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 600px;">
+    <StatusMessage Message="@message" />
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Personal Data</FluentText>
 
-<div class="row">
-    <div class="col-md-6">
-        <p>Your account contains personal data that you have given us. This page allows you to download or delete that data.</p>
-        <p>
-            <strong>Deleting this data will permanently remove your account, and this cannot be recovered.</strong>
-        </p>
+    <FluentText>Your account contains personal data that you have given us. This page allows you to download or delete that data.</FluentText>
+    <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
+        <strong>Deleting this data will permanently remove your account, and this cannot be recovered.</strong>
+    </FluentMessageBar>
+
+    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="12px" Wrap="true">
         <form action="Account/Manage/DownloadPersonalData" method="post">
             <AntiforgeryToken />
-            <button class="btn btn-primary" type="submit">Download</button>
+            <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary">Download</FluentButton>
         </form>
-        <p>
-            <a href="Account/Manage/DeletePersonalData" class="btn btn-danger">Delete</a>
-        </p>
-    </div>
-</div>
+        <a href="Account/Manage/DeletePersonalData" style="text-decoration: none;">
+            <FluentButton Type="ButtonType.Button" BackgroundColor="var(--colorStatusDangerBackground3)" Color="var(--colorNeutralForegroundOnBrand)">Delete</FluentButton>
+        </a>
+    </FluentStack>
+</FluentStack>
 
 @code {
     private string? message;

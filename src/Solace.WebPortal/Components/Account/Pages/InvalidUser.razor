@@ -6,9 +6,10 @@
 
 <PageTitle>Invalid user</PageTitle>
 
-<h3>Invalid user</h3>
-
-<StatusMessage Message="@message" />
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Bold">Invalid user</FluentText>
+    <StatusMessage Message="@message" />
+</FluentStack>
 
 @code {
     private string? message;

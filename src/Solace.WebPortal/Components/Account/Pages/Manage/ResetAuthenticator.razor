@@ -10,24 +10,20 @@
 
 <PageTitle>Reset authenticator key</PageTitle>
 
-<StatusMessage Message="@message" />
-<h3>Reset authenticator key</h3>
-<div class="alert alert-warning" role="alert">
-    <p>
-        <span class="glyphicon glyphicon-warning-sign"></span>
-        <strong>If you reset your authenticator key your authenticator app will not work until you reconfigure it.</strong>
-    </p>
-    <p>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 600px;">
+    <StatusMessage Message="@message" />
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Reset authenticator key</FluentText>
+
+    <FluentMessageBar Intent="MessageBarIntent.Warning" Title="If you reset your authenticator key your authenticator app will not work until you reconfigure it." Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
         This process disables 2FA until you verify your authenticator app.
         If you do not complete your authenticator app configuration you may lose access to your account.
-    </p>
-</div>
-<div>
+    </FluentMessageBar>
+
     <form @formname="reset-authenticator" @onsubmit="OnSubmitAsync" method="post">
         <AntiforgeryToken />
-        <button class="btn btn-danger" type="submit">Reset authenticator key</button>
+        <FluentButton Type="ButtonType.Submit" BackgroundColor="var(--colorStatusDangerBackground3)" Color="var(--colorNeutralForegroundOnBrand)">Reset authenticator key</FluentButton>
     </form>
-</div>
+</FluentStack>
 
 @code {
     private string? message;

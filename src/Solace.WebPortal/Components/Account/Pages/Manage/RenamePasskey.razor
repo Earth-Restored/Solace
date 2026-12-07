@@ -8,27 +8,30 @@
 @inject UserManager<ApplicationUser> UserManager
 @inject IdentityRedirectManager RedirectManager
 
-<EditForm Model="Input" OnValidSubmit="Rename" FormName="rename-passkey" method="post">
-    <DataAnnotationsValidator />
-    @if (passkey?.Name is { } name)
-    {
-        <h4>Enter a new name for your "@name" passkey</h4>
-    }
-    else
-    {
-        <h4>Enter a name for your passkey</h4>
-    }
-    <hr />
-    <ValidationSummary class="text-danger" role="alert" />
-    <div class="form-floating mb-3">
-        <InputText @bind-Value="Input.Name" id="Input.Name" class="form-control" aria-required="true" placeholder="My passkey" />
-        <label for="Input.Name" class="form-label">Passkey name</label>
-        <ValidationMessage For="() => Input.Name" class="text-danger" />
-    </div>
-    <div>
-        <button type="submit" class="w-100 btn btn-lg btn-primary">Continue</button>
-    </div>
-</EditForm>
+<PageTitle>Rename passkey</PageTitle>
+
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 480px;">
+    <EditForm Model="Input" OnValidSubmit="Rename" FormName="rename-passkey" method="post">
+        <DataAnnotationsValidator />
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            @if (passkey?.Name is { } name)
+            {
+                <FluentText As="TextTag.H4" Size="TextSize.Size500" Weight="TextWeight.Semibold">Enter a new name for your "@name" passkey</FluentText>
+            }
+            else
+            {
+                <FluentText As="TextTag.H4" Size="TextSize.Size500" Weight="TextWeight.Semibold">Enter a name for your passkey</FluentText>
+            }
+            <FluentDivider Style="width: 100%;" />
+            <FluentValidationSummary role="alert" />
+
+            <FluentTextInput Name="Input.Name" Id="Input.Name" @bind-Value="Input.Name" Required="true" Label="Passkey name" Placeholder="My passkey" Style="width: 100%;" />
+            <ValidationMessage For="() => Input.Name" />
+
+            <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Continue</FluentButton>
+        </FluentStack>
+    </EditForm>
+</FluentStack>
 
 @code {
     private ApplicationUser? user;

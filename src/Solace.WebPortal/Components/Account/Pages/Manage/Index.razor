@@ -10,27 +10,24 @@
 
 <PageTitle>Profile</PageTitle>
 
-<h3>Profile</h3>
-<StatusMessage Message="@message" />
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 480px;">
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Profile</FluentText>
+    <StatusMessage Message="@message" />
 
-<div class="row">
-    <div class="col-xl-6">
-        <EditForm Model="Input" FormName="profile" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <input type="text" value="@username" id="username" class="form-control" placeholder="Choose your username." disabled />
-                <label for="username" class="form-label">Username</label>
-            </div>
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.PhoneNumber" id="Input.PhoneNumber" class="form-control" placeholder="Enter your phone number" />
-                <label for="Input.PhoneNumber" class="form-label">Phone number</label>
-                <ValidationMessage For="() => Input.PhoneNumber" class="text-danger" />
-            </div>
-            <button type="submit" class="w-100 btn btn-lg btn-primary">Save</button>
-        </EditForm>
-    </div>
-</div>
+    <EditForm Model="Input" FormName="profile" OnValidSubmit="OnValidSubmitAsync" method="post">
+        <DataAnnotationsValidator />
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentValidationSummary role="alert" />
+
+            <FluentTextInput Id="username" Value="@username" Label="Username" Placeholder="Choose your username." Disabled="true" Style="width: 100%;" />
+
+            <FluentTextInput Name="Input.PhoneNumber" Id="Input.PhoneNumber" @bind-Value="Input.PhoneNumber" Label="Phone number" Placeholder="Enter your phone number" Style="width: 100%;" />
+            <ValidationMessage For="() => Input.PhoneNumber" />
+
+            <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Save</FluentButton>
+        </FluentStack>
+    </EditForm>
+</FluentStack>
 
 @code {
     private string? message;

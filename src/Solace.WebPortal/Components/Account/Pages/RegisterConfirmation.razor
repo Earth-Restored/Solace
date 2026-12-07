@@ -12,21 +12,28 @@
 
 <PageTitle>Register confirmation</PageTitle>
 
-<h1>Register confirmation</h1>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+    <FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold">Register confirmation</FluentText>
 
-<StatusMessage Message="@statusMessage" />
+    <StatusMessage Message="@statusMessage" />
 
-@if (emailConfirmationLink is not null)
-{
-    <p>
-        This app does not currently have a real email sender registered, see <a href="https://aka.ms/aspaccountconf">these docs</a> for how to configure a real email sender.
-        Normally this would be emailed: <a href="@emailConfirmationLink">Click here to confirm your account</a>
-    </p>
-}
-else
-{
-    <p role="alert">Please check your email to confirm your account.</p>
-}
+    @if (emailConfirmationLink is not null)
+    {
+        <FluentText>
+            This app does not currently have a real email sender registered, see
+            <FluentLink Href="https://aka.ms/aspaccountconf" Target="LinkTarget.Blank">these docs</FluentLink>
+            for how to configure a real email sender.
+            Normally this would be emailed:
+            <FluentLink Href="@emailConfirmationLink">Click here to confirm your account</FluentLink>
+        </FluentText>
+    }
+    else
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+            Please check your email to confirm your account.
+        </FluentMessageBar>
+    }
+</FluentStack>
 
 @code {
     private string? emailConfirmationLink;

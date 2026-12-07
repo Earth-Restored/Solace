@@ -10,64 +10,77 @@
 
 <PageTitle>Two-factor authentication (2FA)</PageTitle>
 
-<StatusMessage Message="@message" />
-<h3>Two-factor authentication (2FA)</h3>
-@if (canTrack)
-{
-    if (is2faEnabled)
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 640px;">
+    <StatusMessage Message="@message" />
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Two-factor authentication (2FA)</FluentText>
+
+    @if (canTrack)
     {
-        if (recoveryCodesLeft == 0)
+        if (is2faEnabled)
         {
-            <div class="alert alert-danger">
-                <strong>You have no recovery codes left.</strong>
-                <p>You must <a href="Account/Manage/GenerateRecoveryCodes">generate a new set of recovery codes</a> before you can log in with a recovery code.</p>
-            </div>
-        }
-        else if (recoveryCodesLeft == 1)
-        {
-            <div class="alert alert-danger">
-                <strong>You have 1 recovery code left.</strong>
-                <p>You can <a href="Account/Manage/GenerateRecoveryCodes">generate a new set of recovery codes</a>.</p>
-            </div>
-        }
-        else if (recoveryCodesLeft <= 3)
-        {
-            <div class="alert alert-warning">
-                <strong>You have @recoveryCodesLeft recovery codes left.</strong>
-                <p>You should <a href="Account/Manage/GenerateRecoveryCodes">generate a new set of recovery codes</a>.</p>
-            </div>
+            if (recoveryCodesLeft == 0)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" Title="You have no recovery codes left." Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
+                    You must <FluentLink Href="Account/Manage/GenerateRecoveryCodes">generate a new set of recovery codes</FluentLink> before you can log in with a recovery code.
+                </FluentMessageBar>
+            }
+            else if (recoveryCodesLeft == 1)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" Title="You have 1 recovery code left." Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
+                    You can <FluentLink Href="Account/Manage/GenerateRecoveryCodes">generate a new set of recovery codes</FluentLink>.
+                </FluentMessageBar>
+            }
+            else if (recoveryCodesLeft <= 3)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Warning" Title="@($"You have {recoveryCodesLeft} recovery codes left.")" Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
+                    You should <FluentLink Href="Account/Manage/GenerateRecoveryCodes">generate a new set of recovery codes</FluentLink>.
+                </FluentMessageBar>
+            }
+
+            <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="8px" VerticalGap="8px">
+                @if (isMachineRemembered)
+                {
+                    <form style="display: inline-block" @formname="forget-browser" @onsubmit="OnSubmitForgetBrowserAsync" method="post">
+                        <AntiforgeryToken />
+                        <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary">Forget this browser</FluentButton>
+                    </form>
+                }
+
+                <a href="Account/Manage/Disable2fa" style="text-decoration: none;">
+                    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline">Disable 2FA</FluentButton>
+                </a>
+                <a href="Account/Manage/GenerateRecoveryCodes" style="text-decoration: none;">
+                    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline">Reset recovery codes</FluentButton>
+                </a>
+            </FluentStack>
         }
 
-        if (isMachineRemembered)
-        {
-            <form style="display: inline-block" @formname="forget-browser" @onsubmit="OnSubmitForgetBrowserAsync" method="post">
-                <AntiforgeryToken />
-                <button type="submit" class="btn btn-primary">Forget this browser</button>
-            </form>
-        }
-
-        <a href="Account/Manage/Disable2fa" class="btn btn-primary">Disable 2FA</a>
-        <a href="Account/Manage/GenerateRecoveryCodes" class="btn btn-primary">Reset recovery codes</a>
-    }
-
-    <h4>Authenticator app</h4>
-    @if (!hasAuthenticator)
-    {
-        <a href="Account/Manage/EnableAuthenticator" class="btn btn-primary">Add authenticator app</a>
+        <FluentText As="TextTag.H4" Size="TextSize.Size500" Weight="TextWeight.Semibold">Authenticator app</FluentText>
+        <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="8px" VerticalGap="8px">
+            @if (!hasAuthenticator)
+            {
+                <a href="Account/Manage/EnableAuthenticator" style="text-decoration: none;">
+                    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary">Add authenticator app</FluentButton>
+                </a>
+            }
+            else
+            {
+                <a href="Account/Manage/EnableAuthenticator" style="text-decoration: none;">
+                    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary">Set up authenticator app</FluentButton>
+                </a>
+                <a href="Account/Manage/ResetAuthenticator" style="text-decoration: none;">
+                    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline">Reset authenticator app</FluentButton>
+                </a>
+            }
+        </FluentStack>
     }
     else
     {
-        <a href="Account/Manage/EnableAuthenticator" class="btn btn-primary">Set up authenticator app</a>
-        <a href="Account/Manage/ResetAuthenticator" class="btn btn-primary">Reset authenticator app</a>
+        <FluentMessageBar Intent="MessageBarIntent.Error" Title="Privacy and cookie policy have not been accepted." Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
+            You must accept the policy before you can enable two factor authentication.
+        </FluentMessageBar>
     }
-}
-else
-{
-    <div class="alert alert-danger">
-        <strong>Privacy and cookie policy have not been accepted.</strong>
-        <p>You must accept the policy before you can enable two factor authentication.</p>
-    </div>
-}
+</FluentStack>
 
 @code {
     private string? message;

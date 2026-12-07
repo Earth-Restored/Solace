@@ -9,25 +9,20 @@
 
 <PageTitle>Disable two-factor authentication (2FA)</PageTitle>
 
-<StatusMessage Message="@message" />
-<h3>Disable two-factor authentication (2FA)</h3>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 600px;">
+    <StatusMessage Message="@message" />
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Disable two-factor authentication (2FA)</FluentText>
 
-<div class="alert alert-warning" role="alert">
-    <p>
-        <strong>This action only disables 2FA.</strong>
-    </p>
-    <p>
+    <FluentMessageBar Intent="MessageBarIntent.Warning" Title="This action only disables 2FA." Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
         Disabling 2FA does not change the keys used in authenticator apps. If you wish to change the key
-        used in an authenticator app you should <a href="Account/Manage/ResetAuthenticator">reset your authenticator keys.</a>
-    </p>
-</div>
+        used in an authenticator app you should <FluentLink Href="Account/Manage/ResetAuthenticator">reset your authenticator keys</FluentLink>.
+    </FluentMessageBar>
 
-<div>
     <form @formname="disable-2fa" @onsubmit="OnSubmitAsync" method="post">
         <AntiforgeryToken />
-        <button class="btn btn-danger" type="submit">Disable 2FA</button>
+        <FluentButton Type="ButtonType.Submit" BackgroundColor="var(--colorStatusDangerBackground3)" Color="var(--colorNeutralForegroundOnBrand)">Disable 2FA</FluentButton>
     </form>
-</div>
+</FluentStack>
 
 @code {
     private string? message;

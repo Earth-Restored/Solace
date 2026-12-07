@@ -4,6 +4,7 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.EntityFrameworkCore
 @using Solace.Db.Earth
+@using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Data
 
 @inject UserManager<ApplicationUser> UserManager
@@ -14,31 +15,29 @@
 
 <PageTitle>Delete Personal Data</PageTitle>
 
-<StatusMessage Message="@message" />
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 520px;">
+    <StatusMessage Message="@message" />
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Delete Personal Data</FluentText>
 
-<h3>Delete Personal Data</h3>
-
-<div class="alert alert-warning" role="alert">
-    <p>
+    <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.MultiLine" AllowDismiss="false">
         <strong>Deleting this data will permanently remove your account, and this cannot be recovered.</strong>
-    </p>
-</div>
+    </FluentMessageBar>
 
-<div>
     <EditForm Model="Input" FormName="delete-user" OnValidSubmit="OnValidSubmitAsync" method="post">
         <DataAnnotationsValidator />
-        <ValidationSummary class="text-danger" role="alert" />
-        @if (requirePassword)
-        {
-            <div class="form-floating mb-3">
-                <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control" autocomplete="current-password" aria-required="true" placeholder="Please enter your password." />
-                <label for="Input.Password" class="form-label">Password</label>
-                <ValidationMessage For="() => Input.Password" class="text-danger" />
-            </div>
-        }
-        <button class="w-100 btn btn-lg btn-danger" type="submit">Delete data and close my account</button>
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentValidationSummary role="alert" />
+            @if (requirePassword)
+            {
+                <PasswordInput Name="Input.Password" Id="Input.Password" @bind-Value="Input.Password" AutoComplete="current-password" Required="true" Label="Password" Placeholder="Please enter your password." Style="width: 100%;" />
+                <ValidationMessage For="() => Input.Password" />
+            }
+            <FluentButton Type="ButtonType.Submit" BackgroundColor="var(--colorStatusDangerBackground3)" Color="var(--colorNeutralForegroundOnBrand)" Style="width: 100%;">
+                Delete data and close my account
+            </FluentButton>
+        </FluentStack>
     </EditForm>
-</div>
+</FluentStack>
 
 @code {
     private string? message;
