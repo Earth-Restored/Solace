@@ -47,9 +47,9 @@
                     </FluentGridItem>
                     <FluentGridItem xs="12" sm="7">
                         <FluentTextInput Value="@locatorInfo.Value.Address" ReadOnly="true" Style="width: 100%;">
-                            <FieldEndTemplate>
-                                <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Copy to clipboard" aria-label="Copy locator address to clipboard" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyToClipboardAsync(locatorInfo.Value.Address))" />
-                            </FieldEndTemplate>
+                            <EndTemplate>
+                                <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconOnly="true" Title="Copy to clipboard" aria-label="Copy locator address to clipboard" Style="min-width: 24px; height: 24px;" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyToClipboardAsync(locatorInfo.Value.Address))" />
+                            </EndTemplate>
                         </FluentTextInput>
                     </FluentGridItem>
                 </FluentGrid>
@@ -74,9 +74,9 @@
                     </FluentGridItem>
                     <FluentGridItem xs="12" sm="7">
                         <FluentTextInput Value="@authServerInfo.Value.Address" ReadOnly="true" Style="width: 100%;">
-                            <FieldEndTemplate>
-                                <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Copy to clipboard" aria-label="Copy auth server address to clipboard" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyToClipboardAsync(authServerInfo.Value.Address))" />
-                            </FieldEndTemplate>
+                            <EndTemplate>
+                                <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconOnly="true" Title="Copy to clipboard" aria-label="Copy auth server address to clipboard" Style="min-width: 24px; height: 24px;" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyToClipboardAsync(authServerInfo.Value.Address))" />
+                            </EndTemplate>
                         </FluentTextInput>
                     </FluentGridItem>
                 </FluentGrid>

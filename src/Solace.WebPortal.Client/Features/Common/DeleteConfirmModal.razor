@@ -1,77 +1,64 @@
-@if (Visible)
-{
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" role="dialog" aria-modal="true">
-        <div class="modal-dialog modal-dialog-centered @(ModalSizeClass)">
-            <div class="modal-content shadow-lg border-danger">
-                <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title d-flex align-items-center gap-2">
-                        <i class="bi bi-exclamation-triangle-fill"></i>
-                        <span>@Title</span>
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" @onclick="CancelAsync" disabled="@IsBusy"></button>
-                </div>
+<FluentDialog @ref="_dialog" Modal="true" PreventDismissOnEscape="@IsBusy" OnStateChange="HandleStateChangeAsync">
+    <FluentDialogBody>
+        <TitleTemplate>
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
+                <FluentIcon Value="@(new Icons.Filled.Size20.Warning())" Color="Color.Error" />
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">@Title</FluentText>
+            </FluentStack>
+        </TitleTemplate>
 
-                <div class="modal-body p-4">
-                    @if (!string.IsNullOrWhiteSpace(Message) || !string.IsNullOrWhiteSpace(HelpText))
-                    {
-                        @if (!string.IsNullOrWhiteSpace(Message))
+        <ChildContent>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                @if (!string.IsNullOrWhiteSpace(Message))
+                {
+                    <FluentText>
+                        @Message
+                        @if (!string.IsNullOrWhiteSpace(ItemName))
                         {
-                            <p class="mb-2">
-                                @Message
-                                @if (!string.IsNullOrWhiteSpace(ItemName))
-                                {
-                                    <span>&nbsp;</span>
-                                    <strong>@ItemName</strong>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(MessageSuffix))
-                                {
-                                    <span>@MessageSuffix</span>
-                                }
-                            </p>
+                            <span> </span>
+                            <strong>@ItemName</strong>
                         }
-
-                        @if (!string.IsNullOrWhiteSpace(HelpText))
+                        @if (!string.IsNullOrWhiteSpace(MessageSuffix))
                         {
-                            <p class="text-muted small mb-0">@HelpText</p>
+                            <span>@MessageSuffix</span>
                         }
-                    }
+                    </FluentText>
+                }
 
-                    @if (ChildContent is not null)
-                    {
-                        @ChildContent
-                    }
+                @if (!string.IsNullOrWhiteSpace(HelpText))
+                {
+                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">@HelpText</FluentText>
+                }
 
-                    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
-                    {
-                        <div class="alert alert-danger small py-2 mt-3 mb-0" role="alert">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                            @ErrorMessage
-                        </div>
-                    }
-                </div>
+                @if (ChildContent is not null)
+                {
+                    @ChildContent
+                }
 
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary btn-sm" @onclick="CancelAsync" disabled="@IsBusy">
-                        @CancelButtonText
-                    </button>
-                    <button type="button" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-2" @onclick="ConfirmAsync" disabled="@IsBusy">
-                        @if (IsBusy)
-                        {
-                            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                            <span>@(string.IsNullOrWhiteSpace(LoadingButtonText) ? ConfirmButtonText : LoadingButtonText)</span>
-                        }
-                        else
-                        {
-                            <span>@ConfirmButtonText</span>
-                        }
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-}
+                @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                        @ErrorMessage
+                    </FluentMessageBar>
+                }
+            </FluentStack>
+        </ChildContent>
+
+        <ActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@IsBusy" OnClick="CancelAsync">
+                @CancelButtonText
+            </FluentButton>
+            <FluentButton BackgroundColor="var(--colorStatusDangerBackground3)" Color="var(--colorNeutralForegroundOnBrand)" Disabled="@IsBusy" Loading="@IsBusy" OnClick="ConfirmAsync">
+                @(IsBusy && !string.IsNullOrWhiteSpace(LoadingButtonText) ? LoadingButtonText : ConfirmButtonText)
+            </FluentButton>
+        </ActionTemplate>
+    </FluentDialogBody>
+</FluentDialog>
 
 @code {
+    private FluentDialog? _dialog;
+    private bool _isOpen;
+
     [Parameter] public bool Visible { get; set; }
     [Parameter] public bool IsBusy { get; set; }
     [Parameter] public string Title { get; set; } = "Confirm Deletion";
@@ -87,6 +74,37 @@
     [Parameter] public string ModalSizeClass { get; set; } = string.Empty;
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnConfirm { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_dialog is null)
+        {
+            return;
+        }
+
+        if (Visible && !_isOpen)
+        {
+            _isOpen = true;
+            await _dialog.ShowAsync();
+        }
+        else if (!Visible && _isOpen)
+        {
+            _isOpen = false;
+            await _dialog.HideAsync();
+        }
+    }
+
+    private async Task HandleStateChangeAsync(DialogEventArgs args)
+    {
+        if (args.State == DialogState.Closed && _isOpen)
+        {
+            _isOpen = false;
+            if (!IsBusy)
+            {
+                await OnCancel.InvokeAsync();
+            }
+        }
+    }
 
     private async Task CancelAsync()
     {

@@ -2,76 +2,87 @@
 @using Solace.WebPortal.Common.Features.Catalog
 @inject IServiceProvider ServiceProvider
 
-@if (Visible)
-{
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.55); z-index: 1060;" aria-modal="true" role="dialog" @onclick="CloseAsync">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" @onclick:stopPropagation="true">
-            <div class="modal-content shadow-lg">
-                <div class="modal-header py-2">
-                    <h5 class="modal-title fs-6 fw-bold mb-0">@Title</h5>
-                    <button type="button" class="btn-close" @onclick="CloseAsync"></button>
-                </div>
-                <div class="modal-body">
-                    <input type="text" class="form-control form-control-sm mb-3" placeholder="Search items by name or ID..." @bind="SearchTerm" @bind:event="oninput" />
+<FluentDialog @ref="_dialog" Modal="true" OnStateChange="HandleStateChangeAsync" Style="width: min(800px, 92vw); max-width: 92vw; --dialog-max-width: 92vw;">
+    <FluentDialogBody Style="width: 100%; max-width: 100%;">
+        <TitleTemplate>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">@Title</FluentText>
+        </TitleTemplate>
 
-                    @if (_isLoading)
-                    {
-                        <div class="d-flex justify-content-center my-4">
-                            <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
-                        </div>
-                    }
-                    else if (_filteredItems.Count is 0)
-                    {
-                        <div class="text-muted text-center py-4 small">No matching items found.</div>
-                    }
-                    else
-                    {
-                        <div class="d-grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));">
-                            @foreach (var item in PagedItems)
-                            {
-                                var isSelected = _selectedItem?.Id == item.Id;
-                                <button type="button" class="card text-start p-2 @(isSelected ? "border-primary bg-primary-subtle" : "border")" style="cursor: pointer;" @key="item.Id" @onclick="() => _selectedItem = item">
-                                    <div class="d-flex flex-column align-items-center text-center gap-1">
-                                        <img src="@ItemTextureHelper.GetTextureUrl(item)" alt="@item.Name" onerror="this.onerror=null; this.src='/static/missing_texture.png';" style="width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated;" />
-                                        <div class="small fw-semibold text-truncate w-100" title="@item.Name">@item.Name</div>
-                                        <div class="text-muted text-truncate w-100" style="font-size: 0.65rem;" title="@item.Id">@item.Id</div>
-                                    </div>
-                                </button>
-                            }
-                        </div>
+        <TitleActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Close" aria-label="Close" IconStart="@(new Icons.Regular.Size20.Dismiss())" OnClick="CloseAsync" />
+        </TitleActionTemplate>
 
-                        <div class="d-flex justify-content-between align-items-center mt-3">
-                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="PrevPage" disabled="@(!CanGoPrev)">Prev</button>
-                            <span class="small text-muted">Page @_currentPage of @TotalPages (@_filteredItems.Count items)</span>
-                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="NextPage" disabled="@(!CanGoNext)">Next</button>
-                        </div>
-                    }
-                </div>
-                <div class="modal-footer py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        @if (ShowQuantity && _selectedItem is not null)
+        <ChildContent>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentTextInput TextInputType="TextInputType.Text" Placeholder="Search items by name or ID..." Value="@SearchTerm" ValueChanged="@(v => SearchTerm = v ?? string.Empty)" Style="width: 100%;">
+                    <StartTemplate>
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Search())" />
+                    </StartTemplate>
+                </FluentTextInput>
+
+                @if (_isLoading)
+                {
+                    <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px" Style="padding: 24px 0;">
+                        <FluentSpinner Size="SpinnerSize.Medium" />
+                        <FluentText>Loading catalog...</FluentText>
+                    </FluentStack>
+                }
+                else if (_filteredItems.Count is 0)
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+                        No matching items found.
+                    </FluentMessageBar>
+                }
+                else
+                {
+                    <div style="display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-height: 50vh; overflow-y: auto; padding: 2px;">
+                        @foreach (var item in PagedItems)
                         {
-                            <label class="small fw-semibold mb-0" for="itemPickerQty">Quantity:</label>
-                            <input type="number" id="itemPickerQty" class="form-control form-control-sm" style="width: 90px;" min="1" @bind="_quantity" />
-                            @if (ShowNonStackableWarning && !_selectedItem.Stackable && _quantity > 1)
-                            {
-                                <span class="text-warning small">Will generate @_quantity separate instances.</span>
-                            }
+                            var isSelected = _selectedItem?.Id == item.Id;
+                            <button type="button" @key="item.Id" @onclick="() => _selectedItem = item" style="@($"display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 10px 8px; border-radius: var(--borderRadiusMedium); cursor: pointer; background: {(isSelected ? "var(--colorBrandBackground2)" : "var(--colorNeutralBackground1)")}; border: {(isSelected ? "2px solid var(--colorBrandStroke1)" : "1px solid var(--colorNeutralStroke1)")}; color: var(--colorNeutralForeground1);")">
+                                <img src="@ItemTextureHelper.GetTextureUrl(item)" alt="@item.Name" onerror="this.onerror=null; this.src='/static/missing_texture.png';" style="width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated;" />
+                                <div style="font-size: 0.8rem; font-weight: 600; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="@item.Name">@item.Name</div>
+                                <div style="font-size: 0.68rem; color: var(--colorNeutralForeground3); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="@item.Id">@item.Id</div>
+                            </button>
                         }
                     </div>
-                    <div class="d-flex gap-2 ms-auto">
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick="CloseAsync">Cancel</button>
-                        <button type="button" class="btn btn-success btn-sm" disabled="@(_selectedItem is null || (ShowQuantity && _quantity < 1))" @onclick="ConfirmAsync">
-                            @ConfirmText
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-}
+
+                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Width="100%">
+                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="PrevPage" Disabled="@(!CanGoPrev)">Prev</FluentButton>
+                        <FluentText Size="TextSize.Size200">Page @_currentPage of @TotalPages (@_filteredItems.Count items)</FluentText>
+                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="NextPage" Disabled="@(!CanGoNext)">Next</FluentButton>
+                    </FluentStack>
+                }
+
+                @if (ShowQuantity && _selectedItem is not null)
+                {
+                    <FluentDivider Style="width: 100%;" />
+                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" Wrap="true" HorizontalGap="12px" VerticalGap="8px">
+                        <FluentNumberInput TValue="int" Label="Quantity" Min="1" @bind-Value="_quantity" Style="width: 120px;" />
+                        @if (ShowNonStackableWarning && !_selectedItem.Stackable && _quantity > 1)
+                        {
+                            <FluentText Size="TextSize.Size200" Color="Color.Warning">
+                                Will generate @_quantity separate instances.
+                            </FluentText>
+                        }
+                    </FluentStack>
+                }
+            </FluentStack>
+        </ChildContent>
+
+        <ActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CloseAsync">Cancel</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_selectedItem is null || (ShowQuantity && _quantity < 1))" OnClick="ConfirmAsync">
+                @ConfirmText
+            </FluentButton>
+        </ActionTemplate>
+    </FluentDialogBody>
+</FluentDialog>
 
 @code {
+    private FluentDialog? _dialog;
+    private bool _isOpen;
+
     [Parameter]
     public bool Visible { get; set; }
 
@@ -150,6 +161,34 @@
         else if (!Visible && _wasVisible)
         {
             _wasVisible = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_dialog is null)
+        {
+            return;
+        }
+
+        if (Visible && !_isOpen)
+        {
+            _isOpen = true;
+            await _dialog.ShowAsync();
+        }
+        else if (!Visible && _isOpen)
+        {
+            _isOpen = false;
+            await _dialog.HideAsync();
+        }
+    }
+
+    private async Task HandleStateChangeAsync(DialogEventArgs args)
+    {
+        if (args.State == DialogState.Closed && _isOpen)
+        {
+            _isOpen = false;
+            await OnCancel.InvokeAsync();
         }
     }
 

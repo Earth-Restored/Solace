@@ -30,9 +30,9 @@
             @if (isEmailConfirmed)
             {
                 <FluentTextInput Id="email" Value="@email" Label="Email" Placeholder="Enter your email" Disabled="true" Style="width: 100%;">
-                    <FieldEndTemplate>
+                    <EndTemplate>
                         <FluentIcon Value="@(new Icons.Regular.Size20.CheckmarkCircle())" Color="Color.Success" />
-                    </FieldEndTemplate>
+                    </EndTemplate>
                 </FluentTextInput>
             }
             else

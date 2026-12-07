@@ -130,6 +130,8 @@
         }
     }
 
+    private bool _isDisposed;
+
     protected override void OnInitialized()
     {
         _dotNetRef = DotNetObjectReference.Create(this);
@@ -137,15 +139,33 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_isDisposed)
+        {
+            return;
+        }
+
         if (firstRender)
         {
 #pragma warning disable BL0016
-            _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./Features/Buildplates/BuildplatePreview.razor.js");
+            var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./Features/Buildplates/BuildplatePreview.razor.js");
 #pragma warning restore BL0016
+
+            if (_isDisposed)
+            {
+                await module.DisposeAsync();
+                return;
+            }
+
+            _jsModule = module;
 
 #pragma warning disable BL0016
             await _jsModule.InvokeVoidAsync("setupLazyLoad", _previewContainer, _dotNetRef);
 #pragma warning restore BL0016
+        }
+
+        if (_isDisposed)
+        {
+            return;
         }
 
         if (_previewDataUri is not null && !_isModelImported && _jsModule is not null)
@@ -349,6 +369,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _isDisposed = true;
         try
         {
             _dotNetRef?.Dispose();
