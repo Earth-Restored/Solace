@@ -1,0 +1,83 @@
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            <strong>Warning:</strong> All seasons and challenges (including journal challenges) will be overwritten.
+        </FluentMessageBar>
+
+        <FluentText>
+            Are you sure you want to reset all challenges data back to default?
+        </FluentText>
+
+        @if (_isResetting)
+        {
+            <FluentProgressBar Width="100%" />
+        }
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    private bool _isResetting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Reset Challenges Data";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Confirm Reset";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isResetting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isResetting)
+        {
+            return;
+        }
+
+        _isResetting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            using var response = await Http.PostAsync("api/challenges/data/reset", null);
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                _errorMessage = "Failed to reset challenges data.";
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Error: {exception.Message}";
+        }
+        finally
+        {
+            _isResetting = false;
+            StateHasChanged();
+        }
+    }
+}

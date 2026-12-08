@@ -1,0 +1,214 @@
+@using Solace.WebPortal.Common.Features.Seasons
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                <span style="white-space: pre-line;">@_errorMessage</span>
+            </FluentMessageBar>
+        }
+
+        @if (!string.IsNullOrEmpty(OtherActiveSeasonName))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                Enabling this season will deactivate <strong>@OtherActiveSeasonName</strong> (Season @OtherActiveSeasonNumber).
+            </FluentMessageBar>
+        }
+
+        <div class="date-field">
+            <label class="date-label" for="seasonStartDate">Start Date (UTC)</label>
+            <input type="datetime-local" id="seasonStartDate" class="fluent-datetime-input" @bind="_startUtc" disabled="@_isSaving" />
+        </div>
+
+        <div class="date-field">
+            <label class="date-label" for="seasonEndDate">End Date (UTC)</label>
+            <input type="datetime-local" id="seasonEndDate" class="fluent-datetime-input" @bind="_endUtc" disabled="@_isSaving" />
+        </div>
+
+        <div class="quick-set-row">
+            <span class="quick-set-label">Quick set:</span>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@_isSaving" OnClick="@(() => ApplyDurationDays(7))">+7d</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@_isSaving" OnClick="@(() => ApplyDurationDays(14))">+14d</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@_isSaving" OnClick="@(() => ApplyDurationDays(30))">+30d</FluentButton>
+        </div>
+
+        <div class="duration-box">
+            <span class="duration-label">Duration</span>
+            <strong class="@(IsDurationValid ? "duration-valid" : "duration-invalid")">@GetDurationText()</strong>
+        </div>
+
+        @if (_isSaving)
+        {
+            <FluentProgressBar Width="100%" />
+        }
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public Guid SeasonId { get; set; }
+    [Parameter] public string SeasonName { get; set; } = string.Empty;
+    [Parameter] public bool IsActive { get; set; }
+    [Parameter] public DateTimeOffset? CurrentStartDate { get; set; }
+    [Parameter] public DateTimeOffset? CurrentEndDate { get; set; }
+    [Parameter] public string? OtherActiveSeasonName { get; set; }
+    [Parameter] public int? OtherActiveSeasonNumber { get; set; }
+
+    private DateTime? _startUtc;
+    private DateTime? _endUtc;
+    private bool _isSaving;
+    private string? _errorMessage;
+
+    private bool IsDurationValid => _startUtc is { } start && _endUtc is { } end && end > start;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        var nowUtc = DateTime.UtcNow;
+        var truncatedNow = new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, nowUtc.Minute, 0, DateTimeKind.Utc);
+
+        _startUtc = IsActive ? (CurrentStartDate?.UtcDateTime ?? truncatedNow) : truncatedNow;
+        _endUtc = IsActive ? (CurrentEndDate?.UtcDateTime ?? truncatedNow.AddDays(14)) : truncatedNow.AddDays(14);
+
+        DialogInstance.Options.Header.Title = $"{(IsActive ? "Edit Season Schedule" : "Enable Season")} — {SeasonName}";
+        DialogInstance.Options.Footer.PrimaryAction.Label = IsActive ? "Save Dates" : "Enable Season";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    private void ApplyDurationDays(int days)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var start = _startUtc ?? new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, nowUtc.Minute, 0, DateTimeKind.Utc);
+        _startUtc = start;
+        _endUtc = start.AddDays(days);
+    }
+
+    private string GetDurationText()
+    {
+        if (_startUtc is not { } start || _endUtc is not { } end)
+        {
+            return "Select start and end dates";
+        }
+
+        if (end <= start)
+        {
+            return "End date must be after start date";
+        }
+
+        return FormatReadableDuration(start, end);
+    }
+
+    private static string FormatReadableDuration(DateTime start, DateTime end)
+    {
+        var cursor = start;
+        var years = 0;
+        while (cursor.AddYears(1) <= end)
+        {
+            cursor = cursor.AddYears(1); years++;
+        }
+
+        var months = 0;
+        while (cursor.AddMonths(1) <= end)
+        {
+            cursor = cursor.AddMonths(1); months++;
+        }
+            
+        var remaining = end - cursor;
+        var weeks = remaining.Days / 7;
+        var days = remaining.Days % 7;
+        var hours = remaining.Hours;
+        var minutes = remaining.Minutes;
+
+        var parts = new List<string>(3);
+        void AddPart(int value, string singular, string plural)
+        {
+            if (value > 0 && parts.Count < 3)
+            {
+                parts.Add(value is 1 ? $"1 {singular}" : $"{value} {plural}");
+            }
+        }
+
+        AddPart(years, "year", "years");
+        AddPart(months, "month", "months");
+        AddPart(weeks, "week", "weeks");
+        AddPart(days, "day", "days");
+        AddPart(hours, "hour", "hours");
+        AddPart(minutes, "minute", "minutes");
+
+        return parts.Count > 0 ? string.Join(' ', parts) : "less than a minute";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isSaving)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _errorMessage = null;
+
+        DateTimeOffset? startOffset = _startUtc is { } start ? new DateTimeOffset(DateTime.SpecifyKind(start, DateTimeKind.Utc)) : null;
+        DateTimeOffset? endOffset = _endUtc is { } end ? new DateTimeOffset(DateTime.SpecifyKind(end, DateTimeKind.Utc)) : null;
+
+        if (startOffset is null || endOffset is null)
+        {
+            _errorMessage = "Start date and end date are required.";
+            StateHasChanged();
+            return;
+        }
+
+        if (endOffset <= startOffset)
+        {
+            _errorMessage = "End date must be after start date.";
+            StateHasChanged();
+            return;
+        }
+
+        if (endOffset <= DateTimeOffset.UtcNow)
+        {
+            _errorMessage = "End date must be in the future.";
+            StateHasChanged();
+            return;
+        }
+
+        _isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            var command = new UpdateSeasonActivationCommand(true, startOffset, endOffset);
+            using var response = await Http.PutAsJsonAsync($"api/seasons/{SeasonId}/activation", command);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to update season." : error.Trim('"');
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Error: {exception.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+            StateHasChanged();
+        }
+    }
+}

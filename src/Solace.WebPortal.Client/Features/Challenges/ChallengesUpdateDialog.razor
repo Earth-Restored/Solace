@@ -1,0 +1,95 @@
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            <strong>Warning:</strong> Default seasons and challenges will be overwritten.
+        </FluentMessageBar>
+
+        <FluentText>
+            A challenges data update
+            @if (string.IsNullOrEmpty(CurrentVersion))
+            {
+                <span>to version <strong>v@(LatestVersion)</strong></span>
+            }
+            else
+            {
+                <span>from version <strong>v@(CurrentVersion)</strong> to <strong>v@(LatestVersion)</strong></span>
+            }
+            is available. Do you want to apply this update now?
+        </FluentText>
+
+        @if (_isUpdating)
+        {
+            <FluentProgressBar Width="100%" />
+        }
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public string? CurrentVersion { get; set; }
+    [Parameter] public string LatestVersion { get; set; } = string.Empty;
+
+    private bool _isUpdating;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = $"Update Challenges Data (v{LatestVersion})";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Apply Update";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isUpdating)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isUpdating)
+        {
+            return;
+        }
+
+        _isUpdating = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            using var response = await Http.PostAsync("api/challenges/data/update", null);
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                _errorMessage = "Failed to update challenges data.";
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Error: {exception.Message}";
+        }
+        finally
+        {
+            _isUpdating = false;
+            StateHasChanged();
+        }
+    }
+}

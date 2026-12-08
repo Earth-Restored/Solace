@@ -7,12 +7,7 @@
 <div class="season-preview-wrapper">
     @if (ShowToolbar && Season is not null && AvailableLanguages.Count > 1)
     {
-        <select class="form-select form-select-sm w-auto" @bind="_selectedLanguage">
-            @foreach (var lang in AvailableLanguages)
-            {
-                <option value="@lang">@lang</option>
-            }
-        </select>
+        <FluentSelect TOption="string" TValue="string" Items="@AvailableLanguages" @bind-Value="_selectedLanguage" Style="width: 140px;" />
     }
 
     <div class="season-phone-frame">
