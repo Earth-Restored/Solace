@@ -59,4 +59,8 @@ public sealed class ProfileEF : IEntityWithId<Guid>
     public ICollection<Challenges.PlayerSeasonProgressEF> SeasonProgresses { get; set; } = [];
 
     public ICollection<Challenges.PlayerChallengeProgressEF> ChallengeProgresses { get; set; } = [];
+
+    public ICollection<Challenges.PlayerChallengeAssignmentEF> ChallengeAssignments { get; set; } = [];
+
+    public Challenges.PlayerDailyLoginStateEF? DailyLoginState { get; set; }
 }

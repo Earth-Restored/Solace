@@ -492,7 +492,7 @@ internal static class DataSeedUtils
                 rewards.Level,
                 items,
                 [.. rewards.Buildplates],
-                [.. rewards.Challenges.Select(c => c.Id)],
+                [.. rewards.Challenges.Select(c => new Db.Earth.Models.Common.RewardChallengeEntry(c.Id, Db.Earth.Models.Common.RarityEF.Common))],
                 [.. rewards.PersonaItems]
             );
         }
@@ -519,6 +519,9 @@ internal static class DataSeedUtils
                 ObjectiveType.SeasonCapstone => ObjectiveTypeEF.SeasonCapstone,
                 ObjectiveType.PlaceBlock => ObjectiveTypeEF.PlaceBlock,
                 ObjectiveType.JournalItemUnlocked => ObjectiveTypeEF.JournalItemUnlocked,
+                ObjectiveType.CollectItem => ObjectiveTypeEF.CollectItem,
+                ObjectiveType.UseBoost => ObjectiveTypeEF.UseBoost,
+                ObjectiveType.SignIn => ObjectiveTypeEF.SignIn,
                 _ => throw new InvalidEnumArgumentException(nameof(type), (int)type, typeof(ObjectiveType)),
             };
         }

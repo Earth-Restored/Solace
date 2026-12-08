@@ -223,9 +223,9 @@ internal sealed class Rewards
             rewards.AddBuildplate(id);
         }
 
-        foreach (var id in rewardsModel.Challenges)
+        foreach (var entry in rewardsModel.Challenges)
         {
-            rewards.AddChallenge(id);
+            rewards.AddChallenge(entry.ChallengeId);
         }
 
         foreach (var id in rewardsModel.PersonaItems)
@@ -243,7 +243,7 @@ internal sealed class Rewards
             _level,
             _items.ToDictionary(item => item.Key, item => item.Value),
             [.. _buildplates],
-            [.. _challenges],
+            [.. _challenges.Select(id => new Db.Earth.Models.Common.RewardChallengeEntry(id, Db.Earth.Models.Common.RarityEF.Common))],
             [.. _personaItems]
         );
 }

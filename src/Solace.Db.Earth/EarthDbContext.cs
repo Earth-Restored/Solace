@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Solace.Db.Earth.Models;
 using Solace.Db.Earth.Models.Challenges;
+using Solace.Db.Earth.Models.Common;
 using Solace.Db.Earth.Models.Global;
 using Solace.Db.Earth.Models.Player;
 using Solace.Db.Earth.Models.Player.Workshop;
@@ -69,6 +71,10 @@ public sealed class EarthDbContext : DbContext
     public DbSet<PlayerSeasonProgressEF> PlayerSeasonProgresses { get; set; }
 
     public DbSet<PlayerChallengeProgressEF> PlayerChallengeProgresses { get; set; }
+
+    public DbSet<PlayerChallengeAssignmentEF> PlayerChallengeAssignments { get; set; }
+
+    public DbSet<PlayerDailyLoginStateEF> PlayerDailyLoginStates { get; set; }
 
     public DbSet<SeedingHistory> SeedingHistory { get; set; }
 
@@ -314,17 +320,7 @@ public sealed class EarthDbContext : DbContext
             .HasColumnName("IsFinalSeasonChallenge");
 
         modelBuilder.Entity<RewardedActivityLogEntryEF>()
-            .OwnsOne(e => e.Rewards, navigationBuilder =>
-            {
-                navigationBuilder.ToJson();
-
-                navigationBuilder.Property(r => r.Items)
-                    .HasConversion(
-                        v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryGuidInt32),
-                        v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
-                    )
-                    .Metadata.SetValueComparer(new DictionaryGuidIntValueComparer());
-            });
+            .OwnsOne(e => e.Rewards, ConfigureRewardsJson);
 
         // boosts
         modelBuilder.Entity<BoostsEF>()
@@ -415,17 +411,7 @@ public sealed class EarthDbContext : DbContext
             .ValueGeneratedOnAdd();
 
         modelBuilder.Entity<RewardedTokenEF>()
-            .OwnsOne(e => e.Rewards, navigationBuilder =>
-            {
-                navigationBuilder.ToJson();
-
-                navigationBuilder.Property(r => r.Items)
-                    .HasConversion(
-                        v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryGuidInt32),
-                        v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
-                    )
-                    .Metadata.SetValueComparer(new DictionaryGuidIntValueComparer());
-            });
+            .OwnsOne(e => e.Rewards, ConfigureRewardsJson);
 
         modelBuilder.Entity<FTUESeasonsTokenEF>()
             .Property(e => e.SeasonId)
@@ -438,6 +424,10 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<ChallengeProgressTokenEF>()
             .Property(e => e.ChallengeId)
             .HasColumnName("ChallengeId");
+
+        modelBuilder.Entity<ChallengeProgressTokenEF>()
+            .Property(e => e.ReferenceId)
+            .HasColumnName("ReferenceId");
 
         modelBuilder.Entity<ChallengeCompleteTokenEF>()
             .Property(e => e.ChallengeId)
@@ -487,17 +477,7 @@ public sealed class EarthDbContext : DbContext
                 .HasForeignKey(c => c.SeasonId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            b.OwnsOne(s => s.ExclusiveRewards, navigationBuilder =>
-            {
-                navigationBuilder.ToJson();
-
-                navigationBuilder.Property(r => r.Items)
-                    .HasConversion(
-                        v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryGuidInt32),
-                        v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
-                    )
-                    .Metadata.SetValueComparer(new DictionaryGuidIntValueComparer());
-            });
+            b.OwnsOne(s => s.ExclusiveRewards, ConfigureRewardsJson);
         });
 
         // challenges
@@ -506,18 +486,9 @@ public sealed class EarthDbContext : DbContext
             b.HasKey(c => c.Id);
             b.HasIndex(c => c.SeasonId);
             b.HasIndex(c => new { c.Type, c.IsEnabled });
+            b.HasIndex(c => new { c.Duration, c.IsEnabled });
 
-            b.OwnsOne(c => c.Rewards, navigationBuilder =>
-            {
-                navigationBuilder.ToJson();
-
-                navigationBuilder.Property(r => r.Items)
-                    .HasConversion(
-                        v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryGuidInt32),
-                        v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
-                    )
-                    .Metadata.SetValueComparer(new DictionaryGuidIntValueComparer());
-            });
+            b.OwnsOne(c => c.Rewards, ConfigureRewardsJson);
         });
 
         // player season progress
@@ -545,6 +516,32 @@ public sealed class EarthDbContext : DbContext
             b.HasOne(p => p.Challenge)
                 .WithMany()
                 .HasForeignKey(p => p.ChallengeId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // player challenge assignments (Daily, Tappable, SignIn)
+        modelBuilder.Entity<PlayerChallengeAssignmentEF>(b =>
+        {
+            b.HasKey(p => new { p.ProfileId, p.InstanceId });
+            b.HasIndex(p => new { p.ProfileId, p.Duration });
+            b.HasIndex(p => new { p.ProfileId, p.EndTimeUtc });
+            b.HasOne(p => p.Profile)
+                .WithMany(p => p.ChallengeAssignments)
+                .HasForeignKey(p => p.ProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
+            b.HasOne(p => p.Challenge)
+                .WithMany()
+                .HasForeignKey(p => p.ChallengeId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // player daily login state
+        modelBuilder.Entity<PlayerDailyLoginStateEF>(b =>
+        {
+            b.HasKey(p => p.ProfileId);
+            b.HasOne(p => p.Profile)
+                .WithOne(p => p.DailyLoginState)
+                .HasForeignKey<PlayerDailyLoginStateEF>(p => p.ProfileId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -582,6 +579,21 @@ public sealed class EarthDbContext : DbContext
 #pragma warning restore CS8621 // Nullability of reference types in return type doesn't match the target delegate (possibly because of nullability attributes).
 #pragma warning restore IDE0058 // Expression value is never used
 #pragma warning restore CS8634 // The type cannot be used as type parameter in the generic type or method. Nullability of type argument doesn't match 'class' constraint.
+    }
+
+    private static void ConfigureRewardsJson<TEntity>(OwnedNavigationBuilder<TEntity, Rewards> navigationBuilder)
+        where TEntity : class
+    {
+        navigationBuilder.ToJson();
+
+        navigationBuilder.Property(r => r.Items)
+            .HasConversion(
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryGuidInt32),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
+            )
+            .Metadata.SetValueComparer(new DictionaryGuidIntValueComparer());
+
+        navigationBuilder.OwnsMany(r => r.Challenges);
     }
 
     [Obsolete("Make sure to only call from the DeleteAll endpoint", false)]

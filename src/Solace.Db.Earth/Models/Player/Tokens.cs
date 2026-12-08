@@ -134,10 +134,11 @@ public sealed class ChallengeProgressTokenEF : TokenEF
     }
 
     [SetsRequiredMembers]
-    public ChallengeProgressTokenEF(Guid profileId, Guid challengeId, int previousCount, int currentCount, int totalThreshold, ChallengeCategoryEF category)
+    public ChallengeProgressTokenEF(Guid profileId, Guid challengeId, int previousCount, int currentCount, int totalThreshold, ChallengeCategoryEF category, Guid? referenceId = null)
         : base(profileId)
     {
         ChallengeId = challengeId;
+        ReferenceId = referenceId ?? challengeId;
         PreviousCount = previousCount;
         CurrentCount = currentCount;
         TotalThreshold = totalThreshold;
@@ -145,6 +146,8 @@ public sealed class ChallengeProgressTokenEF : TokenEF
     }
 
     public Guid ChallengeId { get; init; }
+
+    public Guid ReferenceId { get; init; }
 
     public int PreviousCount { get; init; }
 

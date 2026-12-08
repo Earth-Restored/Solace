@@ -10,4 +10,7 @@ public enum ObjectiveTypeEF
     SeasonCapstone = 6, // needs personaItems reward
     PlaceBlock = 7,
     JournalItemUnlocked = 8,
+    CollectItem = 9,
+    UseBoost = 10,
+    SignIn = 11,
 }
