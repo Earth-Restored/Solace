@@ -432,6 +432,177 @@ internal static class DataSeedUtils
                 await UpsertTranslationsAsync(earthDb, staticJournalChallenge.GetAllTranslations(), cancellationToken);
             }
 
+            foreach (var (_, staticDailyChallenge) in staticData.DailyChallenges)
+            {
+                var challengeEF = await earthDb.Challenges.FirstOrDefaultAsync(challenge => challenge.Id == staticDailyChallenge.Id, cancellationToken);
+                var rewards = ConvertRewards(staticDailyChallenge.Rewards);
+
+                if (challengeEF is null)
+                {
+                    challengeEF = new ChallengeDefinitionEF
+                    {
+                        Id = staticDailyChallenge.Id,
+                        SeasonId = null,
+                        Category = ChallengeCategoryEF.Daily,
+                        Duration = ChallengeDurationEF.PersonalTimed,
+                        Type = ChallengeTypeEF.Regular,
+                        CategoryKey = staticDailyChallenge.Category,
+                        Rarity = null,
+                        Weight = staticDailyChallenge.Weight,
+                        IsEnabled = true,
+                        ParentId = null,
+                        PrerequisiteIds = [],
+                        PrerequisiteLogicalCondition = LogicalConditionEF.And,
+                        Order = 0,
+                        TotalThreshold = staticDailyChallenge.TotalThreshold,
+                        ObjectiveType = MapObjectiveType(staticDailyChallenge.ObjectiveType),
+                        ObjectiveTarget = staticDailyChallenge.ObjectiveTarget,
+                        ObjectiveMetadata = staticDailyChallenge.ObjectiveMetadata,
+                        IsFinalSeasonChallenge = false,
+                        Rewards = rewards,
+                    };
+
+                    earthDb.Challenges.Add(challengeEF);
+                }
+                else
+                {
+                    challengeEF.SeasonId = null;
+                    challengeEF.Category = ChallengeCategoryEF.Daily;
+                    challengeEF.Duration = ChallengeDurationEF.PersonalTimed;
+                    challengeEF.Type = ChallengeTypeEF.Regular;
+                    challengeEF.CategoryKey = staticDailyChallenge.Category;
+                    challengeEF.Rarity = null;
+                    challengeEF.Weight = staticDailyChallenge.Weight;
+                    challengeEF.IsEnabled = true;
+                    challengeEF.ParentId = null;
+                    challengeEF.PrerequisiteIds = [];
+                    challengeEF.PrerequisiteLogicalCondition = LogicalConditionEF.And;
+                    challengeEF.Order = 0;
+                    challengeEF.TotalThreshold = staticDailyChallenge.TotalThreshold;
+                    challengeEF.ObjectiveType = MapObjectiveType(staticDailyChallenge.ObjectiveType);
+                    challengeEF.ObjectiveTarget = staticDailyChallenge.ObjectiveTarget;
+                    challengeEF.ObjectiveMetadata = staticDailyChallenge.ObjectiveMetadata;
+                    challengeEF.IsFinalSeasonChallenge = false;
+                    challengeEF.Rewards = rewards;
+                }
+
+                await UpsertTranslationsAsync(earthDb, staticDailyChallenge.GetAllTranslations(), cancellationToken);
+            }
+
+            foreach (var (_, staticTappableChallenge) in staticData.TappableChallenges)
+            {
+                var challengeEF = await earthDb.Challenges.FirstOrDefaultAsync(challenge => challenge.Id == staticTappableChallenge.Id, cancellationToken);
+                var rewards = ConvertRewards(staticTappableChallenge.Rewards);
+
+                if (challengeEF is null)
+                {
+                    challengeEF = new ChallengeDefinitionEF
+                    {
+                        Id = staticTappableChallenge.Id,
+                        SeasonId = null,
+                        Category = ChallengeCategoryEF.Activity,
+                        Duration = ChallengeDurationEF.PersonalContinuous,
+                        Type = ChallengeTypeEF.Regular,
+                        CategoryKey = staticTappableChallenge.Category,
+                        Rarity = MapChallengeRarity(staticTappableChallenge.Rarity),
+                        Weight = staticTappableChallenge.Weight,
+                        IsEnabled = true,
+                        ParentId = null,
+                        PrerequisiteIds = [],
+                        PrerequisiteLogicalCondition = LogicalConditionEF.And,
+                        Order = 0,
+                        TotalThreshold = staticTappableChallenge.TotalThreshold,
+                        ObjectiveType = MapObjectiveType(staticTappableChallenge.ObjectiveType),
+                        ObjectiveTarget = staticTappableChallenge.ObjectiveTarget,
+                        ObjectiveMetadata = staticTappableChallenge.ObjectiveMetadata,
+                        IsFinalSeasonChallenge = false,
+                        Rewards = rewards,
+                    };
+
+                    earthDb.Challenges.Add(challengeEF);
+                }
+                else
+                {
+                    challengeEF.SeasonId = null;
+                    challengeEF.Category = ChallengeCategoryEF.Activity;
+                    challengeEF.Duration = ChallengeDurationEF.PersonalContinuous;
+                    challengeEF.Type = ChallengeTypeEF.Regular;
+                    challengeEF.CategoryKey = staticTappableChallenge.Category;
+                    challengeEF.Rarity = MapChallengeRarity(staticTappableChallenge.Rarity);
+                    challengeEF.Weight = staticTappableChallenge.Weight;
+                    challengeEF.IsEnabled = true;
+                    challengeEF.ParentId = null;
+                    challengeEF.PrerequisiteIds = [];
+                    challengeEF.PrerequisiteLogicalCondition = LogicalConditionEF.And;
+                    challengeEF.Order = 0;
+                    challengeEF.TotalThreshold = staticTappableChallenge.TotalThreshold;
+                    challengeEF.ObjectiveType = MapObjectiveType(staticTappableChallenge.ObjectiveType);
+                    challengeEF.ObjectiveTarget = staticTappableChallenge.ObjectiveTarget;
+                    challengeEF.ObjectiveMetadata = staticTappableChallenge.ObjectiveMetadata;
+                    challengeEF.IsFinalSeasonChallenge = false;
+                    challengeEF.Rewards = rewards;
+                }
+
+                await UpsertTranslationsAsync(earthDb, staticTappableChallenge.GetAllTranslations(), cancellationToken);
+            }
+
+            foreach (var (_, staticDailyLoginChallenge) in staticData.DailyLoginChallenges)
+            {
+                var challengeEF = await earthDb.Challenges.FirstOrDefaultAsync(challenge => challenge.Id == staticDailyLoginChallenge.Id, cancellationToken);
+                var rewards = ConvertRewards(staticDailyLoginChallenge.Rewards);
+
+                if (challengeEF is null)
+                {
+                    challengeEF = new ChallengeDefinitionEF
+                    {
+                        Id = staticDailyLoginChallenge.Id,
+                        SeasonId = null,
+                        Category = ChallengeCategoryEF.Daily,
+                        Duration = ChallengeDurationEF.SignIn,
+                        Type = ChallengeTypeEF.Regular,
+                        CategoryKey = "daily_login",
+                        Rarity = null,
+                        Weight = 1,
+                        IsEnabled = true,
+                        ParentId = staticDailyLoginChallenge.ParentId,
+                        PrerequisiteIds = [.. staticDailyLoginChallenge.PrerequisiteIds],
+                        PrerequisiteLogicalCondition = LogicalConditionEF.And,
+                        Order = staticDailyLoginChallenge.Order,
+                        TotalThreshold = staticDailyLoginChallenge.TotalThreshold,
+                        ObjectiveType = ObjectiveTypeEF.SignIn,
+                        ObjectiveTarget = null,
+                        ObjectiveMetadata = null,
+                        IsFinalSeasonChallenge = false,
+                        Rewards = rewards,
+                    };
+
+                    earthDb.Challenges.Add(challengeEF);
+                }
+                else
+                {
+                    challengeEF.SeasonId = null;
+                    challengeEF.Category = ChallengeCategoryEF.Daily;
+                    challengeEF.Duration = ChallengeDurationEF.SignIn;
+                    challengeEF.Type = ChallengeTypeEF.Regular;
+                    challengeEF.CategoryKey = "daily_login";
+                    challengeEF.Rarity = null;
+                    challengeEF.Weight = 1;
+                    challengeEF.IsEnabled = true;
+                    challengeEF.ParentId = staticDailyLoginChallenge.ParentId;
+                    challengeEF.PrerequisiteIds = [.. staticDailyLoginChallenge.PrerequisiteIds];
+                    challengeEF.PrerequisiteLogicalCondition = LogicalConditionEF.And;
+                    challengeEF.Order = staticDailyLoginChallenge.Order;
+                    challengeEF.TotalThreshold = staticDailyLoginChallenge.TotalThreshold;
+                    challengeEF.ObjectiveType = ObjectiveTypeEF.SignIn;
+                    challengeEF.ObjectiveTarget = null;
+                    challengeEF.ObjectiveMetadata = null;
+                    challengeEF.IsFinalSeasonChallenge = false;
+                    challengeEF.Rewards = rewards;
+                }
+
+                await UpsertTranslationsAsync(earthDb, staticDailyLoginChallenge.GetAllTranslations(), cancellationToken);
+            }
+
             var now = timeProvider.GetUtcNow();
             if (seedHistory is null)
             {
@@ -504,6 +675,19 @@ internal static class DataSeedUtils
                 LogicalCondition.And => LogicalConditionEF.And,
                 LogicalCondition.Or => LogicalConditionEF.Or,
                 _ => throw new InvalidEnumArgumentException(nameof(condition), (int)condition, typeof(LogicalCondition)),
+            };
+        }
+
+        static Db.Earth.Models.Common.RarityEF MapChallengeRarity(ChallengeRarity rarity)
+        {
+            return rarity switch
+            {
+                ChallengeRarity.Common => Db.Earth.Models.Common.RarityEF.Common,
+                ChallengeRarity.Uncommon => Db.Earth.Models.Common.RarityEF.Uncommon,
+                ChallengeRarity.Rare => Db.Earth.Models.Common.RarityEF.Rare,
+                ChallengeRarity.Epic => Db.Earth.Models.Common.RarityEF.Epic,
+                ChallengeRarity.Legendary => Db.Earth.Models.Common.RarityEF.Legendary,
+                _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(ChallengeRarity)),
             };
         }
 
