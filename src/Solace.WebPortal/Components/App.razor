@@ -22,9 +22,7 @@
 
     <ResourcePreloader />
 
-    <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
-    <link rel="stylesheet" href="@Assets["bi-icons.css"]" />
     <link rel="stylesheet" href="@Assets["Solace.WebPortal.styles.css"]" />
     <link rel="icon" type="image/png" href="favicon.png" />
 
@@ -43,27 +41,50 @@
     <script>
         (function () {
             var toggling = false;
-            function applyDark() {
-                var html = document.documentElement;
-                if (localStorage.getItem('darkMode') === 'true') html.classList.add('dark');
-                else html.classList.remove('dark');
+            function applyFluentTheme(isDark) {
+                var theme = window.Blazor && window.Blazor.theme;
+                if (theme && typeof theme.setThemeMode === 'function') {
+                    theme.setThemeMode(isDark ? 'dark' : 'light');
+                    return true;
+                }
+                return false;
             }
-            applyDark();
+            function syncTheme() {
+                var isDark = localStorage.getItem('darkMode') === 'true';
+                document.documentElement.classList.toggle('dark', isDark);
+                return applyFluentTheme(isDark);
+            }
+            function syncThemeWhenReady() {
+                if (syncTheme()) return;
+                var attempts = 0;
+                var timer = setInterval(function () {
+                    attempts++;
+                    if (syncTheme() || attempts >= 40) {
+                        clearInterval(timer);
+                    }
+                }, 50);
+            }
+            syncThemeWhenReady();
+            document.addEventListener('DOMContentLoaded', syncThemeWhenReady);
+            if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
+                window.Blazor.addEventListener('enhancedload', syncThemeWhenReady);
+            }
             window.isDarkMode = function () {
                 return localStorage.getItem('darkMode') === 'true';
             };
             window.setDarkClass = function (isDark) {
                 toggling = true;
-                var html = document.documentElement;
-                html.classList.toggle('dark', !!isDark);
-                localStorage.setItem('darkMode', !!isDark);
+                var dark = !!isDark;
+                document.documentElement.classList.toggle('dark', dark);
+                localStorage.setItem('darkMode', dark);
+                applyFluentTheme(dark);
                 setTimeout(function () { toggling = false; }, 100);
             };
             window.toggleDarkMode = function () {
                 toggling = true;
-                var html = document.documentElement;
-                var isDark = html.classList.toggle('dark');
+                var isDark = document.documentElement.classList.toggle('dark');
                 localStorage.setItem('darkMode', isDark);
+                applyFluentTheme(isDark);
                 setTimeout(function () { toggling = false; }, 100);
             };
             new MutationObserver(function () {
