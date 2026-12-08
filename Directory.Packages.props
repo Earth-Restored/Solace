@@ -4,11 +4,11 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Asp.Versioning.Mvc" Version="10.2.1" />
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.Docker" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.0" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Docker" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.1" />
     <PackageVersion Include="BitcoderCZ.Buffers" Version="1.8.0" />
     <PackageVersion Include="BitcoderCZ.IO" Version="1.2.0" />
     <PackageVersion Include="BitcoderCZ.Maths" Version="1.2.0" />
@@ -20,11 +20,11 @@
     <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
-    <PackageVersion Include="Grpc.Tools" Version="2.85.0" />
+    <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
     <PackageVersion Include="hamarb123.Analyzers" Version="1.4.1" />
     <PackageVersion Include="Immediate.Apis" Version="6.6.0" />
     <PackageVersion Include="Immediate.Validations" Version="3.10.0" />
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.342" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
     <PackageVersion Include="MCeToJava" Version="1.5.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authorization" Version="11.0.0" />
@@ -52,15 +52,15 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
     <PackageVersion Include="Nager.PublicSuffix" Version="3.8.0" />
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <PackageVersion Include="NetTopologySuite.Features" Version="2.2.0" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageVersion Include="OData2Linq" Version="2.2.1" />
-    <PackageVersion Include="OpenIddict.AspNetCore" Version="7.9.0" />
-    <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.9.0" />
+    <PackageVersion Include="OpenIddict.AspNetCore" Version="7.10.1" />
+    <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
@@ -70,16 +70,16 @@
     <PackageVersion Include="SharpGLTF.Core" Version="1.0.6" />
     <PackageVersion Include="SharpGLTF.Toolkit" Version="1.0.6" />
     <PackageVersion Include="SixLabors.ImageSharp" Version="4.1.4" />
-    <PackageVersion Include="SkiaSharp" Version="4.157.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.157.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.157.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.157.0" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="Spectre.Console.Cli" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="2.0.11" />
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
-    <PackageVersion Include="TUnit" Version="1.87.12" />
+    <PackageVersion Include="TUnit" Version="1.90.6" />
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
 </Project>
