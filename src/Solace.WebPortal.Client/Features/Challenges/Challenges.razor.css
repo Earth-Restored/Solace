@@ -85,3 +85,9 @@
     align-items: center;
     gap: 8px;
 }
+
+.rarity-group-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}

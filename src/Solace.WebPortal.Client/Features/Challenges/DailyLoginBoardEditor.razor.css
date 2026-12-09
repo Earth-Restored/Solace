@@ -1,0 +1,54 @@
+.board-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.validation-list {
+    margin: 4px 0 0 0;
+    padding-left: 18px;
+}
+
+.days-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+    min-width: 0;
+}
+
+.day-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.day-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.crystal-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.day-text-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 10px;
+}
+
+@media (max-width: 900px) {
+
+    .days-grid,
+    .day-text-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

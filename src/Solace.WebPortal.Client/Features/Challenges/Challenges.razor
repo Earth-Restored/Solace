@@ -50,6 +50,18 @@
                         Create Journal Challenge
                     </FluentButton>
                 }
+                else if (activeTab is ChallengeTab.Daily)
+                {
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Daily/Create")'>
+                        Create Daily Challenge
+                    </FluentButton>
+                }
+                else if (activeTab is ChallengeTab.Tappable)
+                {
+                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Tappable/Create")'>
+                        Create Tappable Challenge
+                    </FluentButton>
+                }
             }
         </div>
     </div>
@@ -64,6 +76,21 @@
             <FluentIcon Value="@(new Icons.Regular.Size16.Book())" />
             <span>Journal</span>
             <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@journalChallenges.Count</FluentBadge>
+        </button>
+        <button type="button" class="challenges-tab @(activeTab is ChallengeTab.Daily ? "active" : string.Empty)" @onclick='() => SelectTab(ChallengeTab.Daily)'>
+            <FluentIcon Value="@(new Icons.Regular.Size16.WeatherSunny())" />
+            <span>Daily</span>
+            <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@dailyChallenges.Count</FluentBadge>
+        </button>
+        <button type="button" class="challenges-tab @(activeTab is ChallengeTab.Tappable ? "active" : string.Empty)" @onclick='() => SelectTab(ChallengeTab.Tappable)'>
+            <FluentIcon Value="@(new Icons.Regular.Size16.Sparkle())" />
+            <span>Tappable</span>
+            <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@tappableChallenges.Count</FluentBadge>
+        </button>
+        <button type="button" class="challenges-tab @(activeTab is ChallengeTab.DailyLogin ? "active" : string.Empty)" @onclick='() => SelectTab(ChallengeTab.DailyLogin)'>
+            <FluentIcon Value="@(new Icons.Regular.Size16.Gift())" />
+            <span>Daily Login</span>
+            <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@(dailyLoginConfig?.Days.Count ?? 0)</FluentBadge>
         </button>
     </div>
 
@@ -244,6 +271,157 @@
                 </FluentStack>
             }
         }
+        else if (activeTab is ChallengeTab.Daily)
+        {
+            @if (dailyChallenges.Count is 0)
+            {
+                <FluentCard Style="padding: 40px 16px; text-align: center;">
+                    <FluentText Style="color: var(--colorNeutralForeground3);">
+                        No daily challenges found in the database.
+                    </FluentText>
+                </FluentCard>
+            }
+            else
+            {
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                    @foreach (var challenge in dailyChallenges)
+                    {
+                        var description = GetChallengeDisplayDescription(challenge.Translations, challenge.TotalThreshold);
+                        <FluentCard Style="@(challenge.IsEnabled ? "padding: 16px;" : "padding: 16px; opacity: 0.7;")">
+                            <div class="item-card-row">
+                                <div class="item-card-info">
+                                    <div class="item-card-title-row">
+                                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">@GetChallengeDisplayTitle(challenge.Translations, challenge.Category)</FluentText>
+                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Size="BadgeSize.Small">@challenge.Category</FluentBadge>
+                                        <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@challenge.ObjectiveType</FluentBadge>
+                                        @if (challenge.IsEnabled)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Success" Size="BadgeSize.Small">Enabled</FluentBadge>
+                                        }
+                                        else
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">Disabled</FluentBadge>
+                                        }
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(description))
+                                    {
+                                        <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                                            @description
+                                        </FluentText>
+                                    }
+
+                                    <div class="item-card-meta">
+                                        <span>Threshold: <strong>@challenge.TotalThreshold</strong></span>
+                                        <span>Weight: <strong>@challenge.Weight</strong></span>
+                                        @if (!string.IsNullOrWhiteSpace(challenge.ObjectiveMetadata))
+                                        {
+                                            <span>Filter: <code>@challenge.ObjectiveMetadata</code></span>
+                                        }
+                                        <span>Rewards: <strong>@FormatRewardsSummary(challenge.Rewards)</strong></span>
+                                    </div>
+                                </div>
+
+                                <div class="item-card-actions">
+                                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(HasPermission(Permissions.EditSeasonsAndChallenges) ? (Icon)new Icons.Regular.Size16.Edit() : new Icons.Regular.Size16.Eye())" OnClick='() => Navigation.NavigateTo($"/Challenges/Daily/{challenge.Id}")'>
+                                        @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "Edit" : "View")
+                                    </FluentButton>
+
+                                    @if (HasPermission(Permissions.EditSeasonsAndChallenges))
+                                    {
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" OnClick="@(() => DeleteDailyAsync(challenge))">
+                                            Delete
+                                        </FluentButton>
+                                    }
+                                </div>
+                            </div>
+                        </FluentCard>
+                    }
+                </FluentStack>
+            }
+        }
+        else if (activeTab is ChallengeTab.Tappable)
+        {
+            @if (tappableChallenges.Count is 0)
+            {
+                <FluentCard Style="padding: 40px 16px; text-align: center;">
+                    <FluentText Style="color: var(--colorNeutralForeground3);">
+                        No tappable challenges found in the database.
+                    </FluentText>
+                </FluentCard>
+            }
+            else
+            {
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="20px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                    @foreach (var rarityGroup in tappableChallenges.GroupBy(c => c.Rarity).OrderBy(g => g.Key))
+                    {
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                            <div class="rarity-group-header">
+                                <FluentBadge Appearance="BadgeAppearance.Filled" Size="BadgeSize.Medium" Style="@GetRarityBadgeStyle(rarityGroup.Key)">@rarityGroup.Key</FluentBadge>
+                                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                                    @rarityGroup.Count() @(rarityGroup.Count() is 1 ? "challenge" : "challenges")
+                                </FluentText>
+                            </div>
+
+                            @foreach (var challenge in rarityGroup)
+                            {
+                                var description = GetChallengeDisplayDescription(challenge.Translations, challenge.TotalThreshold);
+                                <FluentCard Style="@(challenge.IsEnabled ? "padding: 14px 16px;" : "padding: 14px 16px; opacity: 0.7;")">
+                                    <div class="item-card-row">
+                                        <div class="item-card-info">
+                                            <div class="item-card-title-row">
+                                                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size300">@GetChallengeDisplayTitle(challenge.Translations, challenge.Category)</FluentText>
+                                                <FluentBadge Appearance="BadgeAppearance.Filled" Size="BadgeSize.Small" Style="@GetRarityBadgeStyle(challenge.Rarity)">@challenge.Rarity</FluentBadge>
+                                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Size="BadgeSize.Small">@challenge.Category</FluentBadge>
+                                                <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@challenge.ObjectiveType</FluentBadge>
+                                                @if (!challenge.IsEnabled)
+                                                {
+                                                    <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">Disabled</FluentBadge>
+                                                }
+                                            </div>
+
+                                            @if (!string.IsNullOrWhiteSpace(description))
+                                            {
+                                                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                                                    @description
+                                                </FluentText>
+                                            }
+
+                                            <div class="item-card-meta">
+                                                <span>Threshold: <strong>@challenge.TotalThreshold</strong></span>
+                                                <span>Weight: <strong>@challenge.Weight</strong></span>
+                                                @if (!string.IsNullOrWhiteSpace(challenge.ObjectiveMetadata))
+                                                {
+                                                    <span>Filter: <code>@challenge.ObjectiveMetadata</code></span>
+                                                }
+                                                <span>Rewards: <strong>@FormatRewardsSummary(challenge.Rewards)</strong></span>
+                                            </div>
+                                        </div>
+
+                                        <div class="item-card-actions">
+                                            <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(HasPermission(Permissions.EditSeasonsAndChallenges) ? (Icon)new Icons.Regular.Size16.Edit() : new Icons.Regular.Size16.Eye())" OnClick='() => Navigation.NavigateTo($"/Challenges/Tappable/{challenge.Id}")'>
+                                                @(HasPermission(Permissions.EditSeasonsAndChallenges) ? "Edit" : "View")
+                                            </FluentButton>
+
+                                            @if (HasPermission(Permissions.EditSeasonsAndChallenges))
+                                            {
+                                                <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" OnClick="@(() => DeleteTappableAsync(challenge))">
+                                                    Delete
+                                                </FluentButton>
+                                            }
+                                        </div>
+                                    </div>
+                                </FluentCard>
+                            }
+                        </FluentStack>
+                    }
+                </FluentStack>
+            }
+        }
+        else if (activeTab is ChallengeTab.DailyLogin)
+        {
+            <DailyLoginBoardEditor Config="dailyLoginConfig" CanEdit="@HasPermission(Permissions.EditSeasonsAndChallenges)" OnSaved="HandleDailyLoginSaved" />
+        }
     }
 </FluentStack>
 
@@ -264,6 +442,9 @@
 
     private List<SeasonPreviewDto> seasons = [];
     private List<JournalChallengeDto> journalChallenges = [];
+    private List<DailyChallengeDto> dailyChallenges = [];
+    private List<TappableChallengeDto> tappableChallenges = [];
+    private DailyLoginConfigDto? dailyLoginConfig;
     private Dictionary<string, JournalGroupDto> journalGroupsByName = new(StringComparer.OrdinalIgnoreCase);
 
     private Guid? disablingSeasonId;
@@ -274,6 +455,18 @@
         if (string.Equals(Tab, "journal", StringComparison.OrdinalIgnoreCase))
         {
             activeTab = ChallengeTab.Journal;
+        }
+        else if (string.Equals(Tab, "daily", StringComparison.OrdinalIgnoreCase))
+        {
+            activeTab = ChallengeTab.Daily;
+        }
+        else if (string.Equals(Tab, "tappable", StringComparison.OrdinalIgnoreCase))
+        {
+            activeTab = ChallengeTab.Tappable;
+        }
+        else if (string.Equals(Tab, "daily-login", StringComparison.OrdinalIgnoreCase))
+        {
+            activeTab = ChallengeTab.DailyLogin;
         }
 
         AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
@@ -322,9 +515,12 @@
             var versionTask = Http.GetFromJsonAsync<ChallengesVersionInfo>("api/challenges/data/version");
             var seasonsTask = Http.GetFromJsonAsync<List<SeasonPreviewDto>>("api/seasons");
             var journalTask = Http.GetFromJsonAsync<List<JournalChallengeDto>>("api/challenges/journal");
+            var dailyTask = Http.GetFromJsonAsync<List<DailyChallengeDto>>("api/challenges/daily");
+            var tappableTask = Http.GetFromJsonAsync<List<TappableChallengeDto>>("api/challenges/tappable");
+            var dailyLoginResponseTask = Http.GetAsync("api/challenges/daily-login");
             var groupsTask = Http.GetFromJsonAsync<List<JournalGroupDto>>("api/catalog/journal-groups");
 
-            await Task.WhenAll(versionTask, seasonsTask, journalTask, groupsTask);
+            await Task.WhenAll(versionTask, seasonsTask, journalTask, dailyTask, tappableTask, dailyLoginResponseTask, groupsTask);
 
             var versionInfo = await versionTask;
             if (versionInfo is not null)
@@ -337,6 +533,13 @@
 
             seasons = await seasonsTask ?? [];
             journalChallenges = await journalTask ?? [];
+            dailyChallenges = await dailyTask ?? [];
+            tappableChallenges = await tappableTask ?? [];
+
+            using var dailyLoginResponse = await dailyLoginResponseTask;
+            dailyLoginConfig = dailyLoginResponse.IsSuccessStatusCode
+                ? await dailyLoginResponse.Content.ReadFromJsonAsync<DailyLoginConfigDto>()
+                : null;
 
             var groups = await groupsTask ?? [];
             journalGroupsByName = groups.ToDictionary(group => group.Name, StringComparer.OrdinalIgnoreCase);
@@ -562,12 +765,100 @@
         return first?.Title ?? $"{challenge.Category} challenge";
     }
 
-    private static string GetJournalDisplayDescription(JournalChallengeDto challenge)
+    private async Task DeleteDailyAsync(DailyChallengeDto challenge)
+    {
+        var title = GetChallengeDisplayTitle(challenge.Translations, challenge.Category);
+        var result = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Delete Daily Challenge",
+            Message = $"Are you sure you want to delete <strong>{WebUtility.HtmlEncode(title)}</strong>?<br />This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Error,
+            PrimaryButton = "Delete",
+            SecondaryButton = "Cancel",
+        });
+
+        if (result.Cancelled)
+        {
+            return;
+        }
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"api/challenges/daily/{challenge.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadDataAsync();
+                await NotificationService.ShowSuccessToastAsync($"Deleted daily challenge '{title}'.");
+            }
+            else
+            {
+                await NotificationService.ShowErrorToastAsync("Failed to delete daily challenge.");
+            }
+        }
+        catch (Exception exception)
+        {
+            await NotificationService.ShowErrorToastAsync($"Error: {exception.Message}");
+        }
+    }
+
+    private async Task DeleteTappableAsync(TappableChallengeDto challenge)
+    {
+        var title = GetChallengeDisplayTitle(challenge.Translations, challenge.Category);
+        var result = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Delete Tappable Challenge",
+            Message = $"Are you sure you want to delete <strong>{WebUtility.HtmlEncode(title)}</strong>?<br />This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Error,
+            PrimaryButton = "Delete",
+            SecondaryButton = "Cancel",
+        });
+
+        if (result.Cancelled)
+        {
+            return;
+        }
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"api/challenges/tappable/{challenge.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadDataAsync();
+                await NotificationService.ShowSuccessToastAsync($"Deleted tappable challenge '{title}'.");
+            }
+            else
+            {
+                await NotificationService.ShowErrorToastAsync("Failed to delete tappable challenge.");
+            }
+        }
+        catch (Exception exception)
+        {
+            await NotificationService.ShowErrorToastAsync($"Error: {exception.Message}");
+        }
+    }
+
+    private void HandleDailyLoginSaved(DailyLoginConfigDto saved)
+        => dailyLoginConfig = saved;
+
+    private static string GetChallengeDisplayTitle(IReadOnlyDictionary<string, JournalChallengeTranslationDto> translations, string fallbackCategory)
+    {
+        if (translations.TryGetValue("en_US", out var english) && !string.IsNullOrWhiteSpace(english.Title))
+        {
+            return english.Title;
+        }
+
+        var first = translations.Values.FirstOrDefault(translation => !string.IsNullOrWhiteSpace(translation.Title));
+        return first?.Title ?? $"{fallbackCategory} challenge";
+    }
+
+    private static string GetChallengeDisplayDescription(IReadOnlyDictionary<string, JournalChallengeTranslationDto> translations, int totalThreshold)
     {
         JournalChallengeTranslationDto? translation = null;
-        if (!challenge.Translations.TryGetValue("en_US", out translation))
+        if (!translations.TryGetValue("en_US", out translation))
         {
-            translation = challenge.Translations.Values.FirstOrDefault();
+            translation = translations.Values.FirstOrDefault();
         }
 
         if (translation is null)
@@ -575,13 +866,27 @@
             return string.Empty;
         }
 
-        if (challenge.TotalThreshold > 1 && !string.IsNullOrWhiteSpace(translation.DescriptionMultiple))
+        if (totalThreshold > 1 && !string.IsNullOrWhiteSpace(translation.DescriptionMultiple))
         {
-            return translation.DescriptionMultiple.Replace("%d", challenge.TotalThreshold.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            return translation.DescriptionMultiple.Replace("%d", totalThreshold.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         }
 
         return translation.Description ?? string.Empty;
     }
+
+    private static string GetRarityBadgeStyle(ChallengeRarityDto rarity)
+        => rarity switch
+        {
+            ChallengeRarityDto.Common => "background-color: #6c757d; color: #ffffff;",
+            ChallengeRarityDto.Uncommon => "background-color: #198754; color: #ffffff;",
+            ChallengeRarityDto.Rare => "background-color: #0d6efd; color: #ffffff;",
+            ChallengeRarityDto.Epic => "background-color: #6f42c1; color: #ffffff;",
+            ChallengeRarityDto.Legendary => "background-color: #e69500; color: #111111;",
+            _ => "background-color: #6c757d; color: #ffffff;",
+        };
+
+    private static string GetJournalDisplayDescription(JournalChallengeDto challenge)
+        => GetChallengeDisplayDescription(challenge.Translations, challenge.TotalThreshold);
 
     private static string FormatRewardsSummary(SeasonRewardsDto rewards)
     {
@@ -674,5 +979,8 @@
     {
         Seasons,
         Journal,
+        Daily,
+        Tappable,
+        DailyLogin,
     }
 }
