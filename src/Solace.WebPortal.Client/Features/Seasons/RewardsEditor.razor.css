@@ -103,11 +103,14 @@
     background: var(--colorNeutralBackground3);
     border: 1px solid var(--colorNeutralStroke1);
     color: var(--colorNeutralForeground1);
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .persona-guid {
     font-family: monospace;
     font-size: 0.75rem;
+    word-break: break-all;
 }
 
 .persona-remove-btn {
@@ -126,12 +129,13 @@
 
 .persona-add-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
 }
 
 @media (max-width: 520px) {
     .rewards-numbers-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

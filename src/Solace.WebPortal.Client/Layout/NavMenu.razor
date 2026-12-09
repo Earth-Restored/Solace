@@ -5,6 +5,10 @@
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthStateProvider
 
+<a href="/" class="nav-brand-link" title="Solace WebPortal">
+    <img class="nav-brand-logo" src="/banner.png" alt="Solace" />
+</a>
+
 <FluentNav Id="main-menu" Width="260px" Style="padding-top: 8px; height: 100%;">
     <FluentNavItem Href="/" Match="NavLinkMatch.All" IconRest="@(new Icons.Regular.Size20.Home())" IconActive="@(new Icons.Filled.Size20.Home())">
         Home

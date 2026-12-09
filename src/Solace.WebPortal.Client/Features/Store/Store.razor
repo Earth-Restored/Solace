@@ -73,12 +73,15 @@
                 var isExpanded = expandedTabIndices.Contains(tabIndex);
 
                 <FluentCard Style="width: 100%; padding: 0; overflow: hidden;">
-                    <div class="tab-header" @onclick="() => ToggleTab(tabIndex)">
+                    <div class="tab-header @(isExpanded ? "expanded" : string.Empty)" @onclick="() => ToggleTab(tabIndex)">
                         <div class="tab-header-left">
                             <FluentIcon Value="@(isExpanded ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
                             <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">#@tabIndex</FluentBadge>
                             <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">@tab.TabId</FluentText>
-                            <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@tabItems.Count @(tabItems.Count == 1 ? "item" : "items")</FluentBadge>
+                            @if (!isExpanded)
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@tabItems.Count @(tabItems.Count == 1 ? "item" : "items")</FluentBadge>
+                            }
                         </div>
 
                         <div class="tab-header-actions" @onclick:stopPropagation="true">

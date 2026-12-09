@@ -36,6 +36,38 @@ fluent-card {
     box-sizing: border-box;
 }
 
+/* Mobile nav flyout brand logo (synced with FluentLayout [mobile] state) */
+.nav-brand-link {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .nav-brand-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 14px 16px 10px 16px;
+        border-bottom: 1px solid var(--colorNeutralStroke2);
+        text-decoration: none;
+    }
+}
+
+fluent-drawer[hamburger] .nav-brand-link,
+.fluent-layout[mobile] .nav-brand-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 16px 10px 16px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+    text-decoration: none;
+}
+
+.nav-brand-logo {
+    max-width: 180px;
+    height: auto;
+    object-fit: contain;
+}
+
 #blazor-error-ui {
     background: var(--colorStatusWarningBackground1, #fff4ce);
     color: var(--colorNeutralForeground1, #242424);

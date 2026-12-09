@@ -22,12 +22,20 @@
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     gap: 16px;
     align-items: start;
+    width: 100%;
+    min-width: 0;
+}
+
+.editor-grid > * {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .field-group {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
 }
 
 .field-label {
@@ -43,6 +51,9 @@
 
 .fluent-native-select {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 6px 10px;
     font-size: 0.875rem;
     border: 1px solid var(--colorNeutralStroke1);
@@ -121,15 +132,14 @@
 
 @media (max-width: 960px) {
     .editor-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
 @media (max-width: 600px) {
-
     .settings-row,
     .two-col-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .switch-align {

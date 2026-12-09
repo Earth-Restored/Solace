@@ -36,6 +36,14 @@
     padding: 0.75rem 1.5rem;
     width: 100%;
     min-height: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+@media (max-width: 600px) {
+    .content {
+        padding: 0.75rem 0.75rem;
+    }
 }
 
 #blazor-error-ui {

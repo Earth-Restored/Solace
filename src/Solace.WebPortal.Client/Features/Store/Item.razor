@@ -89,45 +89,26 @@
                             }
                             else
                             {
-                                <div class="translations-table-wrap">
-                                    <table class="translations-table">
-                                        <thead>
-                                            <tr>
-                                                <th style="width: 24%;">Language</th>
-                                                <th style="width: 34%;">Title</th>
-                                                <th style="width: 36%;">Description</th>
+                                <div class="translation-cards">
+                                    @foreach (var languageCode in ActiveTranslationCodes)
+                                    {
+                                        <div class="translation-card">
+                                            <div class="translation-card-header">
+                                                <div class="lang-cell">
+                                                    <span>@GetLanguageDisplayName(languageCode)</span>
+                                                    <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@languageCode</FluentBadge>
+                                                </div>
                                                 @if (HasPermission(Permissions.EditStore))
                                                 {
-                                                    <th style="width: 6%;"></th>
+                                                    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove Translation" aria-label="Remove Translation" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => RemoveLanguageTranslation(languageCode))" />
                                                 }
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach (var languageCode in ActiveTranslationCodes)
-                                            {
-                                                <tr>
-                                                    <td>
-                                                        <div class="lang-cell">
-                                                            <span>@GetLanguageDisplayName(languageCode)</span>
-                                                            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@languageCode</FluentBadge>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <FluentTextInput Value="@GetTranslation(Model.TitleTranslations, languageCode)" ValueChanged="@(v => SetTranslation(Model.TitleTranslations, languageCode, v))" Placeholder="Title..." ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
-                                                    </td>
-                                                    <td>
-                                                        <FluentTextInput Value="@GetTranslation(Model.DescriptionTranslations, languageCode)" ValueChanged="@(v => SetTranslation(Model.DescriptionTranslations, languageCode, v))" Placeholder="Description..." ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
-                                                    </td>
-                                                    @if (HasPermission(Permissions.EditStore))
-                                                    {
-                                                        <td style="text-align: center;">
-                                                            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove Translation" aria-label="Remove Translation" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => RemoveLanguageTranslation(languageCode))" />
-                                                        </td>
-                                                    }
-                                                </tr>
-                                            }
-                                        </tbody>
-                                    </table>
+                                            </div>
+                                            <div class="translation-fields-grid">
+                                                <FluentTextInput Label="Title" Value="@GetTranslation(Model.TitleTranslations, languageCode)" ValueChanged="@(v => SetTranslation(Model.TitleTranslations, languageCode, v))" Placeholder="Title..." ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                                <FluentTextInput Label="Description" Value="@GetTranslation(Model.DescriptionTranslations, languageCode)" ValueChanged="@(v => SetTranslation(Model.DescriptionTranslations, languageCode, v))" Placeholder="Description..." ReadOnly="@(!HasPermission(Permissions.EditStore))" Style="width: 100%;" />
+                                            </div>
+                                        </div>
+                                    }
                                 </div>
                             }
                         }

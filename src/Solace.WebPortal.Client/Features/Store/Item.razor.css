@@ -78,30 +78,34 @@
     font-size: 0.875rem;
 }
 
-.translations-table-wrap {
-    overflow-x: auto;
-    border: 1px solid var(--colorNeutralStroke2);
+.translation-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.translation-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
     border-radius: var(--borderRadiusMedium);
     background: var(--colorNeutralBackground2);
+    border: 1px solid var(--colorNeutralStroke2);
+    min-width: 0;
 }
 
-.translations-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.875rem;
+.translation-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
 }
 
-.translations-table th {
-    text-align: left;
-    padding: 8px 10px;
-    font-weight: 600;
-    color: var(--colorNeutralForeground3);
-    border-bottom: 1px solid var(--colorNeutralStroke2);
-}
-
-.translations-table td {
-    padding: 8px 10px;
-    vertical-align: middle;
+.translation-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
 }
 
 .lang-cell {
@@ -110,6 +114,7 @@
     align-items: center;
     gap: 6px;
     font-weight: 600;
+    font-size: 0.875rem;
 }
 
 .picker-field {
@@ -183,7 +188,8 @@
 }
 
 @media (max-width: 768px) {
-    .three-col-grid {
-        grid-template-columns: 1fr;
+    .three-col-grid,
+    .translation-fields-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
