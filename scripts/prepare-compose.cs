@@ -108,6 +108,8 @@ string[] fallbackProjects =
 
 var staticDefaults = new Dictionary<string, string>(StringComparer.Ordinal)
 {
+    { "APISERVER_CHALLENGES_RESETDAILYLOGINSTREAKONMISSEDDAY", "true" },
+    { "APISERVER_CHALLENGES_TAPPABLECHALLENGEDROPCHANCE", "0.2" },
     { "AUTHSERVER_SKINPACKENCRYPTIONKEY", "EarthRestoredCustomSkinPackKey01" },
     { "CADDY_BINDMOUNT_0", "./Caddyfile" },
     { "CADDY_BINDMOUNT_1", "./certs" },

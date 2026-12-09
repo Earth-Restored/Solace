@@ -97,6 +97,11 @@ internal static class TokenUtils
                         .OfType<ChallengeProgressTokenEF>()
                         .Where(progressToken => progressToken.ProfileId == accountId && progressToken.ChallengeId == challengeCompleteToken.ChallengeId)
                         .ExecuteDeleteAsync(cancellationToken);
+
+                    if (challengeService is not null)
+                    {
+                        await challengeService.OnChallengeCompleteTokenRedeemedAsync(earthDb, accountId, challengeCompleteToken.ChallengeId, currentTime, results, cancellationToken);
+                    }
                 }
 
                 break;

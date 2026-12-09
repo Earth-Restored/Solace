@@ -205,9 +205,19 @@ internal sealed class TappablesController : SolaceControllerBase
         await _earthDb.SaveChangesAsync(cancellationToken);
         var results = new ResultsEF.Builder();
 
+        var awardedTappableChallenge = await _challengeService.TryAwardTappableChallengeAsync(_earthDb, accountId, tappable.Rarity, requestStartedOn, results, cancellationToken);
+        if (awardedTappableChallenge is { } awardedChallenge)
+        {
+            rewards.AddChallenge(awardedChallenge.InstanceId, awardedChallenge.Rarity);
+        }
+
         await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new TappableEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
         await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, _challengeService, cancellationToken: cancellationToken);
-        await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.TappableCollected, null, 1, results, cancellationToken);
+        await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.TappableCollected, null, 1, contextMetadata: tappable.Icon, results, cancellationToken);
+        foreach (var item in tappable.Items)
+        {
+            await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.CollectItem, item.Id, item.Count, results, cancellationToken);
+        }
 
         return TypedResults.Ok(new EarthApiResponse<RedeemTappableResponse>(new(
             new Token(

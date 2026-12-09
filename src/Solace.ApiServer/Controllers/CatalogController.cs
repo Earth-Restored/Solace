@@ -49,7 +49,7 @@ internal sealed class CatalogController : SolaceControllerBase
                 miniFig.Rewards.Level,
                 [.. (miniFig.Rewards.Inventory ?? []).Select(item => new Types.Common.RewardsItem(item.Id, item.Amount))],
                 miniFig.Rewards.Buildplates ?? [],
-                [.. (miniFig.Rewards.Challenges ?? []).Select(challenge => new Types.Common.RewardsChallenge(challenge.Id))],
+                [.. (miniFig.Rewards.Challenges ?? []).Select(challenge => new Types.Common.RewardsChallenge(Types.Common.Rarity.COMMON, challenge.Id))],
                 miniFig.Rewards.PersonaItems ?? [],
                 [.. (miniFig.Rewards.UtilityBlocks ?? []).Select(_ => new Types.Common.RewardsUtilityBlock())]
             ),

@@ -660,6 +660,7 @@ internal sealed partial class SeasonService : IDisposable
                     progress.CurrentCount,
                     challenge.TotalThreshold,
                     ChallengeCategoryEF.Season,
+                    referenceId: null,
                     cancellationToken);
             }
         }

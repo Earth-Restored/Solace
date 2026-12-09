@@ -363,7 +363,7 @@ public sealed partial class SolaceIntegrationTests
                 && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), customChallenge1Id.ToString(), StringComparison.OrdinalIgnoreCase));
             await Assert.That(wireComplete1).IsNotNull();
             await Assert.That(wireComplete1!.Lifetime).IsEqualTo("Persistent");
-            await Assert.That(wireComplete1.ClientProperties.ContainsKey("expirationtime")).IsFalse();
+            await Assert.That(wireComplete1.ClientProperties.ContainsKey("expirationtimeutc")).IsFalse();
 
             var wireProgress1 = craftTokens.FirstOrDefault(t =>
                 t.ClientType == "challenge.progress"

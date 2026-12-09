@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
+using Solace.ApiServer.Services;
 using Solace.ApiServer.Utils;
 using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Player;
 using Solace.StaticData;
 using Effect = Solace.ApiServer.Types.Common.Effect;
@@ -22,12 +24,14 @@ internal sealed partial class BoostsController : SolaceControllerBase
 
     private readonly EarthDbContext _earthDb;
     private readonly Catalog _catalog;
+    private readonly ChallengeService _challengeService;
     private readonly ILogger<BoostsController> _logger;
 
-    public BoostsController(EarthDbContext earthDB, StaticDataProvider staticData, ILogger<BoostsController> logger)
+    public BoostsController(EarthDbContext earthDB, StaticDataProvider staticData, ChallengeService challengeService, ILogger<BoostsController> logger)
     {
         _earthDb = earthDB;
         _catalog = staticData.Catalog;
+        _challengeService = challengeService;
         _logger = logger;
     }
 
@@ -296,6 +300,8 @@ internal sealed partial class BoostsController : SolaceControllerBase
 
         await _earthDb.SaveChangesAsync(cancellationToken);
 
+        await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.UseBoost, itemId, 1, results, cancellationToken);
+
         results.Inventory();
         results.Boosts();
 
@@ -443,6 +449,8 @@ internal sealed partial class BoostsController : SolaceControllerBase
         await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new BoostMiniActivatedEntryEF(accountId, requestStartedOn, MiniFigIdTranslator.ToGuid(productId)), cancellationToken);
 
         await _earthDb.SaveChangesAsync(cancellationToken);
+
+        await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.UseBoost, itemId, 1, results, cancellationToken);
 
         results.Boosts();
         results.Profile(profileChanged);

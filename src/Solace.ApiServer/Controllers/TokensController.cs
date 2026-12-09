@@ -57,6 +57,9 @@ internal sealed class TokensController : SolaceControllerBase
             results.Challenges();
         }
 
+        var dailyOrSignInChanged = await _challengeService.EnsureDailyAndSignInChallengesAsync(_earthDb, accountId, results, cancellationToken);
+        var hasUpdates = tokensChanged || dailyOrSignInChanged;
+
         var tokens = _earthDb.Tokens
             .AsNoTracking()
             .Where(token => token.ProfileId == accountId)
@@ -66,7 +69,7 @@ internal sealed class TokensController : SolaceControllerBase
             .Select(token => new KeyValuePair<Guid, Token>(token.TokenId, TokenToApiResponse(token)))
             .ToDictionaryAsync(cancellationToken: cancellationToken);
 
-        if (tokensChanged)
+        if (hasUpdates)
         {
             var updates = new EarthUpdatesResponse(await results.BuildAsync(_earthDb, accountId, cancellationToken));
             return TypedResults.Ok(new EarthApiResponse<TokensResponse>(new(tokensDictionary), updates));
@@ -118,7 +121,7 @@ internal sealed class TokensController : SolaceControllerBase
                 break;
             case ChallengeProgressTokenEF challengeProgress:
                 properties["challengeid"] = challengeProgress.ChallengeId.ToString();
-                properties["challengereferenceid"] = challengeProgress.ChallengeId.ToString();
+                properties["challengereferenceid"] = (challengeProgress.ReferenceId != Guid.Empty ? challengeProgress.ReferenceId : challengeProgress.ChallengeId).ToString();
                 properties["category"] = challengeProgress.Category.ToString().ToLowerInvariant();
                 properties["currentcount"] = challengeProgress.CurrentCount;
                 properties["previouscount"] = challengeProgress.PreviousCount;
@@ -132,7 +135,7 @@ internal sealed class TokensController : SolaceControllerBase
                 properties["challengeid"] = challengeComplete.ChallengeId.ToString();
                 if (challengeComplete.ExpirationTime.HasValue)
                 {
-                    properties["expirationtime"] = challengeComplete.ExpirationTime.Value.ToString("O");
+                    properties["expirationtimeutc"] = challengeComplete.ExpirationTime.Value.ToString("O");
                 }
 
                 break;

@@ -1,5 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Solace.ApiServer.Types.Common;
 
 internal sealed record RewardsChallenge(
-    Guid Id
+    Rarity Rarity,
+    Guid ChallengeId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ChallengeToRemoveId = null
 );
