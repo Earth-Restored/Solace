@@ -25,7 +25,7 @@
             <FluentDivider Style="width: 100%;" />
             <FluentValidationSummary role="alert" />
 
-            <FluentTextInput Name="Input.Name" Id="Input.Name" @bind-Value="Input.Name" Required="true" Label="Passkey name" Placeholder="My passkey" Style="width: 100%;" />
+            <FluentTextInput Name="Input.Name" Id="Input.Name" @bind-Value="Input.Name" Required="true" MaxLength="200" Label="Passkey name" Placeholder="My passkey" Style="width: 100%;" />
             <ValidationMessage For="() => Input.Name" />
 
             <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Continue</FluentButton>

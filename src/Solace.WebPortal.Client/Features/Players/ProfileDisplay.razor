@@ -94,9 +94,9 @@ else
                                 <EditForm Model="@UsernameModel" OnValidSubmit="UpdateUsername" style="width: 100%;">
                                     <DataAnnotationsValidator />
                                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                                        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center" Width="100%">
-                                            <div style="flex: 1;">
-                                                <FluentTextInput @bind-Value="UsernameModel.Username" Placeholder="New Username" Style="width: 100%;" />
+                                        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center" Wrap="true" Width="100%">
+                                            <div style="flex: 1; min-width: 140px;">
+                                                <FluentTextInput @bind-Value="UsernameModel.Username" Placeholder="New Username" MinLength="@AccountConstants.UsernameLengthMin" MaxLength="@AccountConstants.UsernameLengthMax" Style="width: 100%;" />
                                             </div>
                                             <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small">
                                                 Save
@@ -305,6 +305,9 @@ else
 
     [Parameter, EditorRequired]
     public bool DisplayOwner { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnUsernameChanged { get; set; }
 
     public sealed class ChangeUsernameForm
     {
@@ -553,6 +556,7 @@ else
             {
                 PlayerAccount.Username = UsernameModel.Username;
                 IsChangingUsername = false;
+                await OnUsernameChanged.InvokeAsync(UsernameModel.Username);
                 await NotificationService.ShowSuccessToastAsync("Player username updated successfully.");
             }
             else

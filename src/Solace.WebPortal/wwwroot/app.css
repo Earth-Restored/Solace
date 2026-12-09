@@ -29,6 +29,13 @@ fluent-badge {
     width: max-content;
 }
 
+/* Prevent FluentCard from expanding past viewport width inside flex/grid containers */
+fluent-card {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
 #blazor-error-ui {
     background: var(--colorStatusWarningBackground1, #fff4ce);
     color: var(--colorNeutralForeground1, #242424);

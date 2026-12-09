@@ -2,30 +2,25 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 12px 16px;
     padding: 12px 16px 0 16px;
     background: var(--colorNeutralBackground2);
     border-bottom: 1px solid var(--colorNeutralStroke1);
 }
 
-.profiles-header-left {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 16px;
-}
-
-.profiles-header-left ::deep .profiles-title {
+.profiles-header ::deep .profiles-title {
     margin-bottom: 10px;
+    white-space: nowrap;
 }
 
 .profiles-tabs {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: flex-end;
     gap: 4px;
     margin-bottom: -1px;
+    overflow-x: auto;
+    max-width: 100%;
 }
 
 .profile-tab {
@@ -42,6 +37,8 @@
     cursor: pointer;
     font-size: var(--fontSizeBase300);
     line-height: 1.4;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
@@ -71,6 +68,7 @@
 }
 
 .profiles-header-actions {
+    margin-left: auto;
     align-self: center;
     padding-bottom: 10px;
 }
@@ -78,4 +76,31 @@
 .profiles-body {
     padding: 20px;
     background: var(--colorNeutralBackground1);
+}
+
+@media (max-width: 768px) {
+    .profiles-header {
+        align-items: center;
+        row-gap: 10px;
+    }
+
+    .profiles-header ::deep .profiles-title {
+        order: 1;
+        margin-bottom: 0;
+    }
+
+    .profiles-header-actions {
+        order: 2;
+        padding-bottom: 0;
+    }
+
+    .profiles-tabs {
+        order: 3;
+        flex-basis: 100%;
+        width: 100%;
+    }
+
+    .profiles-body {
+        padding: 14px;
+    }
 }

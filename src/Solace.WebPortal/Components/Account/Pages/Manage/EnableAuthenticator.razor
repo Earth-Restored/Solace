@@ -57,7 +57,7 @@ else
                     <EditForm Model="Input" FormName="send-code" OnValidSubmit="OnValidSubmitAsync" method="post">
                         <DataAnnotationsValidator />
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                            <FluentTextInput Name="Input.Code" Id="Input.Code" @bind-Value="Input.Code" AutoComplete="off" Label="Verification Code" Placeholder="Enter the code" Style="width: 100%;" />
+                            <FluentTextInput Name="Input.Code" Id="Input.Code" @bind-Value="Input.Code" AutoComplete="off" MinLength="6" MaxLength="7" Label="Verification Code" Placeholder="Enter the code" Style="width: 100%;" />
                             <ValidationMessage For="() => Input.Code" />
                             <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Verify</FluentButton>
                             <FluentValidationSummary role="alert" />

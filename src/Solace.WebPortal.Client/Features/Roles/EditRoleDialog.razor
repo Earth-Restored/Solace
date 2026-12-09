@@ -16,10 +16,10 @@
             <FluentCard Style="width: 100%; padding: 16px; background: var(--colorNeutralBackground2);">
                 <FluentGrid Spacing="3" Style="width: 100%;">
                     <FluentGridItem xs="12" sm="7">
-                        <FluentTextInput Label="Role Name" @bind-Value="_name" Disabled="@(!CanEditMetadata || _isSubmitting)" Placeholder="Enter role name..." Style="width: 100%;" />
+                        <FluentTextInput Label="Role Name" @bind-Value="_name" MinLength="1" MaxLength="256" Disabled="@(!CanEditMetadata || _isSubmitting)" Placeholder="Enter role name..." Style="width: 100%;" />
                     </FluentGridItem>
                     <FluentGridItem xs="12" sm="5">
-                        <FluentTextInput Label="Badge Color" @bind-Value="_color" Disabled="@(!CanEditMetadata || _isSubmitting)" Style="width: 100%; font-family: monospace; text-transform: uppercase;">
+                        <FluentTextInput Label="Badge Color" @bind-Value="_color" MaxLength="7" Disabled="@(!CanEditMetadata || _isSubmitting)" Style="width: 100%; font-family: monospace; text-transform: uppercase;">
                             <StartTemplate>
                                 <input type="color" class="role-color-picker" @bind="_color" disabled="@(!CanEditMetadata || _isSubmitting)" />
                             </StartTemplate>

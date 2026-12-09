@@ -17,10 +17,10 @@
         {
             <FluentGrid Spacing="3" Style="width: 100%;">
                 <FluentGridItem xs="12" sm="6">
-                    <FluentTextInput Label="Username" @bind-Value="_userName" Disabled="@(IsReadOnly || _isSubmitting)" Style="width: 100%;" />
+                    <FluentTextInput Label="Username" @bind-Value="_userName" MaxLength="256" Disabled="@(IsReadOnly || _isSubmitting)" Style="width: 100%;" />
                 </FluentGridItem>
                 <FluentGridItem xs="12" sm="6">
-                    <FluentTextInput Label="Email" TextInputType="TextInputType.Email" @bind-Value="_email" Disabled="@(IsReadOnly || _isSubmitting)" Style="width: 100%;" />
+                    <FluentTextInput Label="Email" TextInputType="TextInputType.Email" @bind-Value="_email" MaxLength="256" Disabled="@(IsReadOnly || _isSubmitting)" Style="width: 100%;" />
                 </FluentGridItem>
             </FluentGrid>
 
@@ -31,7 +31,7 @@
                         <FluentText Weight="TextWeight.Semibold">
                             Reset Password <span style="font-weight: normal; color: var(--colorNeutralForeground3);">(Leave blank to keep current)</span>
                         </FluentText>
-                        <PasswordInput @bind-Value="_newPassword" Placeholder="Enter new password..." AutoComplete="new-password" Style="width: 100%;" />
+                        <PasswordInput @bind-Value="_newPassword" MinLength="6" MaxLength="100" Placeholder="Enter new password..." AutoComplete="new-password" Style="width: 100%;" />
                     </FluentStack>
                 </FluentCard>
             }

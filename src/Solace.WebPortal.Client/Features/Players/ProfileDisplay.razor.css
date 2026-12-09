@@ -12,6 +12,13 @@
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     gap: 16px;
     align-items: stretch;
+    width: 100%;
+    min-width: 0;
+}
+
+.profile-top-grid>* {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .card-section-header {
@@ -30,27 +37,32 @@
     border-radius: var(--borderRadiusMedium);
     background: var(--colorNeutralBackground2);
     border: 1px solid var(--colorNeutralStroke2);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .info-row-text {
     display: flex;
     align-items: baseline;
     gap: 6px;
+    flex: 1;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .info-label {
     font-size: 0.85rem;
     color: var(--colorNeutralForeground3);
+    flex-shrink: 0;
 }
 
 .info-value {
     color: var(--colorNeutralForeground1);
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .stats-overview {
@@ -189,6 +201,6 @@
 
 @media (max-width: 768px) {
     .profile-top-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

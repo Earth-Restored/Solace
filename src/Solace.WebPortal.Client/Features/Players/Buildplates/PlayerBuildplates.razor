@@ -93,7 +93,7 @@ else
                                 </div>
                             }
 
-                            <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
+                            <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
 
                             <div class="bp-meta-row">
                                 <div class="bp-meta-item">

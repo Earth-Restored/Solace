@@ -34,29 +34,27 @@
 
         <FluentCard Style="width: 100%; padding: 0; overflow: hidden;">
             <div class="profiles-header">
-                <div class="profiles-header-left">
-                    <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Bold" Class="profiles-title">
-                        My Profiles
-                    </FluentText>
+                <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Bold" Class="profiles-title">
+                    My Profiles
+                </FluentText>
 
-                    <div class="profiles-tabs" role="tablist">
-                        @foreach (var profile in profiles)
-                        {
-                            var isSelected = selectedProfile?.Id == profile.Id;
-                            var displayName = string.IsNullOrWhiteSpace(profile.Username) ? "Unnamed Profile" : profile.Username;
+                <div class="profiles-tabs" role="tablist">
+                    @foreach (var profile in profiles)
+                    {
+                        var isSelected = selectedProfile?.Id == profile.Id;
+                        var displayName = string.IsNullOrWhiteSpace(profile.Username) ? "Unnamed Profile" : profile.Username;
 
-                            <button type="button" role="tab" aria-selected="@isSelected" class="profile-tab @(isSelected ? "active" : "")" @onclick="@(() => SelectProfile(profile))">
-                                <span>@displayName</span>
+                        <button type="button" role="tab" aria-selected="@isSelected" class="profile-tab @(isSelected ? "active" : "")" @onclick="@(() => SelectProfile(profile))">
+                            <span>@displayName</span>
 
-                                @if (isSelected)
-                                {
-                                    <span class="profile-tab-delete" role="button" title="Delete Profile" aria-label="Delete Profile" @onclick="@(() => DeleteProfileAsync(profile))" @onclick:stopPropagation="true">
-                                        <FluentIcon Value="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" />
-                                    </span>
-                                }
-                            </button>
-                        }
-                    </div>
+                            @if (isSelected)
+                            {
+                                <span class="profile-tab-delete" role="button" title="Delete Profile" aria-label="Delete Profile" @onclick="@(() => DeleteProfileAsync(profile))" @onclick:stopPropagation="true">
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" />
+                                </span>
+                            }
+                        </button>
+                    }
                 </div>
 
                 @if (profiles.Count < 3)
@@ -73,7 +71,7 @@
                 @if (selectedProfile is not null)
                 {
                     <div class="profile-view-container" style="width: 100%;">
-                        <Solace.WebPortal.Client.Features.Players.ProfileDisplay @key="selectedProfile.Id" ProfileId="@selectedProfile.Id" DisplayOwner="false" />
+                        <Solace.WebPortal.Client.Features.Players.ProfileDisplay @key="selectedProfile.Id" ProfileId="@selectedProfile.Id" DisplayOwner="false" OnUsernameChanged="HandleUsernameChanged" />
                     </div>
                 }
                 else if (profiles.Count == 0)
@@ -131,6 +129,23 @@
     private void SelectProfile(ProfileDto profile)
     {
         selectedProfile = profile;
+    }
+
+    private void HandleUsernameChanged(string newUsername)
+    {
+        if (selectedProfile is null)
+        {
+            return;
+        }
+
+        var updated = selectedProfile with { Username = newUsername };
+        var index = profiles.FindIndex(p => p.Id == selectedProfile.Id);
+        if (index >= 0)
+        {
+            profiles[index] = updated;
+        }
+
+        selectedProfile = updated;
     }
 
     private async Task OpenCreateDialogAsync()

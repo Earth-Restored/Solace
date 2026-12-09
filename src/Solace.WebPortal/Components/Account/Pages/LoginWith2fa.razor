@@ -25,7 +25,7 @@
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
             <FluentValidationSummary role="alert" />
 
-            <FluentTextInput Name="Input.TwoFactorCode" Id="Input.TwoFactorCode" @bind-Value="Input.TwoFactorCode" AutoComplete="off" Label="Authenticator code" Style="width: 100%;" />
+            <FluentTextInput Name="Input.TwoFactorCode" Id="Input.TwoFactorCode" @bind-Value="Input.TwoFactorCode" AutoComplete="off" MinLength="6" MaxLength="7" Label="Authenticator code" Style="width: 100%;" />
             <ValidationMessage For="() => Input.TwoFactorCode" />
 
             <FluentCheckbox Name="Input.RememberMachine" @bind-Value="Input.RememberMachine" Label="Remember this machine" />
