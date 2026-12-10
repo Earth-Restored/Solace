@@ -11,56 +11,55 @@
 
 <PageTitle>Manage your passkeys</PageTitle>
 
-<h3>Manage your passkeys</h3>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 640px;">
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Manage your passkeys</FluentText>
 
-<StatusMessage Message="@message" />
+    <StatusMessage Message="@message" />
 
-@if (currentPasskeys is { Count: > 0 })
-{
-    <table class="table">
-        <tbody>
+    @if (currentPasskeys is { Count: > 0 })
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
             @foreach (var passkey in currentPasskeys)
             {
-                <tr>
-                    <td>
-                        <div>@PasskeyAuthenticators.GetDisplayName(passkey)</div>
-                        <small class="text-muted">Created @passkey.CreatedAt.UtcDateTime.ToString("MMM d, yyyy") (UTC)</small>
-                    </td>
-                    <td>
-                        @{
-                            var credentialId = Base64Url.EncodeToString(passkey.CredentialId);
-                        }
+                var credentialId = Base64Url.EncodeToString(passkey.CredentialId);
+                <FluentCard Style="padding: 12px 16px;">
+                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Wrap="true" HorizontalGap="12px" VerticalGap="8px" Width="100%">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
+                            <FluentText Weight="TextWeight.Semibold">@PasskeyAuthenticators.GetDisplayName(passkey)</FluentText>
+                            <FluentText Size="TextSize.Size200">Created @passkey.CreatedAt.UtcDateTime.ToString("MMM d, yyyy") (UTC)</FluentText>
+                        </FluentStack>
                         <form @formname="@($"update-passkey-{credentialId}")" @onsubmit="UpdatePasskey" method="post">
                             <AntiforgeryToken />
-                            <div>
-                                <input type="hidden" name="CredentialId" value="@credentialId" />
-                                <button type="submit" name="Action" value="rename" class="btn btn-primary" title="Rename this passkey">Rename</button>
-                                <button type="submit" name="Action" value="delete" class="btn btn-danger" title="Remove this passkey from your account">Delete</button>
-                            </div>
+                            <input type="hidden" name="CredentialId" value="@credentialId" />
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+                                <FluentButton Type="ButtonType.Submit" Name="Action" Value="rename" Appearance="ButtonAppearance.Primary" Title="Rename this passkey">Rename</FluentButton>
+                                <FluentButton Type="ButtonType.Submit" Name="Action" Value="delete" BackgroundColor="var(--colorStatusDangerBackground3)" Color="var(--colorNeutralForegroundOnBrand)" Title="Remove this passkey from your account">Delete</FluentButton>
+                            </FluentStack>
                         </form>
-                    </td>
-                </tr>
+                    </FluentStack>
+                </FluentCard>
             }
-        </tbody>
-    </table>
-}
-else
-{
-    <p>No passkeys are registered.</p>
-}
-
-<form @formname="add-passkey" @onsubmit="AddPasskey" method="post">
-    <AntiforgeryToken />
-    @if (currentPasskeys is { Count: >= MaxPasskeyCount })
-    {
-        <p class="text-danger">You have reached the maximum number of allowed passkeys. Please delete one before adding a new one.</p>
+        </FluentStack>
     }
     else
     {
-        <PasskeySubmit Operation="PasskeyOperation.Create" Name="Input" class="btn btn-primary">Add a new passkey</PasskeySubmit>
+        <FluentText>No passkeys are registered.</FluentText>
     }
 
-</form>
+    <form @formname="add-passkey" @onsubmit="AddPasskey" method="post">
+        <AntiforgeryToken />
+        @if (currentPasskeys is { Count: >= MaxPasskeyCount })
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                You have reached the maximum number of allowed passkeys. Please delete one before adding a new one.
+            </FluentMessageBar>
+        }
+        else
+        {
+            <PasskeySubmit Operation="PasskeyOperation.Create" Name="Input" Appearance="ButtonAppearance.Primary">Add a new passkey</PasskeySubmit>
+        }
+    </form>
+</FluentStack>
 
 @code {
     private const int MaxPasskeyCount = 100;

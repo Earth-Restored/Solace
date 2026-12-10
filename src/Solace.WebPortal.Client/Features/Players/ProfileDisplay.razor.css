@@ -1,0 +1,206 @@
+.profile-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 48px 16px;
+}
+
+.profile-top-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 16px;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+}
+
+.profile-top-grid>* {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.card-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground2);
+    border: 1px solid var(--colorNeutralStroke2);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.info-row-text {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.info-label {
+    font-size: 0.85rem;
+    color: var(--colorNeutralForeground3);
+    flex-shrink: 0;
+}
+
+.info-value {
+    color: var(--colorNeutralForeground1);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stats-overview {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.level-ring {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+}
+
+.level-ring-svg {
+    transform: rotate(-90deg);
+    position: absolute;
+    inset: 0;
+}
+
+.level-ring-value {
+    z-index: 1;
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--colorNeutralForeground1);
+}
+
+.stats-bars {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.stat-metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+}
+
+.hp-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--colorStatusDangerForeground1);
+    font-weight: 600;
+}
+
+.hp-bar-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--colorNeutralBackground4);
+    overflow: hidden;
+}
+
+.hp-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--colorStatusDangerBackground3);
+    transition: width 0.25s ease;
+}
+
+.rubies-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: var(--colorNeutralForeground2);
+}
+
+.rubies-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 0.9rem;
+}
+
+.rubies-purchased {
+    color: var(--colorBrandForeground1);
+}
+
+.rubies-earned {
+    color: var(--colorStatusSuccessForeground1);
+}
+
+.skin-preview-box {
+    flex: 1;
+    min-height: 250px;
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground2);
+    border: 1px solid var(--colorNeutralStroke2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+}
+
+.skin-canvas-container {
+    width: 100%;
+    height: 250px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.summary-card-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.summary-card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.season-stats-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+@media (max-width: 768px) {
+    .profile-top-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

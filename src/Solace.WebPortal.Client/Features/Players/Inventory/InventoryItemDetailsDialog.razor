@@ -1,0 +1,275 @@
+@using Solace.WebPortal.Common.Features.Catalog
+@using Solace.WebPortal.Common.Features.Players.Inventory
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody>
+    @if (Slot is not null)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
+                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3); font-family: monospace;">
+                    ID: @Slot.BaseItem.Id
+                </FluentText>
+                @if (Slot.InstanceId is not null)
+                {
+                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3); font-family: monospace;">
+                        Instance ID: @Slot.InstanceId
+                    </FluentText>
+                }
+            </FluentStack>
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                    @_errorMessage
+                </FluentMessageBar>
+            }
+
+            @if (IsEditable)
+            {
+                <div class="edit-bar">
+                    @if (Slot.BaseItem.Stackable)
+                    {
+                        <div class="edit-count-row">
+                            <span class="edit-count-label">Count</span>
+                            <FluentNumberInput aria-label="Count" @bind-Value="_editCount" Min="0" Disabled="@_isBusy" Style="width: 110px;" />
+                            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@_isBusy" Loading="@_isSaving" OnClick="SaveItemChangesAsync">
+                                Save
+                            </FluentButton>
+                        </div>
+                    }
+                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Delete())" Disabled="@_isBusy" Loading="@_isRemoving" OnClick="RemoveItemAsync" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);">
+                        Remove
+                    </FluentButton>
+                </div>
+            }
+
+            <table class="item-details-table">
+                <tbody>
+                    <tr>
+                        <td>Type</td>
+                        <td>@Slot.BaseItem.Type</td>
+                    </tr>
+                    <tr>
+                        <td>Category</td>
+                        <td>@Slot.BaseItem.Category</td>
+                    </tr>
+                    <tr>
+                        <td>Rarity</td>
+                        <td><strong style="color: @GetRarityColor(Slot.BaseItem.Rarity)">@Slot.BaseItem.Rarity</strong></td>
+                    </tr>
+                    <tr>
+                        <td>Stackable</td>
+                        <td>@(Slot.BaseItem.Stackable ? "Yes" : "No")</td>
+                    </tr>
+                    @if (Slot.BaseItem.Stackable && !IsEditable)
+                    {
+                        <tr>
+                            <td>Current Count</td>
+                            <td><strong>@Slot.Count</strong></td>
+                        </tr>
+                    }
+                    <tr>
+                        <td>Primary Use</td>
+                        <td>@Slot.BaseItem.UseType</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            @if (Slot.BaseItem.ToolInfo is { } toolInfo)
+            {
+                <div class="spec-card" style="border-left-color: #e74c3c;">
+                    <div class="spec-card-title">Tool Specs</div>
+                    <p><strong>Block Damage:</strong> @toolInfo.BlockDamage</p>
+                    <p><strong>Mob Damage:</strong> @toolInfo.MobDamage</p>
+                    <p><strong>Durability:</strong> @(toolInfo.MaxWear - Slot.CurrentWear) / @toolInfo.MaxWear (@((int)Slot.HealthPercentage)%)</p>
+                    @if (!string.IsNullOrEmpty(toolInfo.EfficiencyCategory))
+                    {
+                        <p><strong>Efficiency Type:</strong> @toolInfo.EfficiencyCategory</p>
+                    }
+                </div>
+            }
+
+            @if (Slot.BaseItem.BlockInfo is not null)
+            {
+                <div class="spec-card" style="border-left-color: #9b59b6;">
+                    <div class="spec-card-title">Block Specs</div>
+                    <p><strong>Breaking Health:</strong> @Slot.BaseItem.BlockInfo.BreakingHealth</p>
+                    @if (!string.IsNullOrEmpty(Slot.BaseItem.BlockInfo.EfficiencyCategory))
+                    {
+                        <p><strong>Efficiency Category:</strong> @Slot.BaseItem.BlockInfo.EfficiencyCategory</p>
+                    }
+                </div>
+            }
+
+            @if (Slot.BaseItem.ConsumeInfo is not null)
+            {
+                <div class="spec-card" style="border-left-color: #2ecc71;">
+                    <div class="spec-card-title">Consumable Info</div>
+                    <p><strong>Heal Capacity:</strong> +@Slot.BaseItem.ConsumeInfo.Heal HP</p>
+                    @if (Slot.BaseItem.ConsumeInfo.ReturnItemId is not null)
+                    {
+                        <p><strong>Recycled Trash Item:</strong> @Slot.BaseItem.ConsumeInfo.ReturnItemId</p>
+                    }
+                </div>
+            }
+
+            @if (Slot.BaseItem.FuelInfo is not null)
+            {
+                <div class="spec-card" style="border-left-color: #e67e22;">
+                    <div class="spec-card-title">Burn/Fuel Values</div>
+                    <p><strong>Total Burn Time:</strong> @Slot.BaseItem.FuelInfo.BurnTime seconds</p>
+                    <p><strong>Heat generation/s:</strong> @Slot.BaseItem.FuelInfo.HeatPerSecond</p>
+                </div>
+            }
+
+            @if (Slot.BaseItem.BoostInfo is { } boostInfo)
+            {
+                <div class="spec-card" style="border-left-color: #1abc9c;">
+                    <div class="spec-card-title">Active Buff Effects</div>
+                    <p><strong>Buff Name:</strong> @boostInfo.Name</p>
+                    @if (boostInfo.Level is { } boostLevel)
+                    {
+                        <p><strong>Buff Level:</strong> @boostLevel</p>
+                    }
+                    <p><strong>Buff Category:</strong> @boostInfo.Type</p>
+                    <p><strong>Duration:</strong> @(TimeSpan.FromMilliseconds(boostInfo.Duration))</p>
+                </div>
+            }
+
+            <div class="spec-card" style="border-left-color: var(--colorNeutralStroke1);">
+                <div class="spec-card-title">Yield Profiles (XP)</div>
+                <p>
+                    Tappable: <strong>@Slot.BaseItem.Experience.Tappable</strong> |
+                    Encounter: <strong>@Slot.BaseItem.Experience.Encounter</strong> |
+                    Crafting: <strong>@Slot.BaseItem.Experience.Crafting</strong>
+                </p>
+            </div>
+        </FluentStack>
+    }
+</FluentDialogBody>
+
+@code {
+    [Parameter] public Guid AccountId { get; set; }
+    [Parameter] public PlayerInventoryViewer.InventorySlot? Slot { get; set; }
+    [Parameter] public bool IsEditable { get; set; }
+
+    private int _editCount = 1;
+    private bool _isSaving;
+    private bool _isRemoving;
+    private bool _isBusy => _isSaving || _isRemoving;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        _editCount = Slot?.Count ?? 1;
+
+        DialogInstance.Options.Header.Title = Slot?.BaseItem.Name ?? "Item Details";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Close";
+        DialogInstance.Options.Footer.SecondaryAction.Visible = false;
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!_isBusy)
+        {
+            await DialogInstance.CancelAsync();
+        }
+    }
+
+    private async Task SaveItemChangesAsync()
+    {
+        if (Slot is null or { BaseItem.Stackable: false })
+        {
+            return;
+        }
+
+        if (_editCount <= 0)
+        {
+            await RemoveItemAsync();
+            return;
+        }
+
+        _isSaving = true;
+        _errorMessage = null;
+
+        try
+        {
+            var uri = $"api/players/{AccountId}/inventory";
+            using var response = await Http.PutAsJsonAsync(uri, new UpdateItemCommand(Slot.BaseItem.Id, null, _editCount, null));
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync("updated");
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrEmpty(error) ? "Failed to update item count." : error;
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Failed to update item count: {exception.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task RemoveItemAsync()
+    {
+        if (Slot is null)
+        {
+            return;
+        }
+
+        _isRemoving = true;
+        _errorMessage = null;
+
+        try
+        {
+            var uri = $"api/players/{AccountId}/inventory/{Slot.BaseItem.Id}";
+            if (Slot.InstanceId is { } instanceId)
+            {
+                uri += $"?instanceId={instanceId}";
+            }
+
+            using var response = await Http.DeleteAsync(uri);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync("removed");
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrEmpty(error) ? "Failed to remove item." : error;
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Failed to remove item: {exception.Message}";
+        }
+        finally
+        {
+            _isRemoving = false;
+        }
+    }
+
+    private static string GetRarityColor(ItemDtoRarity rarity)
+        => rarity switch
+        {
+            ItemDtoRarity.Common => "#7f8c8d",
+            ItemDtoRarity.Uncommon => "#2ecc71",
+            ItemDtoRarity.Rare => "#3498db",
+            ItemDtoRarity.Epic => "#9b59b6",
+            ItemDtoRarity.Legendary => "#e67e22",
+            ItemDtoRarity.OOBE => "#d35400",
+            _ => "#7f8c8d"
+        };
+}

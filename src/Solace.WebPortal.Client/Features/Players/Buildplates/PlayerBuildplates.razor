@@ -11,223 +11,145 @@
 @rendermode InteractiveWebAssembly
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject HttpClient Http
-@inject IJSRuntime JS
-@inject IConfiguration Configuration
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 @inject ILogger<PlayerBuildplates> Logger
 
 <PageTitle>Player Buildplates - Solace</PageTitle>
 
 @if (_forbid)
 {
-    <p>You are not authorized to view this page.</p>
+    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+        You are not authorized to view this page.
+    </FluentMessageBar>
 }
 else
 {
-    <div class="container-fluid py-3 px-md-4">
-        <div class="mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <a href="@(string.IsNullOrEmpty(ReturnUri) ? "/Players/{AccountId}" : ReturnUri)" class="btn btn-link text-decoration-none p-0 text-muted">
-                    <i class="bi bi-arrow-left"></i> Back
-                </a>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        <div class="top-action-bar">
+            <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size16.ArrowLeft())" OnClick="@(() => NavigationManager.NavigateTo(string.IsNullOrEmpty(ReturnUri) ? $"/Players/{AccountId}" : ReturnUri))">
+                Back
+            </FluentButton>
 
-                @if (HasPermission(Permissions.ManagePlayers))
-                {
-                    <button class="btn btn-primary fw-bold ms-auto" @onclick="OpenAddModal">
-                        <i class="bi bi-plus-lg me-1"></i> Add Buildplate
-                    </button>
-                }
+            @if (HasPermission(Permissions.ManagePlayers))
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick="OpenAddModal">
+                    Add Buildplate
+                </FluentButton>
+            }
+        </div>
+
+        <div class="header-bar">
+            <div class="header-title-group">
+                <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold" Style="margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    Buildplates for Player @(string.IsNullOrEmpty(_username) ? $"with id {AccountId}" : _username)
+                </FluentText>
+                <span class="count-pill">
+                    @(_buildplatePagedView?.MatchingItems?.ToString() ?? "?")/@(_buildplatePagedView?.TotalItems?.ToString() ?? "?")
+                </span>
             </div>
 
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-                <div class="min-w-0 flex-grow-1 d-inline-flex align-items-center gap-2">
-                    <h2 class="mb-0 text-truncate">
-                        Buildplates for Player @(string.IsNullOrEmpty(_username) ? $"with id {AccountId}" : _username)
-                    </h2>
-                    <span class="badge bg-dark-subtle text-dark border p-2 flex-shrink-0">
-                        @(_buildplatePagedView?.MatchingItems?.ToString() ?? "?")/@(_buildplatePagedView?.TotalItems?.ToString() ?? "?")
-                    </span>
-                </div>
-
-                <div class="w-100 w-md-auto" style="min-width: 280px; max-width: 400px;">
-                    <SearchBar @bind-Value="_buildplateSearchTerm" Placeholder="name or ID" QueryStringKey="q" OnSearch="SearchBuildplateAsync" OnClear="ClearBuildplateSearch" />
-                </div>
+            <div class="header-search">
+                <SearchBar @bind-Value="_buildplateSearchTerm" Placeholder="name or ID" QueryStringKey="q" OnSearch="SearchBuildplateAsync" OnClear="ClearBuildplateSearch" />
             </div>
         </div>
 
-        <div class="row g-4">
-            <PagedDataView @ref="_buildplatePagedView" TData="List<PlayerBuildplate>" DefaultPageSize="8" SearchQueryStringKey="q" PageQueryStringKey="p" Provider="FetchBuildplateDataAsync" OnDataLoaded="HandleBuildplateDataLoaded" Context="data">
-                @foreach (var bp in data)
+        <PagedDataView @ref="_buildplatePagedView" TData="List<PlayerBuildplate>" DefaultPageSize="8" SearchQueryStringKey="q" PageQueryStringKey="p" Provider="FetchBuildplateDataAsync" OnDataLoaded="HandleBuildplateDataLoaded" Context="data">
+            <div class="buildplate-grid">
+                @foreach (var buildplate in data)
                 {
-                    float scaleVal = 1f / bp.BlocksPerMeter;
-                    string displayScale = scaleVal >= 1
-                        ? $"1:{scaleVal:0.##}"
-                        : $"{(1 / scaleVal):0.##}:1";
+                    <FluentCard @key="@buildplate.Id" Class="@(buildplate.IsBusy ? "bp-card bp-card-busy" : "bp-card")" Style="padding: 0; overflow: hidden;">
+                        <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@buildplate.Id" IsTemplate="false" PlayerId="@AccountId" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
 
-                    <div class="col-12 col-md-6 col-lg-4 col-xl-3" @key="@bp.Id">
-                        <div class="card h-100 shadow-sm @(bp.IsBusy ? "opacity-50" : "")">
-                            <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@bp.Id" IsTemplate=false PlayerId="@AccountId" BlocksPerMeter="@bp.BlocksPerMeter" IsNight="@bp.IsNight" />
+                        <div class="bp-card-body">
+                            @if (!string.IsNullOrEmpty(buildplate.ErrorMessage))
+                            {
+                                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                                    <ChildContent>@buildplate.ErrorMessage</ChildContent>
+                                    <ActionsTemplate>
+                                        <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => buildplate.ErrorMessage = null)">
+                                            Dismiss
+                                        </FluentButton>
+                                    </ActionsTemplate>
+                                </FluentMessageBar>
+                            }
 
-                            <div class="card-body">
-                                @if (!string.IsNullOrEmpty(bp.ErrorMessage))
-                                {
-                                    <div class="alert alert-danger alert-dismissible fade show small py-2" role="alert">
-                                        <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                                        @bp.ErrorMessage
-                                        <button type="button" class="btn-close small" style="padding: 0.75rem" @onclick="() => bp.ErrorMessage = null"></button>
-                                    </div>
-                                }
-
-                                @if (bp.RequiredLevel is not null || bp.Locked)
-                                {
-                                    <div class="d-flex flex-wrap gap-1 mb-2">
-                                        @if (bp.RequiredLevel is { } requiredLevel)
-                                        {
-                                            <span class="badge bg-secondary">
-                                                <i class="bi bi-shield-lock me-1"></i> Level @requiredLevel
-                                            </span>
-                                        }
-                                        @if (bp.Locked)
-                                        {
-                                            <span class="badge bg-warning">
-                                                <i class="bi bi-lock-fill me-1"></i> Locked
-                                            </span>
-                                        }
-                                    </div>
-                                }
-
-                                <div class="mb-3">
-                                    <label class="form-label visually-hidden">Buildplate Name</label>
-                                    <input type="text" minlength="1" maxlength="80" class="form-control fw-bold border-0 bg-light" @bind="bp.Name" @bind:event="oninput" disabled="@(!HasPermission(Permissions.ManagePlayers) || bp.IsBusy)" />
-                                </div>
-
-                                <div class="row text-muted small">
-                                    <div class="col-6 mb-2">
-                                        <span class="d-block fw-bold text-uppercase">Size</span>
-                                        <span>@(bp.Size)x@(bp.Size)</span>
-                                    </div>
-                                    <div class="col-6 mb-2">
-                                        <span class="d-block fw-bold text-uppercase">BPM</span>
-                                        <input type="number" min="1" max="100" class="form-control form-control-sm border-0 bg-light" @bind="bp.BlocksPerMeter" @bind:event="oninput" disabled="@(!HasPermission(Permissions.ManagePlayers) || bp.IsBusy)" />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="card-footer bg-transparent border-top-0 pb-3 d-flex flex-column gap-2">
-                                <div class="d-flex gap-2 align-items-center justify-content-between">
-                                    @if (_user.HasPermission(Permissions.ManagePlayers))
+                            @if (buildplate.RequiredLevel is not null || buildplate.Locked)
+                            {
+                                <div class="bp-badges">
+                                    @if (buildplate.RequiredLevel is { } requiredLevel)
                                     {
-                                        <button class="btn btn-outline-danger btn-sm" @onclick="() => OpenRemoveBuildplateModal(bp.Id)" disabled="@bp.IsBusy">
-                                            <i class="bi bi-trash me-1"></i> Delete
-                                        </button>
+                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">
+                                            Level @requiredLevel
+                                        </FluentBadge>
                                     }
-
-                                    @if (bp.TemplateId.HasValue && _user.HasPermission(Permissions.ViewBuildplates))
+                                    @if (buildplate.Locked)
                                     {
-                                        <a href="/BuildplateTemplates?q=@bp.TemplateId.Value" class="btn btn-outline-secondary btn-sm flex-grow-1 fw-bold text-truncate">
-                                            <i class="bi bi-box-arrow-up-right me-1"></i> View Template
-                                        </a>
-                                    }
-
-                                    @if (bp.IsDirty || bp.IsSaving)
-                                    {
-                                        <button class="btn btn-success btn-sm fw-bold @(!bp.TemplateId.HasValue ? "ms-auto" : "")" @onclick="() => SaveBuildplate(bp)" disabled="@bp.IsBusy">
-                                            @if (bp.IsSaving)
-                                            {
-                                                <span class="spinner-border spinner-border-sm me-1"></span>
-                                            }
-                                            Save
-                                        </button>
+                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">
+                                            Locked
+                                        </FluentBadge>
                                     }
                                 </div>
+                            }
 
-                                <div class="d-flex gap-2 align-items-center justify-content-between">
-                                    @if (_user.HasPermission(Permissions.ManagePlayers))
-                                    {
-                                        <button class="btn btn-outline-primary btn-sm flex-grow-1 fw-bold text-truncate" @onclick="() => RegeneratePreview(bp)" disabled="@bp.IsBusy">
-                                            @if (bp.IsRegeneratingPreview)
-                                            {
-                                                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-                                                <span>Regenerating...</span>
-                                            }
-                                            else
-                                            {
-                                                <i class="bi bi-gear-fill me-1"></i>
-                                                <span>Regenerate Preview</span>
-                                            }
-                                        </button>
-                                    }
+                            <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
 
-                                    <button class="btn btn-outline-secondary btn-sm fw-bold" @onclick="() => RequestExport(bp)" disabled="@bp.IsBusy">
-                                        <i class="bi bi-download me-1"></i> Export
-                                    </button>
+                            <div class="bp-meta-row">
+                                <div class="bp-meta-item">
+                                    <span class="bp-meta-label">Size</span>
+                                    <span class="bp-meta-value">@(buildplate.Size)x@(buildplate.Size)</span>
+                                </div>
+                                <div class="bp-meta-item">
+                                    <FluentNumberInput Label="BPM" @bind-Value="buildplate.BlocksPerMeter" Min="1" Max="100" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
                                 </div>
                             </div>
                         </div>
-                    </div>
+
+                        <div class="bp-card-footer">
+                            <div class="bp-footer-row">
+                                @if (HasPermission(Permissions.ManagePlayers))
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Delete())" Disabled="@buildplate.IsBusy" OnClick="@(() => DeleteBuildplateAsync(buildplate))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);">
+                                        Delete
+                                    </FluentButton>
+                                }
+
+                                @if (buildplate.TemplateId.HasValue && HasPermission(Permissions.ViewBuildplates))
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Open())" OnClick="@(() => NavigationManager.NavigateTo($"/BuildplateTemplates?q={buildplate.TemplateId.Value}"))" Style="flex: 1;">
+                                        View Template
+                                    </FluentButton>
+                                }
+
+                                @if (buildplate.IsDirty || buildplate.IsSaving)
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplate(buildplate))" Style="@(!buildplate.TemplateId.HasValue ? "margin-left: auto;" : string.Empty)">
+                                        Save
+                                    </FluentButton>
+                                }
+                            </div>
+
+                            <div class="bp-footer-row">
+                                @if (HasPermission(Permissions.ManagePlayers))
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowSync())" Loading="@buildplate.IsRegeneratingPreview" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreview(buildplate))" Style="flex: 1;">
+                                        @(buildplate.IsRegeneratingPreview ? "Regenerating..." : "Regenerate Preview")
+                                    </FluentButton>
+                                }
+
+                                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => OpenExportDialogAsync(buildplate))">
+                                    Export
+                                </FluentButton>
+                            </div>
+                        </div>
+                    </FluentCard>
                 }
-            </PagedDataView>
-        </div>
-    </div>
-
-    <BuildplatePickerModal @ref="_buildplatePicker" Visible="_showAddModal" Title="Select Buildplate Template" ActionText="Add" ActionIcon="bi-plus-circle" BusyText="Adding..." OnCancel="CloseAddModal" OnBuildplateSelected="AddBuildplateFromTemplate" />
-
-    @if (_showDeleteModal)
-    {
-        <DeleteConfirmModal Visible="true" IsBusy="_isDeleting" LoadingButtonText="Removing..." Message="Are you sure you want to remove this buildplate from the player?" ItemName="@_nameToDelete" ErrorMessage="@_deleteErrorMessage" ModalSizeClass="modal-md" OnCancel="CloseDeleteModal" OnConfirm="ConfirmDelete" />
-    }
-
-    @if (_showExportModal)
-    {
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title">Export Buildplate</h5>
-                        <button type="button" class="btn-close" @onclick="CancelExport" disabled="@_isExporting"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p>Select export format for <strong>@_exportBuildplate?.Name</strong>:</p>
-
-                        <select class="form-select mb-4" @bind="_exportFormat" disabled="@_isExporting">
-                            <option value="Solace">Solace/Vienna</option>
-                            <option value="Earth">Project Earth</option>
-                        </select>
-
-                        @if (_isExporting)
-                        {
-                            <div class="progress mb-2" style="height: 20px;">
-                                <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: @_exportProgress%;" aria-valuenow="@_exportProgress" aria-valuemin="0" aria-valuemax="100">@_exportProgress%</div>
-                            </div>
-                            <p class="text-center text-muted small mb-0">Generating file...</p>
-                        }
-
-                        @if (!string.IsNullOrEmpty(_exportErrorMessage))
-                        {
-                            <div class="alert alert-danger alert-dismissible fade show small py-2 mt-2 mb-0" role="alert">
-                                <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                                @_exportErrorMessage
-                                <button type="button" class="btn-close small" style="padding: 0.75rem" @onclick="() => _exportErrorMessage = null"></button>
-                            </div>
-                        }
-                    </div>
-                    <div class="modal-footer bg-light">
-                        <button type="button" class="btn btn-secondary" @onclick="CancelExport" disabled="@_isExporting">Cancel</button>
-                        <button type="button" class="btn btn-primary" @onclick="ConfirmExport" disabled="@_isExporting" style="min-width: 100px;">
-                            @if (_isExporting)
-                            {
-                                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                                <span>Exporting...</span>
-                            }
-                            else
-                            {
-                                <span>Export</span>
-                            }
-                        </button>
-                    </div>
-                </div>
             </div>
-        </div>
-    }
+        </PagedDataView>
+    </FluentStack>
+
+    <BuildplatePickerModal @ref="_buildplatePicker" Visible="_showAddModal" Title="Select Buildplate Template" ActionText="Add" BusyText="Adding..." OnCancel="CloseAddModal" OnBuildplateSelected="AddBuildplateFromTemplate" />
 }
 
 @code {
@@ -246,24 +168,7 @@ else
     private BuildplatePickerModal? _buildplatePicker;
 
     private bool _forbid;
-
-    // State
-    private bool _showAddModal = false;
-
-    // State for Deletion
-    private bool _showDeleteModal = false;
-    private bool _isDeleting = false;
-    private Guid? _idToDelete;
-    private string? _nameToDelete;
-    private string? _deleteErrorMessage;
-
-    // State for Export
-    private bool _showExportModal = false;
-    private bool _isExporting = false;
-    private PlayerBuildplate? _exportBuildplate;
-    private string _exportFormat = "Solace";
-    private int _exportProgress = 0;
-    private string? _exportErrorMessage;
+    private bool _showAddModal;
 
     protected override async Task OnInitializedAsync()
     {
@@ -347,7 +252,7 @@ else
         }
         catch
         {
-            _buildplatePagedView?.ErrorMessage = "Failed to load templates.";
+            _buildplatePagedView?.ErrorMessage = "Failed to load buildplates.";
             return null;
         }
     }
@@ -405,7 +310,7 @@ else
 
             if (!response.IsSuccessStatusCode)
             {
-                template.ErrorMessage = "An error occurred while importing the buildplate";
+                template.ErrorMessage = "An error occurred while adding the buildplate.";
                 return;
             }
 
@@ -425,7 +330,7 @@ else
         catch (Exception exception)
         {
             Logger.LogError(exception, "Failed to add buildplate '{TemplateId}' to player '{AccountId}'", template.Id, AccountId);
-            template.ErrorMessage = $"An error occurred while importing the buildplate: {exception.Message}";
+            template.ErrorMessage = $"An error occurred while adding the buildplate: {exception.Message}";
         }
         finally
         {
@@ -437,89 +342,56 @@ else
         }
     }
 
-    private async Task OpenRemoveBuildplateModal(Guid id)
+    private async Task DeleteBuildplateAsync(PlayerBuildplate bp)
     {
         ClearMessages();
 
-        if (_buildplatePagedView is null)
+        var result = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Remove Buildplate",
+            Message = $"Are you sure you want to remove '{bp.Name}' from this player? This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Warning,
+            PrimaryButton = "Remove",
+            SecondaryButton = "Cancel",
+        });
+
+        if (result.Cancelled)
         {
             return;
         }
 
-        var item = _buildplatePagedView.Data?.FirstOrDefault(x => x.Id == id);
-        if (item is not null)
-        {
-            _idToDelete = id;
-            _nameToDelete = item.Name;
-            _deleteErrorMessage = null;
-            _showDeleteModal = true;
-        }
-    }
+        bp.IsDeleting = true;
+        bp.ErrorMessage = null;
 
-    private async Task ConfirmDelete()
-    {
-        if (_idToDelete is not null && _buildplatePagedView is { Data: { } })
+        try
         {
-            var item = _buildplatePagedView.Data.FirstOrDefault(x => x.Id == _idToDelete);
-            if (item is not null)
+            var uri = $"/api/players/{AccountId}/buildplates/{bp.Id}";
+            using var response = await Http.DeleteAsync(uri);
+
+            if (response.IsSuccessStatusCode)
             {
-                _isDeleting = true;
-                _deleteErrorMessage = null;
-
-                try
+                if (_buildplatePagedView is not null)
                 {
-                    var result = await RemoveBuildplate(_idToDelete.Value);
-                    if (result.IsSuccess)
-                    {
-                        await _buildplatePagedView.ReloadCurrentPageAsync();
-                        _isDeleting = false;
-                        CloseDeleteModal();
-                    }
-                    else
-                    {
-                        _deleteErrorMessage = string.IsNullOrEmpty(result.ErrorMessage)
-                            ? "Failed to remove the buildplate. Please try again."
-                            : result.ErrorMessage;
-                    }
+                    await _buildplatePagedView.ReloadCurrentPageAsync();
                 }
-                catch (Exception exception)
-                {
-                    Logger.LogError(exception, "Failed to remove buildplate '{IdToDelete}' from player '{AccountId}'", _idToDelete, AccountId);
-                    _deleteErrorMessage = $"An error occurred while deleting: {exception.Message}";
-                }
-                finally
-                {
-                    _isDeleting = false;
-                }
+                await NotificationService.ShowSuccessToastAsync($"Removed buildplate '{bp.Name}'.");
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                bp.ErrorMessage = string.IsNullOrEmpty(error) ? "Failed to remove the buildplate. Please try again." : error;
             }
         }
-    }
-
-    private async Task<(bool IsSuccess, string? ErrorMessage)> RemoveBuildplate(Guid id)
-    {
-        var uri = $"/api/players/{AccountId}/buildplates/{id}";
-        var response = await Http.DeleteAsync(uri);
-
-        if (response.IsSuccessStatusCode)
+        catch (Exception exception)
         {
-            return (true, null);
+            Logger.LogError(exception, "Failed to remove buildplate '{BuildplateId}' from player '{AccountId}'", bp.Id, AccountId);
+            bp.ErrorMessage = $"An error occurred while deleting: {exception.Message}";
         }
-
-        var error = await response.Content.ReadAsStringAsync();
-        return (false, error);
-    }
-
-    private void CloseDeleteModal()
-    {
-        if (_isDeleting)
+        finally
         {
-            return;
+            bp.IsDeleting = false;
         }
-
-        _showDeleteModal = false;
-        _idToDelete = null;
-        _nameToDelete = null;
-        _deleteErrorMessage = null;
     }
 
     private async Task SaveBuildplate(PlayerBuildplate bp)
@@ -549,6 +421,7 @@ else
             {
                 bp.AcceptChanges();
                 Logger.LogInformation("Successfully updated buildplate {Id} for player {AccountId}", bp.Id, AccountId);
+                await NotificationService.ShowSuccessToastAsync($"Saved '{bp.Name}'.");
             }
             else
             {
@@ -585,6 +458,7 @@ else
             if (response.IsSuccessStatusCode)
             {
                 Logger.LogInformation("Successfully regenerated preview for player buildplate {Id}", bp.Id);
+                await NotificationService.ShowSuccessToastAsync($"Regenerated preview for '{bp.Name}'.");
             }
             else
             {
@@ -602,62 +476,15 @@ else
         }
     }
 
-    private void RequestExport(PlayerBuildplate buildplate)
+    private async Task OpenExportDialogAsync(PlayerBuildplate bp)
     {
-        _exportBuildplate = buildplate;
-        _exportFormat = "Solace";
-        _exportProgress = 0;
-        _exportErrorMessage = null;
-        _showExportModal = true;
-    }
-
-    private void CancelExport()
-    {
-        if (!_isExporting)
+        await DialogService.ShowDialogAsync<ExportPlayerBuildplateDialog>(options =>
         {
-            _showExportModal = false;
-            _exportBuildplate = null;
-        }
-    }
-
-    private async Task ConfirmExport()
-    {
-        if (_exportBuildplate is null)
-        {
-            return;
-        }
-
-        _isExporting = true;
-        _exportProgress = 0;
-        _exportErrorMessage = null;
-
-        for (int i = 0; i <= 100; i += 20)
-        {
-            _exportProgress = i;
-            await Task.Delay(400);
-        }
-
-        try
-        {
-            var url = $"/api/players/{AccountId}/buildplates/{_exportBuildplate.Id}/export?format={_exportFormat}";
-
-            string extension = _exportFormat is "Solace" ? "zip" : "json";
-            string fileName = $"{_exportBuildplate.Name.Replace(" ", "_")}_export.{extension}";
-
-            await JS.InvokeVoidAsync("triggerFileDownload", fileName, url);
-
-            _showExportModal = false;
-            _exportBuildplate = null;
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to download buildplate file");
-            _exportErrorMessage = $"Export failed: {exception.Message}";
-        }
-        finally
-        {
-            _isExporting = false;
-        }
+            options.Modal = true;
+            options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.AccountId), AccountId);
+            options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.BuildplateId), bp.Id);
+            options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.BuildplateName), bp.Name);
+        });
     }
 
     private bool HasPermission(string permission)
@@ -674,16 +501,15 @@ else
         public bool Locked { get; set; }
         public bool IsNight { get; set; }
 
-        // Change Tracking
         private string? _originalName;
         private int _originalBlocksPerMeter = -1;
 
         public bool IsDirty => Name != _originalName || BlocksPerMeter != _originalBlocksPerMeter;
 
-        // UI State
         public bool IsSaving { get; set; }
         public bool IsRegeneratingPreview { get; set; }
-        public bool IsBusy => IsSaving || IsRegeneratingPreview;
+        public bool IsDeleting { get; set; }
+        public bool IsBusy => IsSaving || IsRegeneratingPreview || IsDeleting;
         public string? ErrorMessage { get; set; }
 
         public void AcceptChanges()

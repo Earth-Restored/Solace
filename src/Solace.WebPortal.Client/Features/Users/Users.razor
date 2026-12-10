@@ -10,32 +10,33 @@
 @rendermode InteractiveWebAssembly
 @inject HttpClient Http
 @inject AuthenticationStateProvider AuthenticationStateProvider
-@inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 
 <PageTitle>Users - Solace</PageTitle>
 
-<div class="container mt-4">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div class="d-flex align-items-center gap-2 mb-1">
-            <h2 class="h3 mb-0">Users</h2>
-            <span class="badge bg-dark-subtle text-dark border p-2">
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 1200px; margin: 16px auto;">
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Wrap="true" HorizontalGap="12px" VerticalGap="10px" Width="100%">
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px">
+            <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold">Users</FluentText>
+            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Large">
                 @(_pagedView?.MatchingItems?.ToString() ?? "?")/@(_pagedView?.TotalItems?.ToString() ?? "?")
-            </span>
-        </div>
+            </FluentBadge>
+        </FluentStack>
 
-        <SearchBar @bind-Value="_searchTerm" Placeholder="username or email" Style="max-width: 400px;" QueryStringKey="q" OnSearch="SearchAsync" OnClear="ClearSearch" />
-    </div>
+        <SearchBar @bind-Value="_searchTerm" Placeholder="username or email" Style="width: 100%; max-width: 400px;" QueryStringKey="q" OnSearch="SearchAsync" OnClear="ClearSearch" />
+    </FluentStack>
 
     <PagedDataView @ref="_pagedView" TData="GetUsersResponse" SearchQueryStringKey="q" PageQueryStringKey="p" Provider="FetchDataAsync" OnDataLoaded="HandleDataLoaded" Context="data">
-        <div class="d-none d-md-block">
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead class="table-light">
+        <div class="users-desktop">
+            <FluentCard Style="width: 100%; padding: 0; overflow-x: auto;">
+                <table class="fluent-table">
+                    <thead>
                         <tr>
                             <th>User</th>
                             <th>Email</th>
                             <th>Roles</th>
-                            <th class="text-end">Actions</th>
+                            <th style="text-align: right;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -48,155 +49,49 @@
                                 <td><strong>@user.UserName</strong></td>
                                 <td>@user.Email</td>
                                 <td>@RenderUserRoles(user.Roles)</td>
-                                <td class="text-end">@RenderActions((user, isProtected))</td>
+                                <td style="text-align: right;">@RenderActions((user, isProtected))</td>
                             </tr>
                         }
                     </tbody>
                 </table>
-            </div>
+            </FluentCard>
         </div>
 
-        <div class="d-md-none">
-            @foreach (var user in data.Users)
-            {
-                var targetMinPos = GetMinPositionForRoles(user.Roles);
-                var isProtected = targetMinPos <= _userMinPosition && user.Id != _currentUserId;
+        <div class="users-mobile">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                @foreach (var user in data.Users)
+                {
+                    var targetMinPos = GetMinPositionForRoles(user.Roles);
+                    var isProtected = targetMinPos <= _userMinPosition && user.Id != _currentUserId;
 
-                <div class="card mb-3 shadow-sm border-0">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <strong>@user.UserName</strong>
-                        </div>
-                        <div class="mt-2 text-muted small">@user.Email</div>
-                        <div class="mt-2">
-                            @RenderUserRoles(user.Roles)
-                        </div>
-                        <div class="mt-3 d-flex flex-wrap gap-2">
-                            @RenderActions((user, isProtected))
-                        </div>
-                    </div>
-                </div>
-            }
+                    <FluentCard Style="width: 100%; padding: 16px;">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                            <FluentText Weight="TextWeight.Bold">@user.UserName</FluentText>
+                            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">@user.Email</FluentText>
+                            <div>@RenderUserRoles(user.Roles)</div>
+                            <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="8px" VerticalGap="8px" Style="margin-top: 4px;">
+                                @RenderActions((user, isProtected))
+                            </FluentStack>
+                        </FluentStack>
+                    </FluentCard>
+                }
+            </FluentStack>
         </div>
     </PagedDataView>
-</div>
-
-@if (_isEditing)
-{
-    <div class="modal show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5)">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">
-                        @(_editModel.IsReadOnly ? "View User Details" : "Edit User")
-                    </h5>
-                    <button type="button" class="btn-close" @onclick="() => _isEditing = false"></button>
-                </div>
-                <div class="modal-body">
-                    @if (!string.IsNullOrEmpty(_errorMessage))
-                    {
-                        <div class="alert alert-danger d-flex align-items-center mb-3" role="alert">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                            <div>@_errorMessage</div>
-                        </div>
-                    }
-
-                    @if (_canEditAccountInfo)
-                    {
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label class="form-label">Username</label>
-                                <input class="form-control" @bind="_editModel.UserName" disabled="@_editModel.IsReadOnly" />
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label class="form-label">Email</label>
-                                <input type="email" class="form-control" @bind="_editModel.Email" disabled="@_editModel.IsReadOnly" />
-                            </div>
-                        </div>
-
-                        @if (!_editModel.IsReadOnly)
-                        {
-                            <div class="mb-4 p-3 border rounded bg-light">
-                                <label class="form-label fw-bold">Reset Password <span class="text-muted fw-normal">(Leave blank to keep current)</span></label>
-                                <input type="password" class="form-control" @bind="_editModel.NewPassword" placeholder="Enter new password..." autocomplete="new-password" />
-                            </div>
-                        }
-                    }
-
-                    @if (_canAssignRoles || _editModel.IsReadOnly)
-                    {
-                        <h6>Role Assignments</h6>
-                        <div class="row mt-2">
-                            @foreach (var role in _roles.OrderBy(r => r.Position))
-                            {
-                                var isAssigned = _editModelAssignedRoles.Contains(role.Name);
-                                var canTouchRole = role.Position > _userMinPosition && !role.IsBuiltIn;
-                                var isCheckboxDisabled = _editModel.IsReadOnly || !canTouchRole || !_canAssignRoles;
-
-                                <div class="col-md-4 mb-2">
-                                    <div class="form-check p-2 border rounded @(isAssigned ? "bg-light" : "")" style="border-left: 4px solid @role.Color !important; @(!isCheckboxDisabled ? "cursor: pointer;" : "opacity: 0.7;")">
-                                        <input class="form-check-input ms-1" type="checkbox" checked="@isAssigned" disabled="@isCheckboxDisabled" @onchange="@(e => ToggleRole(role.Name, e.Value))" />
-                                        <label class="form-check-label ms-2 @(isAssigned ? "fw-bold" : "text-muted")">
-                                            @role.Name
-                                            @if (role.IsBuiltIn)
-                                            {
-                                                <span class="badge bg-secondary ms-1" style="font-size: 0.65em;">System</span>
-                                            }
-                                        </label>
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-                </div>
-                <div class="modal-footer bg-light">
-                    <button class="btn btn-secondary" @onclick="() => _isEditing = false">Close</button>
-                    @if (!_editModel.IsReadOnly && (_canEditAccountInfo || _canAssignRoles))
-                    {
-                        <button class="btn btn-primary" @onclick="SaveUser">Save Changes</button>
-                    }
-                </div>
-            </div>
-        </div>
-    </div>
-}
-
-@if (_showDeleteConfirm && _userToDelete is not null)
-{
-    <DeleteConfirmModal Visible="true" Message="Are you sure you want to delete user" ItemName="@_userToDelete.UserName" HelpText="This action cannot be undone." OnCancel="CloseDeleteConfirm" OnConfirm="DeleteConfirmed">
-        <div class="form-check mt-3 pt-2 border-top">
-            <input class="form-check-input" type="checkbox" id="deleteProfilesCheck" @bind="_deleteProfiles" />
-            <label class="form-check-label text-danger fw-semibold" for="deleteProfilesCheck">
-                Also delete associated profiles
-            </label>
-        </div>
-    </DeleteConfirmModal>
-}
+</FluentStack>
 
 @code {
     private PagedDataView<GetUsersResponse>? _pagedView;
 
-    private List<RoleDto> _roles = new();
+    private List<RoleDto> _roles = [];
     private int _userMinPosition = 9999;
     private long _currentUserId;
 
-    // Permissions
     private bool _canAssignRoles;
     private bool _canDeleteUsers;
     private bool _canEditAccountInfo;
 
-    // Filtering
     private string _searchTerm = string.Empty;
-
-    // Modals
-    private bool _isEditing = false;
-    private UserEditModel _editModel = new();
-    private HashSet<string> _editModelAssignedRoles = new();
-    private string? _errorMessage;
-
-    private bool _showDeleteConfirm = false;
-    private bool _deleteProfiles = false;
-    private UserDto? _userToDelete;
 
     protected override async Task OnInitializedAsync()
     {
@@ -266,99 +161,59 @@
     private int GetMinPositionForRoles(IEnumerable<string> roleNames)
     {
         return _roles
-            .Where(r => roleNames.Contains(r.Name))
-            .Select(r => r.Position)
+            .Where(role => roleNames.Contains(role.Name))
+            .Select(role => role.Position)
             .DefaultIfEmpty(9999)
             .Min();
     }
 
-    private void EditUser(UserDto user, bool forceReadOnly)
+    private async Task EditUserAsync(UserDto user, bool forceReadOnly)
     {
-        _errorMessage = null;
-        _editModelAssignedRoles = user.Roles.ToHashSet();
+        var isReadOnly = forceReadOnly || (!_canEditAccountInfo && !_canAssignRoles);
 
-        _editModel = new UserEditModel
+        var result = await DialogService.ShowDialogAsync<EditUserDialog>(options =>
         {
-            Id = user.Id,
-            UserName = user.UserName,
-            Email = user.Email,
-            NewPassword = string.Empty,
-            IsReadOnly = forceReadOnly || (!_canEditAccountInfo && !_canAssignRoles)
-        };
+            options.Modal = true;
+            options.Size = DialogSize.Large;
+            options.Parameters.Add(nameof(EditUserDialog.User), user);
+            options.Parameters.Add(nameof(EditUserDialog.Roles), _roles);
+            options.Parameters.Add(nameof(EditUserDialog.UserMinPosition), _userMinPosition);
+            options.Parameters.Add(nameof(EditUserDialog.CanEditAccountInfo), _canEditAccountInfo);
+            options.Parameters.Add(nameof(EditUserDialog.CanAssignRoles), _canAssignRoles);
+            options.Parameters.Add(nameof(EditUserDialog.IsReadOnly), isReadOnly);
+        });
 
-        _isEditing = true;
-    }
-
-    private async Task SaveUser()
-    {
-        _errorMessage = null;
-
-        var request = new UpdateUserRequest(
-            _editModel.UserName,
-            _editModel.Email,
-            _editModel.NewPassword,
-            _editModelAssignedRoles.ToList()
-        );
-
-        using var response = await Http.PutAsJsonAsync($"api/users/{_editModel.Id}", request);
-
-        if (response.IsSuccessStatusCode)
+        if (!result.Cancelled)
         {
-            _isEditing = false;
             if (_pagedView is not null)
             {
                 await _pagedView.ReloadCurrentPageAsync();
             }
-        }
-        else
-        {
-            _errorMessage = await response.Content.ReadAsStringAsync();
+            
+            await NotificationService.ShowSuccessToastAsync("User updated", lifetime: 3);
         }
     }
 
-    private void ToggleRole(string roleName, object? checkedValue)
+    private async Task DeleteUserAsync(UserDto user)
     {
-        if (checkedValue is bool checkedValueBool && checkedValueBool)
+        if (!_canDeleteUsers)
         {
-            _editModelAssignedRoles.Add(roleName);
+            return;
         }
-        else
+
+        var result = await DialogService.ShowDialogAsync<DeleteUserDialog>(options =>
         {
-            _editModelAssignedRoles.Remove(roleName);
-        }
-    }
+            options.Modal = true;
+            options.Parameters.Add(nameof(DeleteUserDialog.User), user);
+        });
 
-    private void ConfirmDelete(UserDto user)
-    {
-        _userToDelete = user;
-        _deleteProfiles = false;
-        _showDeleteConfirm = true;
-    }
-
-    private void CloseDeleteConfirm()
-    {
-        _showDeleteConfirm = false;
-        _userToDelete = null;
-        _deleteProfiles = false;
-    }
-
-    private async Task DeleteConfirmed()
-    {
-        if (_userToDelete is not null && _canDeleteUsers)
+        if (!result.Cancelled)
         {
-            using var response = await Http.DeleteAsync($"api/users/{_userToDelete.Id}?deleteProfiles={_deleteProfiles}");
-            if (response.IsSuccessStatusCode)
+            if (_pagedView is not null)
             {
-                CloseDeleteConfirm();
-                if (_pagedView is not null)
-                {
-                    await _pagedView.ReloadCurrentPageAsync();
-                }
+                await _pagedView.ReloadCurrentPageAsync();
             }
-            else
-            {
-                _errorMessage = await response.Content.ReadAsStringAsync();
-            }
+            await NotificationService.ShowSuccessToastAsync("User deleted", lifetime: 3);
         }
     }
 
@@ -366,13 +221,13 @@
     {
         if (roles.Any())
         {
-            <div class="d-flex flex-wrap gap-1 align-items-center">
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
                 @foreach (var roleName in roles)
                 {
                     var roleInfo = _roles.FirstOrDefault(r => r.Name == roleName);
                     if (roleInfo is not null)
                     {
-                        <span class="badge badge-subtle border text-dark fw-normal" style="border-left: 3px solid @roleInfo.Color !important;">
+                        <span class="role-pill" style="border-left-color: @roleInfo.Color;">
                             @roleInfo.Name
                         </span>
                     }
@@ -381,7 +236,7 @@
         }
         else
         {
-            <span class="text-muted small"><em>No roles</em></span>
+            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);"><em>No roles</em></FluentText>
         }
     };
 
@@ -390,29 +245,17 @@
         var (user, isProtected) = item;
         var canManage = (_canEditAccountInfo || _canAssignRoles) && !isProtected;
 
-        <button class="btn btn-sm @(canManage ? "btn-outline-primary" : "btn-outline-secondary")" @onclick="() => EditUser(user, !canManage)">
-            <i class="bi @(canManage ? "bi-pencil" : "bi-eye")"></i>
-            @(canManage ? "Edit" : "View")
-        </button>
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6px" HorizontalAlignment="HorizontalAlignment.End" Wrap="true">
+            <FluentButton Size="ButtonSize.Small" Appearance="@(canManage ? ButtonAppearance.Outline : ButtonAppearance.Subtle)" IconStart="@(canManage ? (Icon)new Icons.Regular.Size16.Edit() : new Icons.Regular.Size16.Eye())" OnClick="@(() => EditUserAsync(user, !canManage))">
+                @(canManage ? "Edit" : "View")
+            </FluentButton>
 
-        @if (_canDeleteUsers && !isProtected && user.Id != _currentUserId)
-        {
-            <button class="btn btn-sm btn-outline-danger ms-1" @onclick="() => ConfirmDelete(user)">
-                <i class="bi bi-trash"></i> Delete
-            </button>
-        }
+            @if (_canDeleteUsers && !isProtected && user.Id != _currentUserId)
+            {
+                <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" OnClick="@(() => DeleteUserAsync(user))">
+                    Delete
+                </FluentButton>
+            }
+        </FluentStack>
     };
-
-    public sealed class UserEditModel
-    {
-        public long Id { get; set; }
-
-        public string UserName { get; set; } = string.Empty;
-
-        public string Email { get; set; } = string.Empty;
-
-        public string NewPassword { get; set; } = string.Empty;
-
-        public bool IsReadOnly { get; set; }
-    }
 }

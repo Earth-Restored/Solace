@@ -1,0 +1,97 @@
+@using System.Net
+@inherits FluentDialogInstance
+@inject HttpClient Http
+@inject ILogger<LinkAccountDialog> Logger
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        <FluentTextInput Label="Account Email" TextInputType="TextInputType.Email" Placeholder="user@example.com" @bind-Value="_accountEmail" Immediate="true" Autofocus="true" Disabled="@_isLinking" Style="width: 100%;" />
+
+        <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+            Enter the target account's email address to link to profile <code>@ProfileId</code>.
+        </FluentText>
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public Guid ProfileId { get; set; }
+
+    private string _accountEmail = string.Empty;
+    private bool _isLinking;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Link Profile to Account";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Link Account";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isLinking)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isLinking)
+        {
+            return;
+        }
+
+        var trimmed = _accountEmail.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            _errorMessage = "Please enter an account email.";
+            StateHasChanged();
+            return;
+        }
+
+        _isLinking = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var uri = $"api/players/{ProfileId}/link?accountName={Uri.EscapeDataString(trimmed)}";
+            using var response = await Http.PostAsync(uri, null);
+
+            if (response.IsSuccessStatusCode)
+            {
+                Logger.LogInformation("Successfully linked profile {PlayerId} with account {Account}", ProfileId, trimmed);
+                await DialogInstance.CloseAsync(true);
+            }
+            else if (response.StatusCode is HttpStatusCode.NotFound)
+            {
+                _errorMessage = "The specified account does not exist.";
+            }
+            else
+            {
+                _errorMessage = $"Failed to link profile (error {response.StatusCode}).";
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to link profile {PlayerId}", ProfileId);
+            _errorMessage = "An unexpected error occurred while linking the account.";
+        }
+        finally
+        {
+            _isLinking = false;
+            StateHasChanged();
+        }
+    }
+}

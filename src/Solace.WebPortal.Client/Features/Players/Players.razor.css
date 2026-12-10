@@ -1,0 +1,107 @@
+.unlinked-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--colorStatusWarningBackground1);
+    border-bottom: 1px solid var(--colorStatusWarningBorder1);
+}
+
+.fluent-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--colorNeutralForeground1);
+    font-size: var(--fontSizeBase300);
+}
+
+.fluent-table thead {
+    background: var(--colorNeutralBackground2);
+    border-bottom: 1px solid var(--colorNeutralStroke1);
+}
+
+.fluent-table th {
+    text-align: left;
+    padding: 12px 16px;
+    font-weight: var(--fontWeightSemibold);
+    color: var(--colorNeutralForeground2);
+}
+
+.fluent-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+    vertical-align: middle;
+}
+
+.fluent-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.fluent-table tbody tr:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.id-copy {
+    cursor: pointer;
+    color: var(--colorBrandForeground1);
+    font-size: var(--fontSizeBase300);
+    user-select: all;
+}
+
+.id-copy code {
+    font-size: inherit;
+    color: inherit;
+}
+
+.level-ring {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+}
+
+.level-ring-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.level-ring-text {
+    font-weight: var(--fontWeightBold);
+    font-size: 0.85rem;
+}
+
+.stat-danger {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--colorStatusDangerForeground1);
+    font-weight: var(--fontWeightSemibold);
+    white-space: nowrap;
+}
+
+.mobile-stats-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground2);
+}
+
+.players-mobile {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .players-desktop {
+        display: none;
+    }
+
+    .players-mobile {
+        display: block;
+    }
+}

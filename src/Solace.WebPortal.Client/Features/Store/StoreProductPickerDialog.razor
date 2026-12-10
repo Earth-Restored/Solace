@@ -1,0 +1,60 @@
+@using Solace.WebPortal.Client.Features.Common
+@using Solace.WebPortal.Client.Features.Store.Models
+@inherits FluentDialogInstance
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        <SearchBar @bind-Value="_searchTerm" Placeholder="Search items..." AutoFocus="true" Style="width: 100%;" />
+
+        <div class="picker-list">
+            @if (FilteredItems.Count is 0)
+            {
+                <div class="picker-empty">No available items match your search.</div>
+            }
+            else
+            {
+                @foreach (var item in FilteredItems)
+                {
+                    <button type="button" class="picker-item" @onclick="@(() => SelectItemAsync(item.Id))">
+                        <div class="picker-item-info">
+                            <span class="picker-item-title">@item.Title</span>
+                            <span class="picker-item-type">Type: @item.ItemDataType</span>
+                        </div>
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Add())" />
+                    </button>
+                }
+            }
+        </div>
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public List<ItemViewModel> Items { get; set; } = [];
+
+    private string _searchTerm = string.Empty;
+
+    private List<ItemViewModel> FilteredItems => Items
+        .Where(item => string.IsNullOrWhiteSpace(_searchTerm)
+            || item.Title.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || item.ItemDataType.ToString().Contains(_searchTerm, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Select Item";
+        DialogInstance.Options.Footer.PrimaryAction.Visible = false;
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Close";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        await DialogInstance.CancelAsync();
+    }
+
+    private async Task SelectItemAsync(Guid productId)
+    {
+        await DialogInstance.CloseAsync(productId);
+    }
+}

@@ -1,0 +1,158 @@
+@using Solace.WebPortal.Client.Features.Common
+@using Solace.WebPortal.Common.Features.Common
+@using Solace.WebPortal.Common.Features.Users
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody Style="width: 100%; max-width: 100%;">
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        @if (CanEditAccountInfo)
+        {
+            <FluentGrid Spacing="3" Style="width: 100%;">
+                <FluentGridItem xs="12" sm="6">
+                    <FluentTextInput Label="Username" @bind-Value="_userName" MaxLength="256" Disabled="@(IsReadOnly || _isSubmitting)" Style="width: 100%;" />
+                </FluentGridItem>
+                <FluentGridItem xs="12" sm="6">
+                    <FluentTextInput Label="Email" TextInputType="TextInputType.Email" @bind-Value="_email" MaxLength="256" Disabled="@(IsReadOnly || _isSubmitting)" Style="width: 100%;" />
+                </FluentGridItem>
+            </FluentGrid>
+
+            @if (!IsReadOnly)
+            {
+                <FluentCard Style="padding: 12px 16px; background: var(--colorNeutralBackground2);">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        <FluentText Weight="TextWeight.Semibold">
+                            Reset Password <span style="font-weight: normal; color: var(--colorNeutralForeground3);">(Leave blank to keep current)</span>
+                        </FluentText>
+                        <PasswordInput @bind-Value="_newPassword" MinLength="6" MaxLength="100" Placeholder="Enter new password..." AutoComplete="new-password" Style="width: 100%;" />
+                    </FluentStack>
+                </FluentCard>
+            }
+        }
+
+        @if (CanAssignRoles || IsReadOnly)
+        {
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Role Assignments</FluentText>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; width: 100%;">
+                    @foreach (var role in Roles.OrderBy(r => r.Position))
+                    {
+                        var isAssigned = _assignedRoles.Contains(role.Name);
+                        var canTouchRole = role.Position > UserMinPosition && !role.IsBuiltIn;
+                        var isDisabled = IsReadOnly || _isSubmitting || !canTouchRole || !CanAssignRoles;
+
+                        <div style="@($"display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: var(--borderRadiusMedium); border: 1px solid var(--colorNeutralStroke1); border-left: 4px solid {role.Color}; background: {(isAssigned ? "var(--colorNeutralBackground2)" : "var(--colorNeutralBackground1)")}; opacity: {(isDisabled ? "0.7" : "1")};")">
+                            <FluentCheckbox Value="@isAssigned" ValueChanged="@(v => ToggleRole(role.Name, v))" Disabled="@isDisabled" Label="@role.Name" />
+                            @if (role.IsBuiltIn)
+                            {
+                                <FluentBadge Size="BadgeSize.Small" Appearance="BadgeAppearance.Outline" Style="margin-left: auto;">System</FluentBadge>
+                            }
+                        </div>
+                    }
+                </div>
+            </FluentStack>
+        }
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public UserDto User { get; set; } = default!;
+    [Parameter] public List<RoleDto> Roles { get; set; } = [];
+    [Parameter] public int UserMinPosition { get; set; } = 9999;
+    [Parameter] public bool CanEditAccountInfo { get; set; }
+    [Parameter] public bool CanAssignRoles { get; set; }
+    [Parameter] public bool IsReadOnly { get; set; }
+
+    private string _userName = string.Empty;
+    private string _email = string.Empty;
+    private string _newPassword = string.Empty;
+    private HashSet<string> _assignedRoles = [];
+    private string? _errorMessage;
+    private bool _isSubmitting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        _userName = User.UserName;
+        _email = User.Email;
+        _assignedRoles = User.Roles.ToHashSet();
+
+        DialogInstance.Options.Header.Title = IsReadOnly ? "View User Details" : "Edit User";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Close";
+
+        if (IsReadOnly || (!CanEditAccountInfo && !CanAssignRoles))
+        {
+            DialogInstance.Options.Footer.PrimaryAction.Visible = false;
+        }
+        else
+        {
+            DialogInstance.Options.Footer.PrimaryAction.Label = "Save Changes";
+        }
+    }
+
+    private void ToggleRole(string roleName, bool isChecked)
+    {
+        if (isChecked)
+        {
+            _assignedRoles.Add(roleName);
+        }
+        else
+        {
+            _assignedRoles.Remove(roleName);
+        }
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isSubmitting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isSubmitting || IsReadOnly)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new UpdateUserRequest(_userName, _email, _newPassword, _assignedRoles.ToList());
+            using var response = await Http.PutAsJsonAsync($"api/users/{User.Id}", request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to update user." : error;
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Error updating user: {exception.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+}

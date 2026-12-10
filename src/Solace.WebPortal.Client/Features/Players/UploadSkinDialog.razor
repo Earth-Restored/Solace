@@ -1,0 +1,153 @@
+@using System.Net.Http.Headers
+@using Solace.WebPortal.Common.Features.Players
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="14px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+            Select a standard Minecraft texture sheet <strong>.png</strong> file (64x64 or 64x32 pixels, max 512 KB).
+        </FluentText>
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentLabel Weight="LabelWeight.Semibold">Model Type</FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+                @foreach (var skinType in _skinTypes)
+                {
+                    <FluentButton Appearance="@(_selectedSkinType == skinType ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small" Disabled="@_isUploading" OnClick="@(() => _selectedSkinType = skinType)" Style="flex: 1;">
+                        @skinType
+                    </FluentButton>
+                }
+            </FluentStack>
+        </FluentStack>
+
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentLabel Weight="LabelWeight.Semibold">Skin Texture (.png)</FluentLabel>
+            <InputFile OnChange="HandleSkinFileSelection" accept=".png" class="skin-file-input" disabled="@_isUploading" />
+            @if (_selectedSkinFile is not null)
+            {
+                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                    Selected: @_selectedSkinFile.Name (@((_selectedSkinFile.Size / 1024.0).ToString("0.#")) KB)
+                </FluentText>
+            }
+        </FluentStack>
+
+        @if (_isUploading)
+        {
+            <FluentProgressBar Width="100%" />
+        }
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    private static readonly SkinType[] _skinTypes = [SkinType.Auto, SkinType.Wide, SkinType.Slim];
+    private const long MaxSkinFileSize = 512 * 1024;
+
+    [Parameter] public Guid ProfileId { get; set; }
+
+    private SkinType _selectedSkinType = SkinType.Auto;
+    private IBrowserFile? _selectedSkinFile;
+    private bool _isUploading;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Upload Custom Skin";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Apply";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    private void HandleSkinFileSelection(InputFileChangeEventArgs e)
+    {
+        _errorMessage = null;
+
+        var file = e.File;
+        if (file is null)
+        {
+            return;
+        }
+
+        if (!file.Name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && file.ContentType is not "image/png")
+        {
+            _errorMessage = "Invalid format. Only .png files are accepted.";
+            _selectedSkinFile = null;
+            return;
+        }
+
+        if (file.Size > MaxSkinFileSize)
+        {
+            _errorMessage = "File size limit exceeded. Maximum size is 512 KB.";
+            _selectedSkinFile = null;
+            return;
+        }
+
+        _selectedSkinFile = file;
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isUploading)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isUploading)
+        {
+            return;
+        }
+
+        if (_selectedSkinFile is null)
+        {
+            _errorMessage = "Please select a .png skin file first.";
+            StateHasChanged();
+            return;
+        }
+
+        _isUploading = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            await using var imageStream = _selectedSkinFile.OpenReadStream(MaxSkinFileSize);
+            using var content = new StreamContent(imageStream);
+            content.Headers.ContentType = new MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(_selectedSkinFile.ContentType) ? "application/octet-stream" : _selectedSkinFile.ContentType);
+
+            var uri = $"api/players/{ProfileId}/skin?skinType={_selectedSkinType}";
+            using var response = await Http.PutAsync(uri, content);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrEmpty(error) ? "Failed to update skin." : error;
+            }
+        }
+        catch
+        {
+            _errorMessage = "An error occurred while updating the skin.";
+        }
+        finally
+        {
+            _isUploading = false;
+            StateHasChanged();
+        }
+    }
+}

@@ -1,0 +1,87 @@
+.challenges-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.challenges-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.challenges-tab-bar {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+.challenges-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--colorNeutralForeground2);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: -1px;
+    transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.challenges-tab:hover {
+    color: var(--colorNeutralForeground1);
+}
+
+.challenges-tab.active {
+    color: var(--colorBrandForeground1);
+    border-bottom-color: var(--colorBrandStroke1);
+}
+
+.item-card-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+}
+
+.item-card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 280px;
+}
+
+.item-card-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.item-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 0.84rem;
+    color: var(--colorNeutralForeground3);
+}
+
+.item-card-meta strong {
+    color: var(--colorNeutralForeground1);
+}
+
+.item-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}

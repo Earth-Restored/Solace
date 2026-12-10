@@ -1,0 +1,60 @@
+.edit-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground2);
+    border: 1px solid var(--colorNeutralStroke2);
+}
+
+.edit-count-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.edit-count-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--colorNeutralForeground2);
+}
+
+.item-details-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.item-details-table td {
+    padding: 5px 0;
+    font-size: 0.875rem;
+}
+
+.item-details-table td:first-child {
+    font-weight: 600;
+    color: var(--colorNeutralForeground3);
+    width: 40%;
+}
+
+.spec-card {
+    background: var(--colorNeutralBackground2);
+    border: 1px solid var(--colorNeutralStroke2);
+    border-left-width: 4px;
+    border-radius: var(--borderRadiusMedium);
+    padding: 10px 14px;
+}
+
+.spec-card-title {
+    font-weight: 600;
+    font-size: 0.9rem;
+    margin-bottom: 6px;
+    color: var(--colorNeutralForeground1);
+}
+
+.spec-card p {
+    margin: 3px 0;
+    font-size: 0.85rem;
+    color: var(--colorNeutralForeground2);
+}

@@ -5,10 +5,10 @@ export class SkinPreviewWrapper {
         this.container = containerElement;
         this.container.innerHTML = '';
 
-        this.spinner = document.createElement('div');
-        this.spinner.className = 'spinner-border text-primary';
+        this.spinner = document.createElement('fluent-spinner');
+        this.spinner.setAttribute('size', 'medium');
         this.spinner.setAttribute('role', 'status');
-        this.spinner.innerHTML = '<span class="visually-hidden">Loading skin...</span>';
+        this.spinner.setAttribute('aria-label', 'Loading skin...');
         this.container.appendChild(this.spinner);
 
         this.canvas = document.createElement('canvas');

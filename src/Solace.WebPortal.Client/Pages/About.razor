@@ -8,70 +8,83 @@
 
 <PageTitle>About - Solace</PageTitle>
 
-<div class="container py-5">
-    <div class="row justify-content-center">
-        <div class="col-md-8 text-center">
+<FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="24px" Style="max-width: 720px; margin: 24px auto; text-align: center;">
+    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="8px">
+        <FluentText As="TextTag.H1" Size="TextSize.Size900" Weight="TextWeight.Bold">Solace</FluentText>
+        <FluentText Size="TextSize.Size400">
+            A replacement server software for <strong>Minecraft Earth™</strong>.
+        </FluentText>
+    </FluentStack>
 
-            <h1 class="display-4 fw-bold mb-3">Solace</h1>
-            <p class="lead mb-4">
-                A replacement server software for <strong>Minecraft Earth™</strong>.
-            </p>
+    <FluentDivider Style="width: 100%;" />
 
-            <hr class="my-5" />
+    <FluentCard Style="width: 100%; padding: 24px;">
+        <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="12px">
+            <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold">
+                Project Origins
+            </FluentText>
 
-            <div class="card shadow-sm mb-5">
-                <div class="card-body p-4">
-                    <h3 class="h5 mb-3">Project Origins</h3>
-                    <p class="text-muted">
-                        Based on the original <a href="https://github.com/Project-Genoa/Vienna" target="_blank" class="text-decoration-none">Vienna</a> project.
-                    </p>
-                    <p>
-                        Developed by <a href="https://github.com/BitcoderCZ" target="_blank" class="fw-bold text-primary">Bitcoder</a>.
-                    </p>
+            <FluentText>
+                Based on the original
+                <FluentLink Href="https://github.com/Project-Genoa/Vienna" Target="LinkTarget.Blank">Vienna</FluentLink>
+                project.
+            </FluentText>
 
-                    <div class="my-3">
-                        @if (_serverInfo is not null)
-                        {
-                            <span class="badge bg-secondary fs-6">Version @_serverInfo.Version.ToString(3)</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-secondary fs-6">
-                                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-                                Loading version...
-                            </span>
-                        }
-                    </div>
+            <FluentText>
+                Developed by
+                <FluentLink Href="https://github.com/BitcoderCZ" Target="LinkTarget.Blank"><strong>Bitcoder</strong></FluentLink>.
+            </FluentText>
 
-                    <div class="mt-4">
-                        <a href="https://github.com/Earth-Restored/Solace/issues/new/choose" target="_blank" class="btn btn-outline-danger">
-                            <i class="bi bi-bug-fill me-2"></i>Report Bug / Request Feature
-                        </a>
-                    </div>
-                </div>
+            <div style="margin: 8px 0;">
+                @if (_serverInfo is not null)
+                {
+                    <FluentBadge Size="BadgeSize.Large" Appearance="BadgeAppearance.Filled">
+                        Version @_serverInfo.Version.ToString(3)
+                    </FluentBadge>
+                }
+                else
+                {
+                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8px">
+                        <FluentSpinner Size="SpinnerSize.Tiny" />
+                        <FluentText>Loading version...</FluentText>
+                    </FluentStack>
+                }
             </div>
 
-            <div class="alert alert-secondary small text-start shadow-sm" role="alert">
-                <h4 class="alert-heading h6 fw-bold">Legal Disclaimer</h4>
-                <p class="mb-0">
-                    Solace is an independent, community-driven project and is <strong>not affiliated with,
-                    authorized, maintained, endorsed, or sponsored</strong> by Microsoft Corporation, Mojang
-                    Studios, or any of their affiliates or subsidiaries.
-                    <em>Minecraft Earth™</em> is a trademark of Microsoft Corporation.
-                    <br />
-                    All trademarks and registered trademarks are the property of their respective owners.
-                    <br />
-                    This software is provided solely for educational, research, and archival purposes to restore
-                    functionality to a discontinued service.
-                    <br />
-                    This project is provided "as-is" without any warranty of any kind, express or implied. In no event
-                    shall the authors be held liable for any claim, damages, or other liability.
-                </p>
+            <div style="margin-top: 8px;">
+                <FluentLink Href="https://github.com/Earth-Restored/Solace/issues/new/choose" Target="LinkTarget.Blank" IconStart="@(new Icons.Regular.Size20.Bug())">
+                    Report Bug / Request Feature
+                </FluentLink>
             </div>
+        </FluentStack>
+    </FluentCard>
 
-        </div>
-    </div>
-</div>
+    <FluentCard Style="width: 100%; padding: 20px; text-align: left; background: var(--colorNeutralBackground2);">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
+                <FluentIcon Value="@(new Icons.Regular.Size20.Info())" Color="Color.Info" />
+                <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold">
+                    Legal Disclaimer
+                </FluentText>
+            </FluentStack>
+            <FluentText Size="TextSize.Size200" Style="line-height: 1.5;">
+                Solace is an independent, community-driven project and is <strong>not affiliated with,
+                authorized, maintained, endorsed, or sponsored</strong> by Microsoft Corporation, Mojang
+                Studios, or any of their affiliates or subsidiaries.
+                <em>Minecraft Earth™</em> is a trademark of Microsoft Corporation.
+            </FluentText>
+            <FluentText Size="TextSize.Size200" Style="line-height: 1.5;">
+                All trademarks and registered trademarks are the property of their respective owners.
+                This software is provided solely for educational, research, and archival purposes to restore
+                functionality to a discontinued service.
+            </FluentText>
+            <FluentText Size="TextSize.Size200" Style="line-height: 1.5;">
+                This project is provided "as-is" without any warranty of any kind, express or implied. In no event
+                shall the authors be held liable for any claim, damages, or other liability.
+            </FluentText>
+        </FluentStack>
+    </FluentCard>
+</FluentStack>
 
 @code {
     private ServerInfo? _serverInfo;

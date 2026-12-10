@@ -21,50 +21,52 @@
 }
 else
 {
-    <StatusMessage Message="@message" />
-    <h3>Configure authenticator app</h3>
-    <div>
-        <p>To use an authenticator app go through the following steps:</p>
-        <ol class="list">
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 640px;">
+        <StatusMessage Message="@message" />
+        <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Configure authenticator app</FluentText>
+
+        <FluentText>To use an authenticator app go through the following steps:</FluentText>
+
+        <ol style="display: flex; flex-direction: column; gap: 16px; padding-left: 20px;">
             <li>
-                <p>
+                <FluentText>
                     Download a two-factor authenticator app like Microsoft Authenticator for
-                    <a href="https://go.microsoft.com/fwlink/?Linkid=825072">Android</a> and
-                    <a href="https://go.microsoft.com/fwlink/?Linkid=825073">iOS</a> or
+                    <FluentLink Href="https://go.microsoft.com/fwlink/?Linkid=825072" Target="LinkTarget.Blank">Android</FluentLink> and
+                    <FluentLink Href="https://go.microsoft.com/fwlink/?Linkid=825073" Target="LinkTarget.Blank">iOS</FluentLink> or
                     Google Authenticator for
-                    <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2&amp;hl=en">Android</a> and
-                    <a href="https://itunes.apple.com/us/app/google-authenticator/id388497605?mt=8">iOS</a>.
-                </p>
+                    <FluentLink Href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2&amp;hl=en" Target="LinkTarget.Blank">Android</FluentLink> and
+                    <FluentLink Href="https://itunes.apple.com/us/app/google-authenticator/id388497605?mt=8" Target="LinkTarget.Blank">iOS</FluentLink>.
+                </FluentText>
             </li>
             <li>
-                <div>
-                    <svg xmlns="http://www.w3.org/2000/svg" height="300" width="300" stroke="none" version="1.1" viewBox="0 0 @qrSize @qrSize" style="background-color: #ffffff; padding: 8px; border: 4px solid #ffffff; border-radius: 4px;">
-                        <path d="@svgGraphicsPath" fill="#000000" />
-                    </svg>
-                </div>
-            </li>
-            <li>
-                <p>
-                    Once you have scanned the QR code or input the key above, your two factor authentication app will provide you
-                    with a unique code. Enter the code in the confirmation box below.
-                </p>
-                <div class="row">
-                    <div class="col-xl-6">
-                        <EditForm Model="Input" FormName="send-code" OnValidSubmit="OnValidSubmitAsync" method="post">
-                            <DataAnnotationsValidator />
-                            <div class="form-floating mb-3">
-                                <InputText @bind-Value="Input.Code" id="Input.Code" class="form-control" autocomplete="off" placeholder="Enter the code" />
-                                <label for="Input.Code" class="control-label form-label">Verification Code</label>
-                                <ValidationMessage For="() => Input.Code" class="text-danger" />
-                            </div>
-                            <button type="submit" class="w-100 btn btn-lg btn-primary">Verify</button>
-                            <ValidationSummary class="text-danger" role="alert" />
-                        </EditForm>
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
+                    <FluentText>Scan the QR code below or enter this key <kbd>@sharedKey</kbd> into your two factor authenticator app.</FluentText>
+                    <div>
+                        <svg xmlns="http://www.w3.org/2000/svg" height="300" width="300" stroke="none" version="1.1" viewBox="0 0 @qrSize @qrSize" style="background-color: #ffffff; padding: 8px; border: 4px solid #ffffff; border-radius: 4px;">
+                            <path d="@svgGraphicsPath" fill="#000000" />
+                        </svg>
                     </div>
-                </div>
+                </FluentStack>
+            </li>
+            <li>
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 420px;">
+                    <FluentText>
+                        Once you have scanned the QR code or input the key above, your two factor authentication app will provide you
+                        with a unique code. Enter the code in the confirmation box below.
+                    </FluentText>
+                    <EditForm Model="Input" FormName="send-code" OnValidSubmit="OnValidSubmitAsync" method="post">
+                        <DataAnnotationsValidator />
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                            <FluentTextInput Name="Input.Code" Id="Input.Code" @bind-Value="Input.Code" AutoComplete="off" MinLength="6" MaxLength="7" Label="Verification Code" Placeholder="Enter the code" Style="width: 100%;" />
+                            <ValidationMessage For="() => Input.Code" />
+                            <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Verify</FluentButton>
+                            <FluentValidationSummary role="alert" />
+                        </FluentStack>
+                    </EditForm>
+                </FluentStack>
             </li>
         </ol>
-    </div>
+    </FluentStack>
 }
 
 @code {

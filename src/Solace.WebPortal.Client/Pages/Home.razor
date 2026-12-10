@@ -3,72 +3,87 @@
 @inject PersistentComponentState ApplicationState
 @inject HttpClient Http
 @inject Microsoft.Extensions.Options.IOptions<PublicEndpointInfo> PublicEndpointInfo
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
+@inject INotificationService NotificationService
 @implements IDisposable
 
 <PageTitle>Home</PageTitle>
 
-<div class="container py-4">
-    <div class="text-center mb-5">
-        <h1 class="fw-bold">Solace WebPortal</h1>
+<FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="24px" Style="max-width: 720px; margin: 24px auto;">
+    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="12px">
+        <FluentText As="TextTag.H1" Size="TextSize.Size900" Weight="TextWeight.Bold">Solace WebPortal</FluentText>
 
         <AuthorizeView>
-            <div class="mt-3">
-                <a href="/MyProfiles" class="btn btn-primary px-4 fw-semibold">
-                    <i class="bi bi-person-badge me-2"></i>My Profiles
-                </a>
-            </div>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ContactCard())" OnClick="@(() => NavigationManager.NavigateTo("/MyProfiles"))">
+                My Profiles
+            </FluentButton>
         </AuthorizeView>
-    </div>
+    </FluentStack>
 
     @if (locatorInfo is not null && authServerInfo is not null)
     {
-        <div class="row justify-content-center">
-            <div class="col-12 col-md-10 col-lg-8">
-                <div class="card shadow-sm border bg-white">
-                    <div class="card-body p-4 text-center">
-                        <h5 class="fw-bold text-secondary mb-4">Patcher options</h5>
-                        
-                        <div class="d-flex flex-column align-items-center gap-3">
-                            <div class="d-flex flex-column flex-sm-row align-items-center gap-2 w-100 justify-content-center">
-                                <span class="fw-bold text-muted text-sm-end" style="width: 180px;">Locator Protocol:</span>
-                                <div class="form-control bg-light text-start d-flex align-items-center" style="max-width: 280px;">
-                                    <span>Http</span>@{if (locatorInfo.Value.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase)) {<strong class="text-primary fs-5" style="line-height: 0.5;">s</strong>}}
-                                </div>
-                            </div>
-                            <div class="d-flex flex-column flex-sm-row align-items-center gap-2 w-100 justify-content-center">
-                                <span class="fw-bold text-muted text-sm-end" style="width: 180px;">Locator Address:</span>
-                                <div class="input-group" style="max-width: 280px;">
-                                    <input type="text" class="form-control bg-light text-start" value="@locatorInfo.Value.Address" readonly />
-                                    <button class="btn btn-outline-secondary" type="button" title="Copy to clipboard" onclick="copyTextDirect('@locatorInfo.Value.Address')">
-                                        <i class="bi bi-clipboard"></i>
-                                    </button>
-                                </div>
-                            </div>
+        <FluentCard Style="width: 100%; padding: 24px;">
+            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="16px">
+                <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold">
+                    Patcher options
+                </FluentText>
 
-                            <hr class="w-75 text-muted my-2" />
-
-                            <div class="d-flex flex-column flex-sm-row align-items-center gap-2 w-100 justify-content-center">
-                                <span class="fw-bold text-muted text-sm-end" style="width: 180px;">Auth Server Protocol:</span>
-                                <div class="form-control bg-light text-start d-flex align-items-center" style="max-width: 280px;">
-                                    <span>Http</span>@{if (authServerInfo.Value.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase)) {<strong class="text-primary fs-5" style="line-height: 0.5;">s</strong>}}
-                                </div>
-                            </div>
-                            <div class="d-flex flex-column flex-sm-row align-items-center gap-2 w-100 justify-content-center">
-                                <span class="fw-bold text-muted text-sm-end" style="width: 180px;">Auth Server Address:</span>
-                                <div class="input-group" style="max-width: 280px;">
-                                    <input type="text" class="form-control bg-light text-start" value="@authServerInfo.Value.Address" readonly />
-                                    <button class="btn btn-outline-secondary" type="button" title="Copy to clipboard" onclick="copyTextDirect('@authServerInfo.Value.Address')">
-                                        <i class="bi bi-clipboard"></i>
-                                    </button>
-                                </div>
-                            </div>
+                <FluentGrid Spacing="2" Style="width: 100%; max-width: 520px; align-items: center;">
+                    <FluentGridItem xs="12" sm="5" Style="display: flex; align-items: center;">
+                        <FluentText Weight="TextWeight.Semibold">Locator Protocol:</FluentText>
+                    </FluentGridItem>
+                    <FluentGridItem xs="12" sm="7">
+                        <div style="display: flex; align-items: center; padding: 6px 12px; border-radius: var(--borderRadiusMedium); border: 1px solid var(--colorNeutralStroke1); background: var(--colorNeutralBackground2);">
+                            <span>Http</span>@if (locatorInfo.Value.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <strong style="color: var(--colorBrandForeground1); font-size: 1.15em; line-height: 1;">s</strong>
+                            }
                         </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+                    </FluentGridItem>
+
+                    <FluentGridItem xs="12" sm="5" Style="display: flex; align-items: center;">
+                        <FluentText Weight="TextWeight.Semibold">Locator Address:</FluentText>
+                    </FluentGridItem>
+                    <FluentGridItem xs="12" sm="7">
+                        <FluentTextInput Value="@locatorInfo.Value.Address" ReadOnly="true" Style="width: 100%;">
+                            <EndTemplate>
+                                <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconOnly="true" Title="Copy to clipboard" aria-label="Copy locator address to clipboard" Style="min-width: 24px; height: 24px;" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyToClipboardAsync(locatorInfo.Value.Address))" />
+                            </EndTemplate>
+                        </FluentTextInput>
+                    </FluentGridItem>
+                </FluentGrid>
+
+                <FluentDivider Style="width: 85%;" />
+
+                <FluentGrid Spacing="2" Style="width: 100%; max-width: 520px; align-items: center;">
+                    <FluentGridItem xs="12" sm="5" Style="display: flex; align-items: center;">
+                        <FluentText Weight="TextWeight.Semibold">Auth Server Protocol:</FluentText>
+                    </FluentGridItem>
+                    <FluentGridItem xs="12" sm="7">
+                        <div style="display: flex; align-items: center; padding: 6px 12px; border-radius: var(--borderRadiusMedium); border: 1px solid var(--colorNeutralStroke1); background: var(--colorNeutralBackground2);">
+                            <span>Http</span>@if (authServerInfo.Value.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <strong style="color: var(--colorBrandForeground1); font-size: 1.15em; line-height: 1;">s</strong>
+                            }
+                        </div>
+                    </FluentGridItem>
+
+                    <FluentGridItem xs="12" sm="5" Style="display: flex; align-items: center;">
+                        <FluentText Weight="TextWeight.Semibold">Auth Server Address:</FluentText>
+                    </FluentGridItem>
+                    <FluentGridItem xs="12" sm="7">
+                        <FluentTextInput Value="@authServerInfo.Value.Address" ReadOnly="true" Style="width: 100%;">
+                            <EndTemplate>
+                                <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconOnly="true" Title="Copy to clipboard" aria-label="Copy auth server address to clipboard" Style="min-width: 24px; height: 24px;" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyToClipboardAsync(authServerInfo.Value.Address))" />
+                            </EndTemplate>
+                        </FluentTextInput>
+                    </FluentGridItem>
+                </FluentGrid>
+            </FluentStack>
+        </FluentCard>
     }
-</div>
+</FluentStack>
 
 @code {
     private (string Protocol, string Address)? locatorInfo;
@@ -102,6 +117,19 @@
         }
     }
 
+    private async Task CopyToClipboardAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("copyTextDirect", text);
+            await NotificationService.ShowSuccessToastAsync("Copied to clipboard", lifetime: 2);
+        }
+        catch (JSException)
+        {
+            await NotificationService.ShowErrorToastAsync("Failed to copy to clipboard");
+        }
+    }
+
     private Task PersistConfig()
     {
         ApplicationState.PersistAsJson("public-endpoint-info", PublicEndpointInfo.Value);
@@ -119,7 +147,7 @@
         {
             var protocol = uri.Scheme;
             var address = endpointUrl.Substring(protocol.Length + 3).TrimEnd('/');
-            
+
             return (protocol, address);
         }
 

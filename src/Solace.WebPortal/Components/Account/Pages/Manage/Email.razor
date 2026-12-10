@@ -14,46 +14,42 @@
 
 <PageTitle>Manage email</PageTitle>
 
-<h3>Manage email</h3>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 480px;">
+    <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Manage email</FluentText>
+    <StatusMessage Message="@message" />
 
-<StatusMessage Message="@message"/>
-<div class="row">
-    <div class="col-xl-6">
-        <form @onsubmit="OnSendEmailVerificationAsync" @formname="send-verification" id="send-verification-form" method="post">
-            <AntiforgeryToken />
-        </form>
-        <EditForm Model="Input" FormName="change-email" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
+    <form @onsubmit="OnSendEmailVerificationAsync" @formname="send-verification" id="send-verification-form" method="post">
+        <AntiforgeryToken />
+    </form>
+
+    <EditForm Model="Input" FormName="change-email" OnValidSubmit="OnValidSubmitAsync" method="post">
+        <DataAnnotationsValidator />
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentValidationSummary role="alert" />
+
             @if (isEmailConfirmed)
             {
-                <div class="form-floating mb-3 input-group">
-                    <input type="text" value="@email" id="email" class="form-control" placeholder="Enter your email" disabled />
-                    <div class="input-group-append">
-                        <span class="h-100 input-group-text text-success font-weight-bold">✓</span>
-                    </div>
-                    <label for="email" class="form-label">Email</label>
-                </div>
+                <FluentTextInput Id="email" Value="@email" Label="Email" Placeholder="Enter your email" Disabled="true" Style="width: 100%;">
+                    <EndTemplate>
+                        <FluentIcon Value="@(new Icons.Regular.Size20.CheckmarkCircle())" Color="Color.Success" />
+                    </EndTemplate>
+                </FluentTextInput>
             }
             else
             {
-                <div class="form-floating mb-3">
-                    <input type="text" value="@email" id="email" class="form-control" placeholder="Enter your email" disabled />
-                    <label for="email" class="form-label">Email</label>
-                    <button type="submit" class="btn btn-link" form="send-verification-form">Send verification email</button>
-                </div>
+                <FluentTextInput Id="email" Value="@email" Label="Email" Placeholder="Enter your email" Disabled="true" Style="width: 100%;" />
+                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Transparent" form="send-verification-form" Style="align-self: flex-start;">
+                    Send verification email
+                </FluentButton>
             }
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.NewEmail" id="Input.NewEmail" class="form-control" autocomplete="email" aria-required="true" placeholder="Enter a new email" />
-                <label for="Input.NewEmail" class="form-label">
-                    <DisplayName For="() => Input.NewEmail" />
-                </label>
-                <ValidationMessage For="() => Input.NewEmail" class="text-danger" />
-            </div>
-            <button type="submit" class="w-100 btn btn-lg btn-primary">Change email</button>
-        </EditForm>
-    </div>
-</div>
+
+            <FluentTextInput Name="Input.NewEmail" Id="Input.NewEmail" @bind-Value="Input.NewEmail" AutoComplete="email" Required="true" Label="New email" Placeholder="Enter a new email" Style="width: 100%;" />
+            <ValidationMessage For="() => Input.NewEmail" />
+
+            <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Change email</FluentButton>
+        </FluentStack>
+    </EditForm>
+</FluentStack>
 
 @code {
     private string? message;

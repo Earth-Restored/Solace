@@ -17,6 +17,7 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavManager
 @inject IServiceProvider ServiceProvider
+@inject INotificationService NotificationService
 
 <PageTitle>@(Id is null ? "Create Season" : $"Season {Model.SeasonNumber}") - Solace</PageTitle>
 
@@ -24,93 +25,78 @@
     var currentValidation = !isLoading ? SeasonValidator.Validate(Model.ToSaveCommand()) : null;
 }
 
-<div class="container my-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="GoBack">
-                <i class="bi bi-arrow-left me-1"></i> Back
-            </button>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 1120px; margin: 16px auto;">
+    <div class="season-page-header">
+        <div class="season-page-header-left">
+            <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowLeft())" OnClick="GoBack">
+                Back
+            </FluentButton>
 
-            <h3 class="mb-0">
+            <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold" Style="margin: 0;">
                 @(Id is null ? "Create New Season" : CanEdit ? $"Edit Season {Model.SeasonNumber}" : $"View Season {Model.SeasonNumber}")
-            </h3>
+            </FluentText>
 
             @if (Model.IsActive)
             {
-                <span class="badge bg-success">Active</span>
+                <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Success" Size="BadgeSize.Small">Active</FluentBadge>
             }
         </div>
 
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn @(IsPreviewMode ? "btn-primary" : "btn-outline-primary") btn-sm" @onclick="TogglePreview">
-                <i class="bi @(IsPreviewMode ? "bi-pencil-square" : "bi-eye") me-1"></i>
+        <div class="season-page-header-actions">
+            <FluentButton Appearance="@(IsPreviewMode ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small" IconStart="@(IsPreviewMode ? (Icon)new Icons.Regular.Size16.Edit() : new Icons.Regular.Size16.Eye())" OnClick="TogglePreview">
                 @(IsPreviewMode ? "Edit Mode" : "Preview Mode")
-            </button>
+            </FluentButton>
 
             @if (CanEdit)
             {
-                <button type="button" class="btn btn-success btn-sm" disabled="@(isLoading || isSaving || (currentValidation is not null && !currentValidation.IsValid))" title="@(currentValidation is not null && !currentValidation.IsValid ? "Fix validation issues before saving" : null)" @onclick="SaveSeasonAsync">
-                    @if (isSaving)
-                    {
-                        <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-                    }
-                    else
-                    {
-                        <i class="bi bi-check-lg me-1"></i>
-                    }
-
+                <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Checkmark())" Loading="@isSaving" Disabled="@(isLoading || isSaving || (currentValidation is not null && !currentValidation.IsValid))" Title="@(currentValidation is not null && !currentValidation.IsValid ? "Fix validation issues before saving" : null)" OnClick="SaveSeasonAsync">
                     Save Season
-                </button>
+                </FluentButton>
             }
         </div>
     </div>
 
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert" style="white-space: pre-line;">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>@errorMessage
-            <button type="button" class="btn-close py-2" @onclick="() => errorMessage = null"></button>
-        </div>
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+            <ChildContent><span style="white-space: pre-line;">@errorMessage</span></ChildContent>
+            <ActionsTemplate>
+                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => errorMessage = null)">
+                    Dismiss
+                </FluentButton>
+            </ActionsTemplate>
+        </FluentMessageBar>
     }
 
     @if (CanEdit && currentValidation is not null && !currentValidation.IsValid)
     {
-        <div class="alert alert-warning py-2 small" role="alert">
-            <div class="fw-semibold mb-1">
-                <i class="bi bi-exclamation-circle-fill me-1"></i>
-                @currentValidation.Errors.Count validation @(currentValidation.Errors.Count == 1 ? "issue" : "issues") must be fixed before saving:
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            <div>
+                <strong>@currentValidation.Errors.Count validation @(currentValidation.Errors.Count is 1 ? "issue" : "issues") must be fixed before saving:</strong>
+                <ul class="validation-list">
+                    @foreach (var validationError in currentValidation.Errors)
+                    {
+                        <li>@validationError</li>
+                    }
+                </ul>
             </div>
-            <ul class="mb-0 ps-3">
-                @foreach (var validationError in currentValidation.Errors)
-                {
-                    <li>@validationError</li>
-                }
-            </ul>
-        </div>
-    }
-
-    @if (!string.IsNullOrEmpty(successMessage))
-    {
-        <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i>@successMessage
-            <button type="button" class="btn-close py-2" @onclick="() => successMessage = null"></button>
-        </div>
+        </FluentMessageBar>
     }
 
     @if (isLoading)
     {
-        <div class="d-flex align-items-center gap-2 my-5">
-            <div class="spinner-border text-primary" role="status"></div>
-            <span>Loading season...</span>
-        </div>
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px">
+            <FluentSpinner Size="SpinnerSize.Small" />
+            <FluentText Style="color: var(--colorNeutralForeground3);">Loading season...</FluentText>
+        </FluentStack>
     }
     else if (IsPreviewMode)
     {
-        <div class="card shadow-sm">
-            <div class="card-body bg-light p-4 d-flex flex-column align-items-center">
+        <FluentCard Style="padding: 24px;">
+            <div style="display: flex; justify-content: center;">
                 <SeasonPreview Season="@Model.ToPreviewDto()" ShowProgress="false" ShowToolbar="true" TextureUrlResolver="@ResolvePreviewTextureUrl" />
             </div>
-        </div>
+        </FluentCard>
     }
     else
     {
@@ -120,119 +106,78 @@
             .OrderBy(language => language, StringComparer.Ordinal)
             .ToList();
 
-        <div class="card shadow-sm mb-4">
-            <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
-                <h5 class="mb-0 fs-6 fw-bold"><i class="bi bi-info-circle me-2"></i>Season Details</h5>
-                <span class="badge bg-secondary font-monospace">season_@Model.SeasonNumber</span>
+        <FluentCard Style="padding: 0; overflow: hidden;">
+            <div class="section-card-header">
+                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Season Details</FluentText>
+                <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">season_@Model.SeasonNumber</FluentBadge>
             </div>
-            <div class="card-body">
-                <div class="row g-3 mb-3">
-                    <div class="col-md-3">
-                        <label class="form-label small fw-semibold">Season Number</label>
-                        <input type="number" class="form-control form-control-sm" min="1" @bind="Model.SeasonNumber" readonly="@(!CanEdit)" />
-                    </div>
-                    <div class="col-md-9">
-                        <label class="form-label small fw-semibold">Season Name (en_US)</label>
-                        <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.Name" placeholder="e.g. Season X: Name" readonly="@(!CanEdit)" />
-                    </div>
+
+            <div class="section-card-body">
+                <div class="season-id-grid">
+                    <FluentNumberInput Label="Season Number" @bind-Value="Model.SeasonNumber" Min="1" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                    <FluentTextInput Label="Season Name (en_US)" @bind-Value="defaultTranslation.Name" Immediate="true" Placeholder="e.g. Season X: Name" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Description (en_US)</label>
-                    <textarea class="form-control form-control-sm" rows="2" @bind="defaultTranslation.Description" placeholder="Shown in the Season Info popup..." readonly="@(!CanEdit)"></textarea>
+                <FluentTextArea Label="Description (en_US)" @bind-Value="defaultTranslation.Description" Placeholder="Shown in the Season Info popup..." ReadOnly="@(!CanEdit)" Height="72px" Style="width: 100%;" />
+
+                <div class="three-col-grid">
+                    <FluentTextInput Label="Intro Body (en_US)" @bind-Value="defaultTranslation.IntroBody" Placeholder="Optional intro message..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                    <FluentTextInput Label="Progress Text (en_US)" @bind-Value="defaultTranslation.EventProgress" Placeholder="Optional progress message..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                    <FluentTextInput Label="Complete Text (en_US)" @bind-Value="defaultTranslation.EventComplete" Placeholder="Optional completion message..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
                 </div>
 
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Intro Body (en_US)</label>
-                        <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.IntroBody" placeholder="Optional intro message..." readonly="@(!CanEdit)" />
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Progress Text (en_US)</label>
-                        <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.EventProgress" placeholder="Optional progress message..." readonly="@(!CanEdit)" />
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Complete Text (en_US)</label>
-                        <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.EventComplete" placeholder="Optional completion message..." readonly="@(!CanEdit)" />
-                    </div>
-                </div>
-
-                <div class="border rounded p-3 bg-white mb-3">
-                    <button type="button" class="btn btn-link p-0 text-decoration-none text-dark d-flex align-items-center gap-2 fw-bold" @onclick="() => _showSeasonTranslations = !_showSeasonTranslations">
-                        <i class="bi @(_showSeasonTranslations ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                <div class="sub-panel">
+                    <button type="button" class="collapse-toggle" @onclick="() => _showSeasonTranslations = !_showSeasonTranslations">
+                        <FluentIcon Value="@(_showSeasonTranslations ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
                         <span>Additional Translations</span>
                         @if (extraSeasonLanguages.Count > 0)
                         {
-                            <span class="badge bg-secondary">@extraSeasonLanguages.Count</span>
+                            <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@extraSeasonLanguages.Count</FluentBadge>
                         }
                     </button>
 
                     @if (_showSeasonTranslations)
                     {
-                        <div class="mt-3">
+                        <div class="sub-panel-content">
                             @if (CanEdit)
                             {
-                                <div class="row g-2 align-items-center mb-3">
-                                    <div class="col-sm-6 col-md-4">
-                                        <select class="form-select form-select-sm" @bind="_selectedSeasonLangToAdd">
-                                            <option value="">-- Add Language --</option>
-                                            @foreach (var language in AvailableLanguages)
-                                            {
-                                                if (!Model.Translations.ContainsKey(language.Code))
-                                                {
-                                                    <option value="@language.Code">@language.DisplayName (@language.Code)</option>
-                                                }
-                                            }
-                                        </select>
-                                    </div>
-                                    <div class="col-auto">
-                                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddSeasonLanguage" disabled="@string.IsNullOrEmpty(_selectedSeasonLangToAdd)">
-                                            <i class="bi bi-plus-lg me-1"></i> Add
-                                        </button>
-                                    </div>
+                                <div class="add-lang-row">
+                                    <FluentSelect TOption="SelectOption" TValue="string" Items="@SelectableSeasonLanguages" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="_selectedSeasonLangToAdd" Style="width: 260px; max-width: 100%;" />
+                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Add())" Disabled="@string.IsNullOrEmpty(_selectedSeasonLangToAdd)" OnClick="AddSeasonLanguage">
+                                        Add
+                                    </FluentButton>
                                 </div>
                             }
 
                             @if (extraSeasonLanguages.Count is 0)
                             {
-                                <div class="text-muted fst-italic small">No additional translations added yet.</div>
+                                <span class="muted-italic">No additional translations added yet.</span>
                             }
                             else
                             {
-                                <div class="d-flex flex-column gap-3">
+                                <div class="translation-cards">
                                     @foreach (var languageCode in extraSeasonLanguages)
                                     {
                                         var translation = Model.Translations[languageCode];
-                                        <div class="border rounded p-2 bg-light">
-                                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                                <div class="fw-semibold small">
-                                                    @GetLanguageDisplayName(languageCode)
-                                                    <span class="badge bg-secondary ms-1">@languageCode</span>
+                                        <div class="translation-item">
+                                            <div class="translation-item-header">
+                                                <div class="lang-title">
+                                                    <span>@GetLanguageDisplayName(languageCode)</span>
+                                                    <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@languageCode</FluentBadge>
                                                 </div>
-                                                
                                                 @if (CanEdit)
                                                 {
-                                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" title="Remove Language" @onclick="() => Model.Translations.Remove(languageCode)">
-                                                        <i class="bi bi-trash"></i>
-                                                    </button>
+                                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove Language" aria-label="Remove Language" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => Model.Translations.Remove(languageCode))" />
                                                 }
                                             </div>
-                                            <div class="row g-2">
-                                                <div class="col-md-6">
-                                                    <input type="text" class="form-control form-control-sm" @bind="translation.Name" placeholder="Season Name..." readonly="@(!CanEdit)" />
-                                                </div>
-                                                <div class="col-md-6">
-                                                    <input type="text" class="form-control form-control-sm" @bind="translation.Description" placeholder="Description..." readonly="@(!CanEdit)" />
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <input type="text" class="form-control form-control-sm" @bind="translation.IntroBody" placeholder="Intro Body..." readonly="@(!CanEdit)" />
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <input type="text" class="form-control form-control-sm" @bind="translation.EventProgress" placeholder="Progress Text..." readonly="@(!CanEdit)" />
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <input type="text" class="form-control form-control-sm" @bind="translation.EventComplete" placeholder="Complete Text..." readonly="@(!CanEdit)" />
-                                                </div>
+                                            <div class="two-col-grid">
+                                                <FluentTextInput @bind-Value="translation.Name" Placeholder="Season Name..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                                <FluentTextInput @bind-Value="translation.Description" Placeholder="Description..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                            </div>
+                                            <div class="three-col-grid">
+                                                <FluentTextInput @bind-Value="translation.IntroBody" Placeholder="Intro Body..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                                <FluentTextInput @bind-Value="translation.EventProgress" Placeholder="Progress Text..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                                <FluentTextInput @bind-Value="translation.EventComplete" Placeholder="Complete Text..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
                                             </div>
                                         </div>
                                     }
@@ -242,64 +187,66 @@
                     }
                 </div>
 
-                <div class="border rounded p-3 bg-white">
-                    <button type="button" class="btn btn-link p-0 text-decoration-none text-dark d-flex align-items-center gap-2 fw-bold" @onclick="() => _showExclusiveRewards = !_showExclusiveRewards">
-                        <i class="bi @(_showExclusiveRewards ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                <div class="sub-panel">
+                    <button type="button" class="collapse-toggle" @onclick="() => _showExclusiveRewards = !_showExclusiveRewards">
+                        <FluentIcon Value="@(_showExclusiveRewards ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
                         <span>Season Exclusive Rewards</span>
                     </button>
 
                     @if (_showExclusiveRewards)
                     {
-                        <div class="mt-3">
+                        <div class="sub-panel-content">
                             <RewardsEditor Rewards="Model.ExclusiveRewards" ReadOnly="@(!CanEdit)" />
                         </div>
                     }
                 </div>
             </div>
-        </div>
+        </FluentCard>
 
-        <div class="card shadow-sm mb-4">
-            <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <h5 class="mb-0 fs-6 fw-bold"><i class="bi bi-diagram-3 me-2"></i>Challenges</h5>
-                    <span class="badge bg-secondary">@Model.Challenges.Count</span>
+        <FluentCard Style="padding: 0; overflow: hidden;">
+            <div class="section-card-header">
+                <div class="header-title-left">
+                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Challenges</FluentText>
+                    <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@Model.Challenges.Count</FluentBadge>
                 </div>
-                <div class="d-flex align-items-center gap-2 small">
-                    <span class="d-inline-flex align-items-center gap-1"><span class="editor-legend-line editor-legend-and"></span> AND</span>
-                    <span class="d-inline-flex align-items-center gap-1"><span class="editor-legend-line editor-legend-or"></span> OR</span>
+                <div class="legend-group">
+                    <span class="legend-item"><span class="editor-legend-line editor-legend-and"></span> AND</span>
+                    <span class="legend-item"><span class="editor-legend-line editor-legend-or"></span> OR</span>
                 </div>
             </div>
 
-            <div class="card-body">
+            <div class="section-card-body">
                 @if (ConnectingTarget is { } connectingTarget)
                 {
-                    <div class="alert alert-info py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <div class="small">
-                            <i class="bi bi-link-45deg me-1"></i>
+                    <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false" Layout="MessageBarLayout.SingleLine">
+                        <ChildContent>
                             <strong>Connecting prerequisites for #@connectingTarget.Order</strong> — click other challenges to link or unlink them.
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Prerequisite logic">
-                                <button type="button" class="btn @(!connectingTarget.PrerequisiteIsOr ? "btn-primary" : "btn-outline-primary")" @onclick="() => connectingTarget.PrerequisiteIsOr = false">
-                                    AND (all)
-                                </button>
-                                <button type="button" class="btn @(connectingTarget.PrerequisiteIsOr ? "btn-warning" : "btn-outline-warning")" @onclick="() => connectingTarget.PrerequisiteIsOr = true">
-                                    OR (any)
-                                </button>
-                            </div>
-                            <button type="button" class="btn btn-dark btn-sm" @onclick="ExitInteractiveMode">Done</button>
-                        </div>
-                    </div>
+                        </ChildContent>
+                        <ActionsTemplate>
+                            <FluentButton Appearance="@(!connectingTarget.PrerequisiteIsOr ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small" OnClick="@(() => connectingTarget.PrerequisiteIsOr = false)">
+                                AND (all)
+                            </FluentButton>
+                            <FluentButton Appearance="@(connectingTarget.PrerequisiteIsOr ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small" OnClick="@(() => connectingTarget.PrerequisiteIsOr = true)">
+                                OR (any)
+                            </FluentButton>
+                            <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" OnClick="ExitInteractiveMode">
+                                Done
+                            </FluentButton>
+                        </ActionsTemplate>
+                    </FluentMessageBar>
                 }
                 else if (MovingChallenge is { } moving)
                 {
-                    <div class="alert alert-info py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <div class="small">
-                            <i class="bi bi-arrows-move me-1"></i>
+                    <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false" Layout="MessageBarLayout.SingleLine">
+                        <ChildContent>
                             <strong>Moving Challenge #@moving.Order</strong> — click any empty slot on the grid to relocate it.
-                        </div>
-                        <button type="button" class="btn btn-dark btn-sm" @onclick="ExitInteractiveMode">Cancel</button>
-                    </div>
+                        </ChildContent>
+                        <ActionsTemplate>
+                            <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" OnClick="ExitInteractiveMode">
+                                Cancel
+                            </FluentButton>
+                        </ActionsTemplate>
+                    </FluentMessageBar>
                 }
 
                 @{
@@ -315,7 +262,7 @@
                         <svg class="season-editor-svg" width="@BoardWidth" height="@boardHeight" viewBox="0 0 @BoardWidth @boardHeight">
                             @foreach (var edge in connections)
                             {
-                                <polyline points="@edge.Points" stroke="@(edge.IsOr ? "var(--editor-edge-or, #fd7e14)" : "var(--editor-edge-and, #0d6efd)")" stroke-width="4" stroke-dasharray="@(edge.IsOr ? "8 5" : "none")" fill="none" stroke-linejoin="miter" stroke-linecap="square" opacity="@(edge.Highlighted ? "1" : "0.7")" />
+                                <polyline points="@edge.Points" stroke="@(edge.IsOr ? "var(--editor-edge-or)" : "var(--editor-edge-and)")" stroke-width="4" stroke-dasharray="@(edge.IsOr ? "8 5" : "none")" fill="none" stroke-linejoin="miter" stroke-linecap="square" opacity="@(edge.Highlighted ? "1" : "0.7")" />
                             }
                         </svg>
 
@@ -326,7 +273,7 @@
                                 if (cellIndexLocal is 0)
                                 {
                                     <div class="editor-cell editor-cell-reserved">
-                                        <span class="text-muted small">Slot 0<br />(Reserved)</span>
+                                        <span>Slot 0<br />(Reserved)</span>
                                     </div>
                                 }
                                 else if (cellMap.TryGetValue(cellIndexLocal, out var challenge))
@@ -361,27 +308,31 @@
                                     }
                                     else if (hasNodeErrors)
                                     {
-                                        cardCss += " border-danger";
+                                        cardCss += " is-node-error";
                                     }
 
                                     <div class="editor-cell">
                                         <div class="@cardCss" @onclick="() => HandleNodeCardClick(challenge, wouldCycle)">
-                                            <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                                                <span class="badge bg-dark">#@challenge.Order</span>
-                                                <div class="d-flex align-items-center gap-1">
+                                            <div class="node-header-row">
+                                                <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">#@challenge.Order</FluentBadge>
+                                                <div class="node-badges-right">
                                                     @if (hasNodeErrors && nodeErrors is not null)
                                                     {
-                                                        <span class="badge bg-danger" title="@string.Join("\n", nodeErrors)"><i class="bi bi-exclamation-triangle-fill"></i></span>
+                                                        <span class="node-icon-badge node-icon-error" title="@string.Join("\n", nodeErrors)">
+                                                            <FluentIcon Value="@(new Icons.Filled.Size16.Warning())" Color="Color.Error" />
+                                                        </span>
                                                     }
                                                     @if (challenge.PrerequisiteIds.Count >= 2)
                                                     {
-                                                        <button type="button" class="badge border-0 @(challenge.PrerequisiteIsOr ? "bg-warning text-dark" : "bg-primary")" title="Click to toggle AND / OR prerequisite logic" disabled="@(!CanEdit)" @onclick:stopPropagation="true" @onclick="() => challenge.PrerequisiteIsOr = !challenge.PrerequisiteIsOr">
+                                                        <button type="button" class="logic-pill @(challenge.PrerequisiteIsOr ? "logic-pill-or" : "logic-pill-and")" title="Click to toggle AND / OR prerequisite logic" disabled="@(!CanEdit)" @onclick:stopPropagation="true" @onclick="() => challenge.PrerequisiteIsOr = !challenge.PrerequisiteIsOr">
                                                             @(challenge.PrerequisiteIsOr ? "OR" : "AND")
                                                         </button>
                                                     }
                                                     @if (challenge.IsFinalSeasonChallenge || challenge.ObjectiveType is ChallengeObjectiveTypeDto.SeasonCapstone)
                                                     {
-                                                        <span class="badge bg-warning text-dark" title="Final / Capstone"><i class="bi bi-star-fill"></i></span>
+                                                        <span class="node-icon-badge" title="Final / Capstone">
+                                                            <FluentIcon Value="@(new Icons.Filled.Size16.Star())" Color="Color.Warning" />
+                                                        </span>
                                                     }
                                                 </div>
                                             </div>
@@ -390,46 +341,46 @@
                                                 @challenge.GetDisplayDescription()
                                             </div>
 
-                                            <div class="editor-node-meta text-muted">
+                                            <div class="editor-node-meta">
                                                 <span>@challenge.ObjectiveType</span>
                                                 <span>(@challenge.TotalThreshold)</span>
                                             </div>
 
                                             @if (ConnectingTarget is not null)
                                             {
-                                                <div class="mt-auto pt-1 text-center">
+                                                <div class="node-connect-footer">
                                                     @if (isConnectionTarget)
                                                     {
-                                                        <span class="badge bg-primary w-100">Target Node</span>
+                                                        <span class="connect-pill connect-pill-target">Target Node</span>
                                                     }
                                                     else if (isLinkedPrerequisite)
                                                     {
-                                                        <span class="badge bg-success w-100"><i class="bi bi-check-lg me-1"></i>Prerequisite (click to unlink)</span>
+                                                        <span class="connect-pill connect-pill-linked">Linked (unlink)</span>
                                                     }
                                                     else if (wouldCycle)
                                                     {
-                                                        <span class="badge bg-secondary w-100">Cycle blocked</span>
+                                                        <span class="connect-pill connect-pill-blocked">Cycle blocked</span>
                                                     }
                                                     else
                                                     {
-                                                        <span class="badge bg-outline-primary text-primary border border-primary w-100">+ Link Prerequisite</span>
+                                                        <span class="connect-pill connect-pill-add">+ Link Prereq</span>
                                                     }
                                                 </div>
                                             }
                                             else if (CanEdit)
                                             {
-                                                <div class="editor-node-actions mt-auto pt-1" @onclick:stopPropagation="true">
-                                                    <button type="button" class="btn btn-outline-secondary btn-xs" title="Edit Challenge" @onclick="() => OpenChallengeEditor(challenge)">
-                                                        <i class="bi bi-pencil"></i>
+                                                <div class="editor-node-actions" @onclick:stopPropagation="true">
+                                                    <button type="button" class="node-action-btn" title="Edit Challenge" @onclick="() => OpenChallengeEditorAsync(challenge)">
+                                                        <FluentIcon Value="@(new Icons.Regular.Size16.Edit())" />
                                                     </button>
-                                                    <button type="button" class="btn btn-outline-primary btn-xs" title="Connect Prerequisites" @onclick="() => StartConnectMode(challenge.Id)">
-                                                        <i class="bi bi-link-45deg"></i>
+                                                    <button type="button" class="node-action-btn" title="Connect Prerequisites" @onclick="() => StartConnectMode(challenge.Id)">
+                                                        <FluentIcon Value="@(new Icons.Regular.Size16.Link())" />
                                                     </button>
-                                                    <button type="button" class="btn btn-outline-info btn-xs" title="Move to Another Slot" @onclick="() => StartMoveMode(challenge.Id)">
-                                                        <i class="bi bi-arrows-move"></i>
+                                                    <button type="button" class="node-action-btn" title="Move to Another Slot" @onclick="() => StartMoveMode(challenge.Id)">
+                                                        <FluentIcon Value="@(new Icons.Regular.Size20.ArrowMove())" Width="16px" />
                                                     </button>
-                                                    <button type="button" class="btn btn-outline-danger btn-xs ms-auto" title="Delete Challenge" @onclick="() => DeleteChallenge(challenge)">
-                                                        <i class="bi bi-trash"></i>
+                                                    <button type="button" class="node-action-btn node-action-delete" title="Delete Challenge" @onclick="() => DeleteChallenge(challenge)">
+                                                        <FluentIcon Value="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" />
                                                     </button>
                                                 </div>
                                             }
@@ -441,15 +392,15 @@
                                     <div class="editor-cell">
                                         @if (CanEdit)
                                         {
-                                            <button type="button" class="editor-empty-slot @(MovingChallenge is not null ? "is-move-target" : "")" @onclick="() => HandleEmptyCellClick(cellIndexLocal)">
+                                            <button type="button" class="editor-empty-slot @(MovingChallenge is not null ? "is-move-target" : string.Empty)" @onclick="() => HandleEmptyCellClickAsync(cellIndexLocal)">
                                                 @if (MovingChallenge is not null)
                                                 {
-                                                    <i class="bi bi-box-arrow-in-down d-block fs-5"></i>
+                                                    <FluentIcon Value="@(new Icons.Regular.Size20.ArrowDownload())" />
                                                     <span>Move to #@cellIndexLocal</span>
                                                 }
                                                 else
                                                 {
-                                                    <i class="bi bi-plus-circle d-block fs-5"></i>
+                                                    <FluentIcon Value="@(new Icons.Regular.Size20.AddCircle())" />
                                                     <span>Add #@cellIndexLocal</span>
                                                 }
                                             </button>
@@ -457,7 +408,7 @@
                                         else
                                         {
                                             <div class="editor-empty-slot editor-empty-slot-readonly">
-                                                <span class="text-muted small">#@cellIndexLocal</span>
+                                                <span>#@cellIndexLocal</span>
                                             </div>
                                         }
                                     </div>
@@ -467,290 +418,262 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </FluentCard>
 
-        <div class="card shadow-sm mb-4">
-            <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
-                <button type="button" class="btn btn-link p-0 text-decoration-none text-dark d-flex align-items-center gap-2 fw-bold fs-6" @onclick="() => _showTextures = !_showTextures">
-                    <i class="bi @(_showTextures ? "bi-chevron-down" : "bi-chevron-right")"></i>
-                    <span><i class="bi bi-images me-1"></i>Season Textures</span>
+        <FluentCard Style="padding: 0; overflow: hidden;">
+            <div class="section-card-header">
+                <button type="button" class="collapse-toggle" @onclick="() => _showTextures = !_showTextures">
+                    <FluentIcon Value="@(_showTextures ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
+                    <span>Season Textures</span>
                     @if (Model.TextureOverrides.Count > 0)
                     {
-                        <span class="badge bg-info text-dark">@Model.TextureOverrides.Count modified</span>
+                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Size="BadgeSize.Small">@Model.TextureOverrides.Count modified</FluentBadge>
                     }
                 </button>
-                <span class="text-muted small">PNG files up to 2 MB</span>
+                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">PNG files up to 2 MB</FluentText>
             </div>
 
             @if (_showTextures)
             {
-                <div class="card-body">
+                <div class="section-card-body">
                     @if (!string.IsNullOrEmpty(_textureErrorMessage))
                     {
-                        <div class="alert alert-danger py-2 small mb-3">@_textureErrorMessage</div>
+                        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                            @_textureErrorMessage
+                        </FluentMessageBar>
                     }
 
-                    @foreach (var group in TextureSlots.GroupBy(s => s.Category, StringComparer.Ordinal))
+                    @foreach (var group in TextureSlots.GroupBy(slot => slot.Category, StringComparer.Ordinal))
                     {
-                        <h6 class="fw-bold small text-uppercase text-muted mt-2 mb-2">@group.Key (@group.Count())</h6>
-                        <div class="row g-3 mb-3">
+                        <div class="texture-group-title">@group.Key (@group.Count())</div>
+                        <div class="textures-grid">
                             @foreach (var slot in group)
                             {
                                 var isModified = Model.TextureOverrides.ContainsKey(slot.FileName);
                                 var previewUrl = ResolvePreviewTextureUrl(slot.FileName);
 
-                                <div class="col-12 col-md-6 col-lg-4" @key="slot.FileName">
-                                    <div class="card h-100 @(isModified ? "border-primary" : "")">
-                                        <div class="card-body p-3 d-flex flex-column gap-2">
-                                            <div class="d-flex justify-content-between align-items-start gap-2">
-                                                <div class="min-w-0">
-                                                    <div class="fw-bold small text-truncate">@slot.DisplayName</div>
-                                                    <div class="text-muted font-monospace" style="font-size: 0.72rem;">@slot.FileName</div>
-                                                </div>
-                                                <span class="badge bg-secondary-subtle text-dark border flex-shrink-0">@slot.ExpectedSize</span>
+                                <FluentCard @key="slot.FileName" Style="@(isModified ? "padding: 12px; border-color: var(--colorBrandStroke1);" : "padding: 12px;")">
+                                    <div class="texture-card-inner">
+                                        <div class="texture-card-top">
+                                            <div class="texture-card-names">
+                                                <div class="texture-display-name">@slot.DisplayName</div>
+                                                <div class="texture-file-name">@slot.FileName</div>
                                             </div>
-
-                                            <div class="text-muted" style="font-size: 0.75rem;">@slot.Description</div>
-
-                                            <div class="season-texture-thumb border rounded d-flex align-items-center justify-content-center p-2 bg-dark-subtle">
-                                                <img src="@previewUrl" alt="@slot.DisplayName" onerror="this.onerror=null; this.src='/static/missing_texture.png';" style="max-width: 100%; max-height: 90px; object-fit: contain; image-rendering: pixelated;" />
-                                            </div>
-
-                                            @if (CanEdit)
-                                            {
-                                                <div class="d-flex align-items-center gap-2 mt-auto">
-                                                    <label class="btn btn-outline-primary btn-sm flex-grow-1 mb-0">
-                                                        <i class="bi bi-upload me-1"></i> Replace
-                                                        <InputFile OnChange="args => HandleTextureUploadAsync(slot.FileName, args)" accept=".png,image/png" class="d-none" />
-                                                    </label>
-                                                    @if (isModified)
-                                                    {
-                                                        <button type="button" class="btn btn-outline-secondary btn-sm" title="Revert local upload" @onclick="() => RevertTextureOverride(slot.FileName)">
-                                                            <i class="bi bi-arrow-counterclockwise"></i>
-                                                        </button>
-                                                    }
-                                                </div>
-                                            }
+                                            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@slot.ExpectedSize</FluentBadge>
                                         </div>
+
+                                        <div class="texture-desc">@slot.Description</div>
+
+                                        <div class="season-texture-thumb">
+                                            <img src="@previewUrl" alt="@slot.DisplayName" onerror="this.onerror=null; this.src='/static/missing_texture.png';" class="texture-preview-img" />
+                                        </div>
+
+                                        @if (CanEdit)
+                                        {
+                                            <div class="texture-actions">
+                                                <label class="texture-upload-btn">
+                                                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowUpload())" />
+                                                    <span>Replace</span>
+                                                    <InputFile OnChange="args => HandleTextureUploadAsync(slot.FileName, args)" accept=".png,image/png" style="display: none;" />
+                                                </label>
+                                                @if (isModified)
+                                                {
+                                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Revert local upload" aria-label="Revert local upload" IconStart="@(new Icons.Regular.Size16.ArrowCounterclockwise())" OnClick="@(() => RevertTextureOverride(slot.FileName))" />
+                                                }
+                                            </div>
+                                        }
                                     </div>
-                                </div>
+                                </FluentCard>
                             }
                         </div>
                     }
                 </div>
             }
-        </div>
+        </FluentCard>
     }
-</div>
+</FluentStack>
 
-@if (_editingChallenge is not null)
-{
-    var challenge = _editingChallenge;
-    var defaultChallengeTranslation = challenge.EnsureDefaultTranslation();
-    var extraChallengeLangs = challenge.Translations.Keys
-        .Where(language => !string.Equals(language, "en_US", StringComparison.Ordinal))
-        .OrderBy(language => language, StringComparer.Ordinal)
-        .ToList();
-    ItemDto? objectiveTargetItem = null;
-    if (challenge.ObjectiveTarget is { } targetId)
-    {
-        _catalog?.TryGetItem(targetId, out objectiveTargetItem);
-    }
+<FluentDialog @ref="_challengeDialog" Modal="true" OnStateChange="HandleChallengeDialogStateChange" Style="width: min(820px, 94vw); max-width: 94vw; --dialog-max-width: 94vw;">
+    <FluentDialogBody Style="width: 100%; max-width: 100%;">
+        <TitleTemplate>
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">
+                @(CanEdit ? "Edit" : "View") Challenge #@(_editingChallenge?.Order)
+            </FluentText>
+        </TitleTemplate>
+        <TitleActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Close" aria-label="Close" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="CloseChallengeEditorAsync" />
+        </TitleActionTemplate>
+        <ChildContent>
+            @if (_editingChallenge is { } challenge)
+            {
+                var defaultChallengeTranslation = challenge.EnsureDefaultTranslation();
+                var extraChallengeLangs = challenge.Translations.Keys
+                    .Where(language => !string.Equals(language, "en_US", StringComparison.Ordinal))
+                    .OrderBy(language => language, StringComparer.Ordinal)
+                    .ToList();
+                ItemDto? objectiveTargetItem = null;
+                if (challenge.ObjectiveTarget is { } targetId)
+                {
+                    _catalog?.TryGetItem(targetId, out objectiveTargetItem);
+                }
 
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.55); z-index: 1050;" aria-modal="true" role="dialog">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content shadow-lg">
-                <div class="modal-header py-2 bg-dark text-white">
-                    <h5 class="modal-title fs-6 mb-0">
-                        <i class="bi bi-sliders me-2"></i>@(CanEdit ? "Edit" : "View") Challenge #@challenge.Order
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" @onclick="CloseChallengeEditor"></button>
-                </div>
+                <div class="challenge-modal-scroll">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="14px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        @if (currentValidation is not null && currentValidation.ChallengeErrors.TryGetValue(challenge.Id, out var modalChallengeErrors))
+                        {
+                            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                                <ul class="validation-list">
+                                    @foreach (var modalError in modalChallengeErrors)
+                                    {
+                                        <li>@modalError</li>
+                                    }
+                                </ul>
+                            </FluentMessageBar>
+                        }
 
-                <div class="modal-body d-flex flex-column gap-3">
-                    @if (currentValidation is not null && currentValidation.ChallengeErrors.TryGetValue(challenge.Id, out var modalChallengeErrors))
-                    {
-                        <div class="alert alert-warning py-2 small mb-0">
-                            <ul class="mb-0 ps-3">
-                                @foreach (var modalError in modalChallengeErrors)
-                                {
-                                    <li>@modalError</li>
-                                }
-                            </ul>
-                        </div>
-                    }
+                        <div class="challenge-top-grid">
+                            <FluentSelect Label="Objective Type" TOption="SelectOption" TValue="string" Items="@_objectiveTypeOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" Value="@(challenge.ObjectiveType.ToString())" ValueChanged="@(v => SetObjectiveType(challenge, v))" Disabled="@(!CanEdit)" Style="width: 100%;" />
 
-                    <div class="row g-2">
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold mb-1">Objective Type</label>
-                            <select class="form-select form-select-sm" @bind="challenge.ObjectiveType" disabled="@(!CanEdit)">
-                                @foreach (var objType in Enum.GetValues<ChallengeObjectiveTypeDto>())
-                                {
-                                    <option value="@objType">@objType</option>
-                                }
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Threshold</label>
-                            <input type="number" class="form-control form-control-sm" min="1" @bind="challenge.TotalThreshold" readonly="@(!CanEdit)" />
-                        </div>
-                        <div class="col-md-5 d-flex align-items-end">
-                            <div class="form-check mb-1">
-                                <input type="checkbox" class="form-check-input" id="finalChallengeCheck" @bind="challenge.IsFinalSeasonChallenge" disabled="@(!CanEdit)" />
-                                <label class="form-check-label small fw-semibold" for="finalChallengeCheck">Final Season Challenge</label>
+                            <FluentNumberInput Label="Threshold" @bind-Value="challenge.TotalThreshold" Min="1" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+
+                            <div class="checkbox-align">
+                                <FluentCheckbox @bind-Value="challenge.IsFinalSeasonChallenge" Label="Final Season Challenge" Disabled="@(!CanEdit)" />
                             </div>
                         </div>
-                    </div>
 
-                    <div>
-                        <label class="form-label small fw-semibold mb-1">Objective Target Item (optional)</label>
-                        <div class="input-group input-group-sm">
-                            <input type="text" class="form-control" disabled value="@(challenge.ObjectiveTarget is null ? "Any target" : (objectiveTargetItem is not null ? $"{objectiveTargetItem.Name} ({objectiveTargetItem.Id})" : challenge.ObjectiveTarget.Value.ToString()))" />
-                            @if (CanEdit)
-                            {
-                                <button type="button" class="btn btn-outline-secondary" @onclick="() => _showObjectiveItemPicker = true">
-                                    <i class="bi bi-search me-1"></i> Select
-                                </button>
-                                @if (challenge.ObjectiveTarget is not null)
+                        <div class="picker-field">
+                            <span class="field-label">Objective Target Item (optional)</span>
+                            <div class="picker-row">
+                                <div style="flex: 1; min-width: 0;">
+                                    <FluentTextInput aria-label="Objective Target Item" ReadOnly="true" Value="@(challenge.ObjectiveTarget is null ? "Any target" : (objectiveTargetItem is not null ? $"{objectiveTargetItem.Name} ({objectiveTargetItem.Id})" : challenge.ObjectiveTarget.Value.ToString()))" Style="width: 100%;" />
+                                </div>
+                                @if (CanEdit)
                                 {
-                                    <button type="button" class="btn btn-outline-danger" title="Clear target" @onclick="() => challenge.ObjectiveTarget = null">
-                                        <i class="bi bi-x-lg"></i>
-                                    </button>
+                                    <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Search())" OnClick="@(() => _showObjectiveItemPicker = true)">
+                                        Select
+                                    </FluentButton>
+                                    @if (challenge.ObjectiveTarget is not null)
+                                    {
+                                        <FluentButton Appearance="ButtonAppearance.Outline" IconOnly="true" Title="Clear target" aria-label="Clear target" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Dismiss().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => challenge.ObjectiveTarget = null)" />
+                                    }
                                 }
+                            </div>
+                        </div>
+
+                        <div class="sub-panel">
+                            <div class="prereq-header">
+                                <span class="field-label">Prerequisites</span>
+                                <div class="prereq-logic-btns">
+                                    <FluentButton Appearance="@(!challenge.PrerequisiteIsOr ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small" Disabled="@(!CanEdit)" OnClick="@(() => challenge.PrerequisiteIsOr = false)">
+                                        AND (all required)
+                                    </FluentButton>
+                                    <FluentButton Appearance="@(challenge.PrerequisiteIsOr ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small" Disabled="@(!CanEdit)" OnClick="@(() => challenge.PrerequisiteIsOr = true)">
+                                        OR (any required)
+                                    </FluentButton>
+                                </div>
+                            </div>
+
+                            @{
+                                var otherChallenges = Model.Challenges.Where(other => other.Id != challenge.Id).OrderBy(other => other.Order).ToList();
+                            }
+                            @if (otherChallenges.Count is 0)
+                            {
+                                <span class="muted-italic">Add more challenges to link prerequisites.</span>
+                            }
+                            else
+                            {
+                                <div class="prereq-chips">
+                                    @foreach (var candidate in otherChallenges)
+                                    {
+                                        var isLinked = challenge.PrerequisiteIds.Contains(candidate.Id);
+                                        var cycleBlocked = !isLinked && WouldCreateCycle(challenge.Id, candidate.Id);
+                                        <FluentButton Appearance="@(isLinked ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small" IconStart="@(isLinked ? (Icon)new Icons.Regular.Size16.CheckmarkCircle() : new Icons.Regular.Size16.AddCircle())" Disabled="@(!CanEdit || cycleBlocked)" Title="@(cycleBlocked ? "Linking this challenge would create a cycle" : candidate.GetDisplayDescription())" OnClick="@(() => TogglePrerequisite(challenge, candidate.Id))">
+                                            #@candidate.Order — @Truncate(candidate.GetDisplayDescription(), 24)
+                                        </FluentButton>
+                                    }
+                                </div>
                             }
                         </div>
-                    </div>
 
-                    <div class="border rounded p-3 bg-light">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                            <span class="small fw-bold">Prerequisites</span>
-                            <div class="btn-group btn-group-sm" role="group">
-                                <button type="button" class="btn @(!challenge.PrerequisiteIsOr ? "btn-primary" : "btn-outline-primary")" disabled="@(!CanEdit)" @onclick="() => challenge.PrerequisiteIsOr = false">
-                                    AND (all required)
-                                </button>
-                                <button type="button" class="btn @(challenge.PrerequisiteIsOr ? "btn-warning" : "btn-outline-warning")" disabled="@(!CanEdit)" @onclick="() => challenge.PrerequisiteIsOr = true">
-                                    OR (any required)
-                                </button>
+                        <div class="sub-panel">
+                            <span class="field-label">Challenge Text (en_US)</span>
+                            <div class="two-col-grid">
+                                <FluentTextInput Label="Description (single)" @bind-Value="defaultChallengeTranslation.Description" Immediate="true" Placeholder="e.g. Collect a tappable" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                <FluentTextInput Label="Description (multiple — use %d)" @bind-Value="defaultChallengeTranslation.DescriptionMultiple" Immediate="true" Placeholder="e.g. Collect %d tappables" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
                             </div>
-                        </div>
 
-                        @{
-                            var otherChallenges = Model.Challenges.Where(other => other.Id != challenge.Id).OrderBy(other => other.Order).ToList();
-                        }
-                        @if (otherChallenges.Count is 0)
-                        {
-                            <div class="text-muted small fst-italic">Add more challenges to link prerequisites.</div>
-                        }
-                        else
-                        {
-                            <div class="d-flex flex-wrap gap-2">
-                                @foreach (var candidate in otherChallenges)
-                                {
-                                    var isLinked = challenge.PrerequisiteIds.Contains(candidate.Id);
-                                    var cycleBlocked = !isLinked && WouldCreateCycle(challenge.Id, candidate.Id);
-                                    <button type="button" class="btn btn-sm @(isLinked ? "btn-success" : "btn-outline-secondary")" disabled="@(!CanEdit || cycleBlocked)" title="@(cycleBlocked ? "Linking this challenge would create a cycle" : candidate.GetDisplayDescription())" @onclick="() => TogglePrerequisite(challenge, candidate.Id)">
-                                        <i class="bi @(isLinked ? "bi-check-circle-fill" : "bi-plus-circle") me-1"></i>
-                                        #@candidate.Order — @Truncate(candidate.GetDisplayDescription(), 24)
-                                    </button>
-                                }
-                            </div>
-                        }
-                    </div>
-
-                    <div class="border rounded p-3">
-                        <div class="fw-bold small mb-2">Challenge Text (en_US)</div>
-                        <div class="row g-2 mb-2">
-                            <div class="col-md-6">
-                                <label class="form-label small text-muted mb-1">Description (single)</label>
-                                <input type="text" class="form-control form-control-sm" @bind="defaultChallengeTranslation.Description" placeholder="e.g. Collect a tappable" readonly="@(!CanEdit)" />
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small text-muted mb-1">Description (multiple — use <code>%d</code>)</label>
-                                <input type="text" class="form-control form-control-sm" @bind="defaultChallengeTranslation.DescriptionMultiple" placeholder="e.g. Collect %d tappables" readonly="@(!CanEdit)" />
-                            </div>
-                        </div>
-
-                        <div class="mt-2">
-                            <button type="button" class="btn btn-link p-0 text-decoration-none text-dark d-flex align-items-center gap-1 small fw-bold" @onclick="() => _showChallengeTranslations = !_showChallengeTranslations">
-                                <i class="bi @(_showChallengeTranslations ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                            <button type="button" class="collapse-toggle" @onclick="() => _showChallengeTranslations = !_showChallengeTranslations">
+                                <FluentIcon Value="@(_showChallengeTranslations ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
                                 <span>Additional Translations (@extraChallengeLangs.Count)</span>
                             </button>
 
                             @if (_showChallengeTranslations)
                             {
-                                <div class="mt-2">
+                                <div class="sub-panel-content">
                                     @if (CanEdit)
                                     {
-                                        <div class="d-flex gap-2 mb-2">
-                                            <select class="form-select form-select-sm w-auto" @bind="_selectedChallengeLangToAdd">
-                                                <option value="">-- Add Language --</option>
-                                                @foreach (var language in AvailableLanguages)
-                                                {
-                                                    if (!challenge.Translations.ContainsKey(language.Code))
-                                                    {
-                                                        <option value="@language.Code">@language.DisplayName (@language.Code)</option>
-                                                    }
-                                                }
-                                            </select>
-                                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => AddChallengeLanguage(challenge)" disabled="@string.IsNullOrEmpty(_selectedChallengeLangToAdd)">
-                                                <i class="bi bi-plus-lg me-1"></i> Add
-                                            </button>
+                                        <div class="add-lang-row">
+                                            <FluentSelect TOption="SelectOption" TValue="string" Items="@GetSelectableChallengeLanguages(challenge)" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="_selectedChallengeLangToAdd" Style="width: 240px; max-width: 100%;" />
+                                            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Add())" Disabled="@string.IsNullOrEmpty(_selectedChallengeLangToAdd)" OnClick="@(() => AddChallengeLanguage(challenge))">
+                                                Add
+                                            </FluentButton>
                                         </div>
                                     }
 
                                     @foreach (var languageCode in extraChallengeLangs)
                                     {
                                         var translation = challenge.Translations[languageCode];
-                                        <div class="row g-2 align-items-center mb-2 bg-light p-2 rounded border">
-                                            <div class="col-md-3 small fw-semibold">
-                                                @GetLanguageDisplayName(languageCode)
-                                                <span class="badge bg-secondary ms-1">@languageCode</span>
-                                            </div>
-                                            <div class="col-md-4">
-                                                <input type="text" class="form-control form-control-sm" @bind="translation.Description" placeholder="Single..." readonly="@(!CanEdit)" />
-                                            </div>
-                                            <div class="col-md-4">
-                                                <input type="text" class="form-control form-control-sm" @bind="translation.DescriptionMultiple" placeholder="Multiple (%d)..." readonly="@(!CanEdit)" />
-                                            </div>
-
-                                            @if (CanEdit)
-                                            {
-                                                <div class="col-md-1 text-end">
-                                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" @onclick="() => challenge.Translations.Remove(languageCode)">
-                                                        <i class="bi bi-trash"></i>
-                                                    </button>
+                                        <div class="translation-item">
+                                            <div class="translation-item-header">
+                                                <div class="lang-title">
+                                                    <span>@GetLanguageDisplayName(languageCode)</span>
+                                                    <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@languageCode</FluentBadge>
                                                 </div>
-                                            }
+                                                @if (CanEdit)
+                                                {
+                                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove language" aria-label="Remove language" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => challenge.Translations.Remove(languageCode))" />
+                                                }
+                                            </div>
+                                            <div class="two-col-grid">
+                                                <FluentTextInput @bind-Value="translation.Description" Placeholder="Single..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                                <FluentTextInput @bind-Value="translation.DescriptionMultiple" Placeholder="Multiple (%d)..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                            </div>
                                         </div>
                                     }
                                 </div>
                             }
                         </div>
-                    </div>
 
-                    <div class="border rounded p-3">
-                        <div class="fw-bold small mb-2">Rewards</div>
-                        <RewardsEditor Rewards="challenge.Rewards" ReadOnly="@(!CanEdit)" />
-                    </div>
+                        <div class="sub-panel">
+                            <span class="field-label">Rewards</span>
+                            <RewardsEditor Rewards="challenge.Rewards" ReadOnly="@(!CanEdit)" />
+                        </div>
+                    </FluentStack>
                 </div>
-
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-primary btn-sm" @onclick="CloseChallengeEditor">Done</button>
-                </div>
-            </div>
-        </div>
-    </div>
-}
+            }
+        </ChildContent>
+        <ActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseChallengeEditorAsync">
+                Done
+            </FluentButton>
+        </ActionTemplate>
+    </FluentDialogBody>
+</FluentDialog>
 
 <ItemPickerModal Visible="_showObjectiveItemPicker" Title="Select Objective Target Item" ConfirmText="Select Target" ShowQuantity="false" OnCancel="() => _showObjectiveItemPicker = false" OnItemSelected="HandleObjectiveTargetSelected" />
 
 @code {
+    private sealed record SelectOption(string Value, string Label);
+    private sealed record EditorConnectionVisual(string Points, bool IsOr, bool Highlighted);
+
     private const int BoardCellWidth = 220;
     private const int BoardCellHeight = 148;
     private const int BoardWidth = BoardCellWidth * SeasonUtils.Columns;
     private const long MaxTextureFileSize = 2 * 1024 * 1024;
 
-    private sealed record EditorConnectionVisual(string Points, bool IsOr, bool Highlighted);
+    private static readonly SelectOption[] _objectiveTypeOptions = Enum.GetValues<ChallengeObjectiveTypeDto>()
+        .Select(t => new SelectOption(t.ToString(), t.ToString()))
+        .ToArray();
 
     private static readonly SeasonTextureSlot[] TextureSlots =
     [
@@ -801,7 +724,6 @@
     private bool isSaving;
     private bool IsPreviewMode;
     private string? errorMessage;
-    private string? successMessage;
 
     private bool _showSeasonTranslations;
     private string _selectedSeasonLangToAdd = string.Empty;
@@ -812,12 +734,29 @@
     private Guid? _connectingChallengeId;
     private Guid? _movingChallengeId;
 
+    private FluentDialog? _challengeDialog;
     private SeasonChallengeEditViewModel? _editingChallenge;
     private bool _showChallengeTranslations;
     private string _selectedChallengeLangToAdd = string.Empty;
     private bool _showObjectiveItemPicker;
 
     private int _textureCacheBuster;
+
+    private List<SelectOption> SelectableSeasonLanguages =>
+    [
+        new(string.Empty, "-- Add Language --"),
+        .. AvailableLanguages
+            .Where(l => !Model.Translations.ContainsKey(l.Code))
+            .Select(l => new SelectOption(l.Code, $"{l.DisplayName} ({l.Code})"))
+    ];
+
+    private static List<SelectOption> GetSelectableChallengeLanguages(SeasonChallengeEditViewModel challenge) =>
+    [
+        new(string.Empty, "-- Add Language --"),
+        .. AvailableLanguages
+            .Where(l => !challenge.Translations.ContainsKey(l.Code))
+            .Select(l => new SelectOption(l.Code, $"{l.DisplayName} ({l.Code})"))
+    ];
 
     private SeasonChallengeEditViewModel? ConnectingTarget => _connectingChallengeId is { } id
         ? Model.Challenges.FirstOrDefault(challenge => challenge.Id == id)
@@ -884,7 +823,6 @@
             if (Id is { } seasonId)
             {
                 var dto = await Http.GetFromJsonAsync<SeasonPreviewDto>($"api/seasons/{seasonId}");
-
                 if (dto is null)
                 {
                     errorMessage = "Season not found.";
@@ -896,7 +834,7 @@
             else
             {
                 var existingSeasons = await Http.GetFromJsonAsync<List<SeasonPreviewDto>>("api/seasons") ?? [];
-                var nextNumber = existingSeasons.Count > 0 ? existingSeasons.Max(s => s.SeasonNumber) + 1 : 1;
+                var nextNumber = existingSeasons.Count > 0 ? existingSeasons.Max(season => season.SeasonNumber) + 1 : 1;
 
                 Model = new SeasonEditViewModel
                 {
@@ -911,6 +849,14 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    private static void SetObjectiveType(SeasonChallengeEditViewModel challenge, string? value)
+    {
+        if (Enum.TryParse<ChallengeObjectiveTypeDto>(value, out var parsed))
+        {
+            challenge.ObjectiveType = parsed;
         }
     }
 
@@ -959,7 +905,7 @@
         _movingChallengeId = null;
     }
 
-    private void HandleNodeCardClick(SeasonChallengeEditViewModel challenge, bool wouldCycle)
+    private async Task HandleNodeCardClick(SeasonChallengeEditViewModel challenge, bool wouldCycle)
     {
         if (ConnectingTarget is { } target)
         {
@@ -977,10 +923,10 @@
             return;
         }
 
-        OpenChallengeEditor(challenge);
+        await OpenChallengeEditorAsync(challenge);
     }
 
-    private void HandleEmptyCellClick(int order)
+    private async Task HandleEmptyCellClickAsync(int order)
     {
         if (!CanEdit || order < 1 || order > SeasonValidator.MaxChallengeOrder)
         {
@@ -1010,18 +956,36 @@
         newChallenge.EnsureDefaultTranslation().Description = $"Challenge #{order}";
 
         Model.Challenges.Add(newChallenge);
-        OpenChallengeEditor(newChallenge);
+        await OpenChallengeEditorAsync(newChallenge);
     }
 
-    private void OpenChallengeEditor(SeasonChallengeEditViewModel challenge)
+    private async Task OpenChallengeEditorAsync(SeasonChallengeEditViewModel challenge)
     {
         _editingChallenge = challenge;
         _showChallengeTranslations = false;
         _selectedChallengeLangToAdd = string.Empty;
+        if (_challengeDialog is not null)
+        {
+            await _challengeDialog.ShowAsync();
+        }
     }
 
-    private void CloseChallengeEditor()
-        => _editingChallenge = null;
+    private async Task CloseChallengeEditorAsync()
+    {
+        if (_challengeDialog is not null)
+        {
+            await _challengeDialog.HideAsync();
+        }
+        _editingChallenge = null;
+    }
+
+    private void HandleChallengeDialogStateChange(DialogEventArgs args)
+    {
+        if (args.State == DialogState.Closed)
+        {
+            _editingChallenge = null;
+        }
+    }
 
     private void DeleteChallenge(SeasonChallengeEditViewModel challenge)
     {
@@ -1032,20 +996,9 @@
             other.PrerequisiteIds.Remove(challenge.Id);
         }
 
-        if (_connectingChallengeId == challenge.Id)
-        {
-            _connectingChallengeId = null;
-        }
-
-        if (_movingChallengeId == challenge.Id)
-        {
-            _movingChallengeId = null;
-        }
-
-        if (_editingChallenge == challenge)
-        {
-            _editingChallenge = null;
-        }
+        if (_connectingChallengeId == challenge.Id) _connectingChallengeId = null;
+        if (_movingChallengeId == challenge.Id) _movingChallengeId = null;
+        if (_editingChallenge == challenge) _editingChallenge = null;
     }
 
     private void TogglePrerequisite(SeasonChallengeEditViewModel target, Guid prereqId)
@@ -1080,7 +1033,6 @@
         while (stack.Count > 0)
         {
             var current = stack.Pop();
-
             if (current == targetId)
             {
                 return true;
@@ -1221,7 +1173,6 @@
     private async Task SaveSeasonAsync()
     {
         errorMessage = null;
-        successMessage = null;
 
         try
         {
@@ -1235,44 +1186,34 @@
 
             isSaving = true;
 
-            HttpResponseMessage response;
-            if (Id is { } seasonId)
+            using HttpResponseMessage response = Id is { } seasonId
+                ? await Http.PutAsJsonAsync($"api/seasons/{seasonId}", command)
+                : await Http.PostAsJsonAsync("api/seasons", command);
+
+            if (response.IsSuccessStatusCode)
             {
-                response = await Http.PutAsJsonAsync($"api/seasons/{seasonId}", command);
+                var saved = await response.Content.ReadFromJsonAsync<SeasonPreviewDto>();
+                if (saved is not null)
+                {
+                    var hadTextureUploads = Model.TextureOverrides.Count > 0;
+                    Model = SeasonEditViewModel.FromDto(saved);
+                    if (hadTextureUploads)
+                    {
+                        _textureCacheBuster++;
+                    }
+
+                    if (Id is null)
+                    {
+                        NavManager.NavigateTo($"/Challenges/Seasons/{saved.Id}", replace: true);
+                    }
+                }
+
+                await NotificationService.ShowSuccessToastAsync("Season saved successfully.");
             }
             else
             {
-                response = await Http.PostAsJsonAsync("api/seasons", command);
-            }
-
-            using (response)
-            {
-                if (response.IsSuccessStatusCode)
-                {
-                    var saved = await response.Content.ReadFromJsonAsync<SeasonPreviewDto>();
-                        
-                    if (saved is not null)
-                    {
-                        var hadTextureUploads = Model.TextureOverrides.Count > 0;
-                        Model = SeasonEditViewModel.FromDto(saved);
-                        if (hadTextureUploads)
-                        {
-                            _textureCacheBuster++;
-                        }
-
-                        if (Id is null)
-                        {
-                            NavManager.NavigateTo($"/Challenges/Seasons/{saved.Id}", replace: true);
-                        }
-                    }
-
-                    successMessage = "Season saved successfully.";
-                }
-                else
-                {
-                    var error = await response.Content.ReadAsStringAsync();
-                    errorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to save season." : error.Trim('"');
-                }
+                var error = await response.Content.ReadAsStringAsync();
+                errorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to save season." : error.Trim('"');
             }
         }
         catch (Exception exception)

@@ -16,26 +16,27 @@
 
 <PageTitle>Resend email confirmation</PageTitle>
 
-<h1>Resend email confirmation</h1>
-<h2>Enter your email.</h2>
-<hr />
-<StatusMessage Message="@message" />
-<div class="row">
-    <div class="col-md-4">
-        <EditForm Model="Input" FormName="resend-email-confirmation" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control" aria-required="true" placeholder="name@example.com" />
-                <label for="Input.Email" class="form-label">Email</label>
-                <ValidationMessage For="() => Input.Email" class="text-danger" />
-            </div>
-            <div id="captcha-container" class="mb-3" data-captcha="true">
-            </div>
-            <button type="submit" class="w-100 btn btn-lg btn-primary">Resend</button>
-        </EditForm>
-    </div>
-</div>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 480px;">
+    <FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold">Resend email confirmation</FluentText>
+    <FluentText As="TextTag.H2" Size="TextSize.Size400">Enter your email.</FluentText>
+    <FluentDivider Style="width: 100%;" />
+
+    <StatusMessage Message="@message" />
+
+    <EditForm Model="Input" FormName="resend-email-confirmation" OnValidSubmit="OnValidSubmitAsync" method="post">
+        <DataAnnotationsValidator />
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentValidationSummary role="alert" />
+
+            <FluentTextInput Name="Input.Email" Id="Input.Email" @bind-Value="Input.Email" Required="true" Placeholder="name@example.com" Label="Email" Style="width: 100%;" />
+            <ValidationMessage For="() => Input.Email" />
+
+            <div id="captcha-container" data-captcha="true"></div>
+
+            <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Resend</FluentButton>
+        </FluentStack>
+    </EditForm>
+</FluentStack>
 
 @code {
     private string? message;

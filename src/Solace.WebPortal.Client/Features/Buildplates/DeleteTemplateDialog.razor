@@ -1,0 +1,89 @@
+@inherits FluentDialogInstance
+@inject HttpClient Http
+@inject ILogger<DeleteTemplateDialog> Logger
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        <FluentText>
+            Are you sure you want to delete <strong>@TemplateName</strong>?
+        </FluentText>
+        <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+            This action cannot be undone.
+        </FluentText>
+
+        <FluentDivider Style="width: 100%;" />
+
+        <FluentSwitch @bind-Value="_removeFromPlayers" Disabled="@_isDeleting" Label="Also remove this template from all players' inventories" />
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public Guid TemplateId { get; set; }
+    [Parameter] public string TemplateName { get; set; } = string.Empty;
+
+    private bool _removeFromPlayers;
+    private bool _isDeleting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "Confirm Deletion";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Delete";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isDeleting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isDeleting)
+        {
+            return;
+        }
+
+        _isDeleting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var url = $"/api/buildplates/templates/{TemplateId}?removeTemplateFromPlayers={_removeFromPlayers}";
+            using var response = await Http.DeleteAsync(url);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(true);
+            }
+            else
+            {
+                _errorMessage = "Failed to delete buildplate, check API logs for details.";
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to delete buildplate");
+            _errorMessage = $"Failed to delete the buildplate: {exception.Message}";
+        }
+        finally
+        {
+            _isDeleting = false;
+            StateHasChanged();
+        }
+    }
+}

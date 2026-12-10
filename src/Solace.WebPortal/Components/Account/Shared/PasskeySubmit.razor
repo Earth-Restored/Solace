@@ -1,13 +1,10 @@
 ﻿@using Microsoft.AspNetCore.Antiforgery
 @inject IServiceProvider Services
 
-<button type="submit" name="__passkeySubmit" @attributes="AdditionalAttributes">@ChildContent</button>
-<passkey-submit
-    operation="@Operation"
-    name="@Name"
-    email-name="@EmailName"
-    request-token-name="@tokens?.HeaderName"
-    request-token-value="@tokens?.RequestToken">
+<FluentButton Type="ButtonType.Submit" Name="__passkeySubmit" Appearance="@Appearance" Style="@Style" @attributes="AdditionalAttributes" formnovalidate>
+    @ChildContent
+</FluentButton>
+<passkey-submit operation="@Operation" name="@Name" email-name="@EmailName" request-token-name="@tokens?.HeaderName" request-token-value="@tokens?.RequestToken">
 </passkey-submit>
 
 @code {
@@ -26,6 +23,12 @@
 
     [Parameter]
     public string? EmailName { get; set; }
+
+    [Parameter]
+    public ButtonAppearance Appearance { get; set; } = ButtonAppearance.Primary;
+
+    [Parameter]
+    public string? Style { get; set; }
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

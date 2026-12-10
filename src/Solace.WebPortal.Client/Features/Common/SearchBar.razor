@@ -2,22 +2,20 @@
 @implements IDisposable
 @using System.Web
 
-<div class="input-group @Class" style="@Style">
-    <span class="input-group-text bg-white">
-        <i class="@SearchIconClass"></i>
-    </span>
-    <input @ref="_inputElement" type="text" class="form-control" placeholder="@Placeholder" value="@Value" @onchange="HandleChange" />
-
-    @if (!string.IsNullOrEmpty(Value))
-    {
-        <button class="btn btn-outline-secondary" type="button" @onclick="ClearAsync">
-            <i class="@ClearIconClass"></i>
-        </button>
-    }
-</div>
+<FluentTextInput @ref="_inputElement" TextInputType="TextInputType.Text" Placeholder="@Placeholder" Value="@Value" ValueChanged="HandleValueChangedAsync" Autofocus="@AutoFocus" Class="@Class" Style="@Style">
+    <StartTemplate>
+        <FluentIcon Value="@(new Icons.Regular.Size16.Search())" />
+    </StartTemplate>
+    <EndTemplate>
+        @if (!string.IsNullOrEmpty(Value))
+        {
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconOnly="true" Title="Clear search" aria-label="Clear search" Style="min-width: 24px; height: 24px;" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="ClearAsync" />
+        }
+    </EndTemplate>
+</FluentTextInput>
 
 @code {
-    private ElementReference _inputElement;
+    private FluentTextInput? _inputElement;
 
     [Parameter] public string? QueryStringKey { get; set; }
     [Parameter] public bool AutoFocus { get; set; } = false;
@@ -28,10 +26,8 @@
     [Parameter] public EventCallback OnClear { get; set; }
 
     [Parameter] public string Placeholder { get => $"Search by {field}..."; set => field = value; }
-    [Parameter] public string Style { get; set; } = "max-width: 400px;";
+    [Parameter] public string Style { get; set; } = "width: 100%; max-width: 400px;";
     [Parameter] public string Class { get; set; } = string.Empty;
-    [Parameter] public string SearchIconClass { get; set; } = "bi bi-search";
-    [Parameter] public string ClearIconClass { get; set; } = "bi bi-x-lg";
 
     protected override void OnInitialized()
     {
@@ -58,8 +54,13 @@
         }
     }
 
-    public ValueTask FocusAsync()
-        => _inputElement.FocusAsync();
+    public async ValueTask FocusAsync()
+    {
+        if (_inputElement is not null)
+        {
+            await _inputElement.FocusAsync(preventScroll: false);
+        }
+    }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
@@ -85,9 +86,9 @@
         NavigationManager.LocationChanged -= OnLocationChanged;
     }
 
-    private async Task HandleChange(ChangeEventArgs e)
+    private async Task HandleValueChangedAsync(string? newValue)
     {
-        Value = e.Value?.ToString() ?? string.Empty;
+        Value = newValue ?? string.Empty;
 
         if (!string.IsNullOrEmpty(QueryStringKey))
         {

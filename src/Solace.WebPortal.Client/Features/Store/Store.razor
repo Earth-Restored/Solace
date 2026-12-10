@@ -1,4 +1,5 @@
 @page "/Store"
+@using System.Net
 @using System.Net.Http.Json
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
@@ -10,267 +11,136 @@
 @inject HttpClient Http
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 
 <PageTitle>Store - Solace</PageTitle>
 
-<div class="container my-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Store</h2>
-        <div class="d-flex gap-2 align-items-center">
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="20px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 1100px; margin: 16px auto;">
+    <div class="store-header">
+        <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold" Style="margin: 0;">Store</FluentText>
+
+        <div class="store-header-actions">
             @if (hasUpdateAvailable)
             {
-                if (HasPermission(Permissions.EditStore))
-                {
-                    <button class="btn btn-success animate-pulse" @onclick="OpenUpdateModal">
-                        <i class="bi bi-arrow-up-circle me-1"></i> Update to v@(latestVersion)
-                    </button>
-                }
-                else
-                {
-                    <button class="btn btn-success animate-pulse" disabled>
-                        <i class="bi bi-arrow-up-circle me-1"></i> An update to v@(latestVersion) is available
-                    </button>
-                }
+                <FluentButton Appearance="ButtonAppearance.Primary" BackgroundColor="var(--colorStatusSuccessBackground3)" Color="var(--colorNeutralForegroundOnBrand)" IconStart="@(new Icons.Regular.Size16.ArrowCircleUp().WithColor("var(--colorNeutralForegroundOnBrand)"))" Disabled="@(!HasPermission(Permissions.EditStore))" OnClick="OpenUpdateDialogAsync">
+                    @(HasPermission(Permissions.EditStore) ? $"Update to v{latestVersion}" : $"An update to v{latestVersion} is available")
+                </FluentButton>
             }
 
             @if (HasPermission(Permissions.EditStore))
             {
-                <button class="btn btn-outline-warning" @onclick="OpenResetModal">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Data
-                </button>
-                <button class="btn btn-outline-primary" @onclick='() => Navigation.NavigateTo("/Store/Tabs/Create")'>
-                    + Create Tab
-                </button>
-                <button class="btn btn-primary" @onclick='() => Navigation.NavigateTo("/Store/Items/Create")'>
-                    + Create Item
-                </button>
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowCounterclockwise())" Style="border-color: var(--colorStatusWarningBorder2); color: var(--colorStatusWarningForeground1);" OnClick="OpenResetDialogAsync">
+                    Reset Data
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Store/Tabs/Create")'>
+                    Create Tab
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Store/Items/Create")'>
+                    Create Item
+                </FluentButton>
             }
         </div>
     </div>
 
     @if (isLoading)
     {
-        <div class="d-flex align-items-center gap-2">
-            <div class="spinner-border text-primary" role="status"></div>
-            <span>Loading store data...</span>
-        </div>
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px">
+            <FluentSpinner Size="SpinnerSize.Small" />
+            <FluentText Style="color: var(--colorNeutralForeground3);">Loading store data...</FluentText>
+        </FluentStack>
     }
     else if (errorMessage is not null)
     {
-        <div class="alert alert-danger" role="alert">
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
             @errorMessage
-        </div>
+        </FluentMessageBar>
+    }
+    else if (tabs is null || tabs.Count == 0)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+            No tabs available.
+        </FluentMessageBar>
     }
     else
     {
-        @if (tabs == null || !tabs.Any())
-        {
-            <div class="alert alert-info">No tabs available.</div>
-        }
-        else
-        {
-            <div class="d-flex flex-column gap-4">
-                @for (int i = 0; i < tabs.Count; i++)
-                {
-                    var tabIndex = i + 1;
-                    var tab = tabs[i];
-                    var tabItems = items?.Where(x => tab.Items is not null && tab.Items.Contains(x.Id)).ToList() ?? new List<ItemSummaryDto>();
-                    var isExpanded = expandedTabIndices.Contains(tabIndex);
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            @for (int i = 0; i < tabs.Count; i++)
+            {
+                var tabIndex = i + 1;
+                var tab = tabs[i];
+                var tabItems = items?.Where(x => tab.Items is not null && tab.Items.Contains(x.Id)).ToList() ?? [];
+                var isExpanded = expandedTabIndices.Contains(tabIndex);
 
-                    <div class="card shadow-sm">
-                        <div class="card-header bg-light d-flex justify-content-between align-items-center" style="cursor: pointer;" @onclick="() => ToggleTab(tabIndex)">
-                            <div class="d-flex align-items-center gap-2">
-                                <i class="bi @(isExpanded ? "bi-chevron-down" : "bi-chevron-right")"></i>
-                                <span class="badge bg-secondary">#@tabIndex</span>
-                                <h5 class="mb-0">@tab.TabId</h5>
-                            </div>
-                            <div class="d-flex gap-2" @onclick:stopPropagation="true">
-                                <button class="btn btn-sm btn-outline-primary" @onclick='() => Navigation.NavigateTo($"/Store/Tabs/Edit/{tabIndex}")'>
-                                    @(HasPermission(Permissions.EditStore) ? "Edit" : "View")
-                                </button>
-                                @if (HasPermission(Permissions.EditStore))
-                                {
-                                    <button class="btn btn-sm btn-outline-danger" @onclick='() => OpenDeleteTabModal(tab, tabIndex)'>
-                                        Delete
-                                    </button>
-                                }
-                            </div>
-                        </div>
-
-                        @if (isExpanded)
-                        {
-                            <ul class="list-group list-group-flush">
-                                @if (!tabItems.Any())
-                                {
-                                    <li class="list-group-item text-muted fst-italic ps-4">
-                                        No items in this tab.
-                                    </li>
-                                }
-                                else
-                                {
-                                    @foreach (var item in tabItems)
-                                    {
-                                        <li class="list-group-item d-flex justify-content-between align-items-center ps-4 @(item.Purchasable ? "" : "opacity-50")" style="cursor: pointer;" @onclick='() => Navigation.NavigateTo($"/Store/Items/Edit/{item.Id}")'>
-                                            <div>
-                                                <div class="d-flex align-items-center gap-2 mb-1">
-                                                    <strong class="@(item.Purchasable ? "" : "text-decoration-line-through")">
-                                                        @item.Title
-                                                    </strong>
-                                                    <span class="badge bg-info">@item.ItemDataType</span>
-                                                    @if (!item.Purchasable)
-                                                    {
-                                                        <small class="text-muted fst-italic">(Not Purchasable)</small>
-                                                    }
-                                                </div>
-                                                @if (item.StartDate > DateTimeOffset.UtcNow)
-                                                {
-                                                    <small class="text-muted d-block">
-                                                        @GetRelativeTimeString(item.StartDate)
-                                                    </small>
-                                                }
-                                            </div>
-                                            @if (HasPermission(Permissions.EditStore))
-                                            {
-                                                <button class="btn btn-sm btn-outline-danger" @onclick:stopPropagation="true" @onclick='() => OpenDeleteItemModal(item)'>
-                                                    Delete
-                                                </button>
-                                            }
-                                        </li>
-                                    }
-                                }
-                            </ul>
-                        }
-                    </div>
-                }
-
-                @{
-                    var unassignedItems = items?.Where(x => tabs.All(t => t.Items == null || !t.Items.Contains(x.Id))).ToList();
-                }
-                @if (unassignedItems is not null && unassignedItems.Any())
-                {
-                    <div class="card shadow-sm border-warning">
-                        <div class="card-header bg-warning-subtle">
-                            <h5 class="mb-0">Unassigned Items</h5>
-                        </div>
-                        <ul class="list-group list-group-flush">
-                            @foreach (var item in unassignedItems)
+                <FluentCard Style="width: 100%; padding: 0; overflow: hidden;">
+                    <div class="tab-header @(isExpanded ? "expanded" : string.Empty)" @onclick="() => ToggleTab(tabIndex)">
+                        <div class="tab-header-left">
+                            <FluentIcon Value="@(isExpanded ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
+                            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">#@tabIndex</FluentBadge>
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">@tab.TabId</FluentText>
+                            @if (!isExpanded)
                             {
-                                <li class="list-group-item d-flex justify-content-between align-items-center ps-4 @(item.Purchasable ? "" : "opacity-50")" style="cursor: pointer;" @onclick='() => Navigation.NavigateTo($"/Store/Items/Edit/{item.Id}")'>
-                                    <div>
-                                        <div class="d-flex align-items-center gap-2 mb-1">
-                                            <strong class="@(item.Purchasable ? "" : "text-decoration-line-through")">
-                                                @item.Title
-                                            </strong>
-                                            <span class="badge bg-info">@item.ItemDataType</span>
-                                            @if (!item.Purchasable)
-                                            {
-                                                <small class="text-muted fst-italic">(Not Purchasable)</small>
-                                            }
-                                        </div>
-                                        @if (item.StartDate > DateTimeOffset.UtcNow)
-                                        {
-                                            <small class="text-muted d-block">
-                                                @GetRelativeTimeString(item.StartDate)
-                                            </small>
-                                        }
-                                    </div>
-                                    @if (HasPermission(Permissions.EditStore))
-                                    {
-                                        <button class="btn btn-sm btn-outline-danger" @onclick:stopPropagation="true" @onclick='() => OpenDeleteItemModal(item)'>
-                                            Delete
-                                        </button>
-                                    }
-                                </li>
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@tabItems.Count @(tabItems.Count == 1 ? "item" : "items")</FluentBadge>
                             }
-                        </ul>
+                        </div>
+
+                        <div class="tab-header-actions" @onclick:stopPropagation="true">
+                            <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" OnClick='() => Navigation.NavigateTo($"/Store/Tabs/Edit/{tabIndex}")'>
+                                @(HasPermission(Permissions.EditStore) ? "Edit" : "View")
+                            </FluentButton>
+                            @if (HasPermission(Permissions.EditStore))
+                            {
+                                <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" OnClick="@(() => DeleteTabAsync(tab, tabIndex))">
+                                    Delete
+                                </FluentButton>
+                            }
+                        </div>
                     </div>
-                }
-            </div>
-        }
+
+                    @if (isExpanded)
+                    {
+                        <div class="tab-items-list">
+                            @if (tabItems.Count == 0)
+                            {
+                                <div class="tab-empty-row">No items in this tab.</div>
+                            }
+                            else
+                            {
+                                @foreach (var item in tabItems)
+                                {
+                                    @RenderStoreItemRow(item)
+                                }
+                            }
+                        </div>
+                    }
+                </FluentCard>
+            }
+
+            @{
+                var unassignedItems = items?.Where(item => tabs.All(tab => tab.Items is null || !tab.Items.Contains(item.Id))).ToList();
+            }
+            @if (unassignedItems is { Count: > 0 })
+            {
+                <FluentCard Style="width: 100%; padding: 0; overflow: hidden; border-color: var(--colorStatusWarningBorder2);">
+                    <div class="unassigned-header">
+                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px" Width="auto">
+                            <FluentIcon Value="@(new Icons.Filled.Size20.Warning())" Color="Color.Warning" />
+                            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Unassigned Items</FluentText>
+                        </FluentStack>
+                        <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@unassignedItems.Count</FluentBadge>
+                    </div>
+
+                    <div class="tab-items-list">
+                        @foreach (var item in unassignedItems)
+                        {
+                            @RenderStoreItemRow(item)
+                        }
+                    </div>
+                </FluentCard>
+            }
+        </FluentStack>
     }
-</div>
-
-<Solace.WebPortal.Client.Features.Common.DeleteConfirmModal Visible="showDeleteModal" IsBusy="isDeleting" ItemName="@deleteTargetName" ErrorMessage="@deleteErrorMessage" OnCancel="CloseDeleteModal" OnConfirm="ConfirmDelete" />
-
-@if (showResetModal)
-{
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content shadow">
-                <div class="modal-header bg-warning-subtle">
-                    <h5 class="modal-title text-warning-emphasis">
-                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Reset Store Data
-                    </h5>
-                    <button type="button" class="btn-close" style="filter: invert(0);" @onclick="CloseResetModal" disabled="@isResetting"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-warning mb-3">
-                        <i class="bi bi-exclamation-circle me-1"></i>
-                        <strong>Warning:</strong> All tabs and items will be overwritten.
-                    </div>
-                    <p class="mb-0">Are you sure you want to reset all store data back to default?</p>
-
-                    @if (!string.IsNullOrEmpty(resetErrorMessage))
-                    {
-                        <div class="alert alert-danger mt-3 mb-0">
-                            @resetErrorMessage
-                        </div>
-                    }
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" @onclick="CloseResetModal" disabled="@isResetting">Cancel</button>
-                    <button type="button" class="btn btn-warning" @onclick="ConfirmReset" disabled="@isResetting">
-                        @if (isResetting)
-                        {
-                            <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-                        }
-                        Confirm Reset
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-}
-
-@if (showUpdateModal)
-{
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content shadow">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title">
-                        <i class="bi bi-arrow-up-circle me-2"></i>Update Store Data (v@(latestVersion))
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" @onclick="CloseUpdateModal" disabled="@isUpdating"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-warning mb-3">
-                        <i class="bi bi-exclamation-circle me-1"></i>
-                        <strong>Warning:</strong> Default tabs and items will be overwritten.
-                    </div>
-                    <p class="mb-0">A store data update @(string.IsNullOrEmpty(currentVersion) ? (MarkupString)"to version" : (MarkupString)$"from version <strong>v{currentVersion}</strong> to") <strong>v@(latestVersion)</strong> is available. Do you want to apply this update now?</p>
-
-                    @if (!string.IsNullOrEmpty(updateErrorMessage))
-                    {
-                        <div class="alert alert-danger mt-3 mb-0">
-                            @updateErrorMessage
-                        </div>
-                    }
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" @onclick="CloseUpdateModal" disabled="@isUpdating">Cancel</button>
-                    <button type="button" class="btn btn-primary" @onclick="ConfirmUpdate" disabled="@isUpdating">
-                        @if (isUpdating)
-                        {
-                            <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-                        }
-                        Apply Update
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-}
+</FluentStack>
 
 @code {
     public sealed record StoreVersionInfo(Version? CurrentVersion, Version AvailableVersion);
@@ -282,25 +152,40 @@
     private bool isLoading = true;
     private string? errorMessage;
 
-    private HashSet<int> expandedTabIndices = new();
-
-    // Delete Modal State
-    private bool showDeleteModal;
-    private bool isDeleting;
-    private string? deleteTargetName;
-    private string? deleteErrorMessage;
-    private Func<Task>? pendingDeleteAction;
+    private HashSet<int> expandedTabIndices = [];
 
     private bool hasUpdateAvailable;
     private string? currentVersion;
     private string latestVersion = string.Empty;
-    private bool showUpdateModal;
-    private bool isUpdating;
-    private string? updateErrorMessage;
 
-    private bool showResetModal;
-    private bool isResetting;
-    private string? resetErrorMessage;
+    private RenderFragment RenderStoreItemRow(ItemSummaryDto item) => __builder =>
+    {
+        <div class="store-item-row @(item.Purchasable ? string.Empty : "store-item-disabled")" @onclick='() => Navigation.NavigateTo($"/Store/Items/Edit/{item.Id}")'>
+            <div class="store-item-info">
+                <div class="store-item-title-line">
+                    <strong class="@(item.Purchasable ? string.Empty : "strike-text")">@item.Title</strong>
+                    <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@item.ItemDataType</FluentBadge>
+                    @if (!item.Purchasable)
+                    {
+                        <span class="store-item-muted">(Not Purchasable)</span>
+                    }
+                </div>
+                @if (item.StartDate > DateTimeOffset.UtcNow)
+                {
+                    <span class="store-item-muted">@GetRelativeTimeString(item.StartDate)</span>
+                }
+            </div>
+
+            @if (HasPermission(Permissions.EditStore))
+            {
+                <div @onclick:stopPropagation="true">
+                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" OnClick="@(() => DeleteItemAsync(item))">
+                        Delete
+                    </FluentButton>
+                </div>
+            }
+        </div>
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -347,8 +232,8 @@
 
             await Task.WhenAll(tabsTask, itemsTask, versionTask);
 
-            tabs = await tabsTask ?? new();
-            items = await itemsTask ?? new();
+            tabs = await tabsTask ?? [];
+            items = await itemsTask ?? [];
 
             var versionInfo = await versionTask;
             if (versionInfo?.AvailableVersion is not null)
@@ -380,159 +265,109 @@
         }
     }
 
-    // Reset Modal Handlers
-    private void OpenResetModal()
+    private async Task OpenResetDialogAsync()
     {
-        resetErrorMessage = null;
-        showResetModal = true;
-    }
-
-    private void CloseResetModal()
-    {
-        showResetModal = false;
-        resetErrorMessage = null;
-    }
-
-    private async Task ConfirmReset()
-    {
-        try
+        var result = await DialogService.ShowDialogAsync<StoreResetDialog>(options =>
         {
-            isResetting = true;
-            resetErrorMessage = null;
+            options.Modal = true;
+        });
 
-            var response = await Http.PostAsync("api/store/data/reset", null);
-            if (response.IsSuccessStatusCode)
-            {
-                showResetModal = false;
-                await LoadStoreDataAsync();
-            }
-            else
-            {
-                resetErrorMessage = "Failed to reset store data. Please try again.";
-            }
-        }
-        catch (Exception exception)
+        if (!result.Cancelled)
         {
-            resetErrorMessage = exception.Message;
-        }
-        finally
-        {
-            isResetting = false;
+            await LoadStoreDataAsync();
+            await NotificationService.ShowSuccessToastAsync("Store data reset to defaults.");
         }
     }
 
-    // Update Modal Handlers
-    private void OpenUpdateModal()
+    private async Task OpenUpdateDialogAsync()
     {
-        updateErrorMessage = null;
-        showUpdateModal = true;
-    }
-
-    private void CloseUpdateModal()
-    {
-        showUpdateModal = false;
-        updateErrorMessage = null;
-    }
-
-    private async Task ConfirmUpdate()
-    {
-        try
+        var result = await DialogService.ShowDialogAsync<StoreUpdateDialog>(options =>
         {
-            isUpdating = true;
-            updateErrorMessage = null;
+            options.Modal = true;
+            options.Parameters.Add(nameof(StoreUpdateDialog.CurrentVersion), currentVersion);
+            options.Parameters.Add(nameof(StoreUpdateDialog.LatestVersion), latestVersion);
+        });
 
-            var response = await Http.PostAsync("api/store/data/update", null);
-            if (response.IsSuccessStatusCode)
-            {
-                showUpdateModal = false;
-                await LoadStoreDataAsync();
-            }
-            else
-            {
-                updateErrorMessage = "Failed to update store data. Please try again.";
-            }
-        }
-        catch (Exception exception)
+        if (!result.Cancelled)
         {
-            updateErrorMessage = exception.Message;
-        }
-        finally
-        {
-            isUpdating = false;
+            await LoadStoreDataAsync();
+            await NotificationService.ShowSuccessToastAsync($"Store data updated to v{latestVersion}.");
         }
     }
 
-    // Delete Handlers
-    private void OpenDeleteTabModal(TabSummaryDto tab, int index)
+    private async Task DeleteTabAsync(TabSummaryDto tab, int index)
     {
-        deleteTargetName = $"Tab #{index} ({tab.TabId})";
-        deleteErrorMessage = null;
-        pendingDeleteAction = async () =>
+        var dialogResult = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
         {
-            var response = await Http.DeleteAsync($"api/store/tabs/{index}");
-            if (response.IsSuccessStatusCode)
-            {
-                tabs?.Remove(tab);
-            }
-            else
-            {
-                throw new Exception("Failed to delete tab.");
-            }
-        };
-        showDeleteModal = true;
-    }
+            Title = "Delete Tab",
+            Message = $"Are you sure you want to delete <strong>Tab #{index} ({WebUtility.HtmlEncode(tab.TabId)})</strong>?<br />This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Error,
+            PrimaryButton = "Delete",
+            SecondaryButton = "Cancel",
+        });
 
-    private void OpenDeleteItemModal(ItemSummaryDto item)
-    {
-        deleteTargetName = item.Title;
-        deleteErrorMessage = null;
-        pendingDeleteAction = async () =>
-        {
-            var response = await Http.DeleteAsync($"api/store/items/{item.Id}");
-            if (response.IsSuccessStatusCode)
-            {
-                items?.Remove(item);
-            }
-            else
-            {
-                throw new Exception("Failed to delete item.");
-            }
-        };
-        showDeleteModal = true;
-    }
-
-    private async Task ConfirmDelete()
-    {
-        if (pendingDeleteAction is null)
+        if (dialogResult.Cancelled)
         {
             return;
         }
 
         try
         {
-            isDeleting = true;
-            deleteErrorMessage = null;
-            await pendingDeleteAction();
-            showDeleteModal = false;
+            using var response = await Http.DeleteAsync($"api/store/tabs/{index}");
+            if (response.IsSuccessStatusCode)
+            {
+                tabs?.Remove(tab);
+                await NotificationService.ShowSuccessToastAsync($"Deleted tab '{tab.TabId}'.");
+            }
+            else
+            {
+                await NotificationService.ShowErrorToastAsync("Failed to delete tab.");
+            }
         }
         catch (Exception exception)
         {
-            deleteErrorMessage = exception.Message;
-        }
-        finally
-        {
-            isDeleting = false;
+            await NotificationService.ShowErrorToastAsync($"Failed to delete tab: {exception.Message}");
         }
     }
 
-    private void CloseDeleteModal()
+    private async Task DeleteItemAsync(ItemSummaryDto item)
     {
-        showDeleteModal = false;
-        deleteErrorMessage = null;
-        pendingDeleteAction = null;
+        var dialogResult = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Delete Store Item",
+            Message = $"Are you sure you want to delete <strong>{WebUtility.HtmlEncode(item.Title)}</strong>?<br />This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Error,
+            PrimaryButton = "Delete",
+            SecondaryButton = "Cancel",
+        });
+
+        if (dialogResult.Cancelled)
+        {
+            return;
+        }
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"api/store/items/{item.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                items?.Remove(item);
+                await NotificationService.ShowSuccessToastAsync($"Deleted item '{item.Title}'.");
+            }
+            else
+            {
+                await NotificationService.ShowErrorToastAsync("Failed to delete item.");
+            }
+        }
+        catch (Exception exception)
+        {
+            await NotificationService.ShowErrorToastAsync($"Failed to delete item: {exception.Message}");
+        }
     }
 
-    private string GetRelativeTimeString(DateTimeOffset startDate)
+    private static string GetRelativeTimeString(DateTimeOffset startDate)
     {
         var timeSpan = startDate - DateTimeOffset.UtcNow;
 

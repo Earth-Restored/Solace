@@ -6,19 +6,20 @@
 
 @if (ErrorMessage is not null)
 {
-    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-        <i class="bi bi-exclamation-octagon-fill me-2"></i>@ErrorMessage
-        <button type="button" class="btn-close" @onclick="() => ErrorMessage = null"></button>
-    </div>
+    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false" Style="margin-bottom: 12px;">
+        <ChildContent>@ErrorMessage</ChildContent>
+        <ActionsTemplate>
+            <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Dismiss" aria-label="Dismiss" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => ErrorMessage = null)" />
+        </ActionsTemplate>
+    </FluentMessageBar>
 }
 
 @if (IsLoading && ErrorMessage is null)
 {
-    <div class="d-flex justify-content-center my-5">
-        <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">Loading...</span>
-        </div>
-    </div>
+    <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px" Style="padding: 32px 0;">
+        <FluentSpinner Size="SpinnerSize.Medium" />
+        <FluentText>Loading...</FluentText>
+    </FluentStack>
 }
 else if (Data is not null && !IsLoading)
 {
@@ -26,10 +27,9 @@ else if (Data is not null && !IsLoading)
     {
         @if (!HideIfEmpty)
         {
-            <div class="alert alert-info text-center py-4">
-                <i class="bi bi-info-circle fs-4 mb-2"></i>
-                <span>No items found.</span>
-            </div>
+            <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false" Style="margin: 12px 0;">
+                No items found.
+            </FluentMessageBar>
         }
     }
     else
@@ -39,33 +39,15 @@ else if (Data is not null && !IsLoading)
 
     @if (TotalPages > 1)
     {
-        <nav aria-label="Page navigation" class="mt-4">
-            <ul class="pagination justify-content-center">
-                <li class="page-item @(Query.Page == 1 ? "disabled" : "")">
-                    <button class="page-link" @onclick="() => ChangePageAsync(1)" aria-label="First">
-                        <span aria-hidden="true">&laquo;</span>
-                    </button>
-                </li>
-                <li class="page-item @(Query.Page == 1 ? "disabled" : "")">
-                    <button class="page-link" @onclick="() => ChangePageAsync(Query.Page - 1)" aria-label="Previous">
-                        <span aria-hidden="true">&lsaquo;</span>
-                    </button>
-                </li>
-                <li class="page-item disabled d-none d-sm-block">
-                    <span class="page-link">Page @Query.Page of @TotalPages</span>
-                </li>
-                <li class="page-item @(Query.Page == TotalPages ? "disabled" : "")">
-                    <button class="page-link" @onclick="() => ChangePageAsync(Query.Page + 1)" aria-label="Next">
-                        <span aria-hidden="true">&rsaquo;</span>
-                    </button>
-                </li>
-                <li class="page-item @(Query.Page == TotalPages ? "disabled" : "")">
-                    <button class="page-link" @onclick="() => ChangePageAsync(TotalPages)" aria-label="Last">
-                        <span aria-hidden="true">&raquo;</span>
-                    </button>
-                </li>
-            </ul>
-        </nav>
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Style="margin-top: 16px;">
+            <FluentButton Appearance="ButtonAppearance.Outline" IconOnly="true" Title="First page" aria-label="First page" Disabled="@(Query.Page <= 1)" IconStart="@(new Icons.Regular.Size16.ChevronDoubleLeft())" OnClick="@(() => ChangePageAsync(1))" />
+            <FluentButton Appearance="ButtonAppearance.Outline" IconOnly="true" Title="Previous page" aria-label="Previous page" Disabled="@(Query.Page <= 1)" IconStart="@(new Icons.Regular.Size16.ChevronLeft())" OnClick="@(() => ChangePageAsync(Query.Page - 1))" />
+            <FluentText Size="TextSize.Size200" Style="padding: 0 8px;">
+                Page @Query.Page of @TotalPages
+            </FluentText>
+            <FluentButton Appearance="ButtonAppearance.Outline" IconOnly="true" Title="Next page" aria-label="Next page" Disabled="@(Query.Page >= TotalPages)" IconStart="@(new Icons.Regular.Size16.ChevronRight())" OnClick="@(() => ChangePageAsync(Query.Page + 1))" />
+            <FluentButton Appearance="ButtonAppearance.Outline" IconOnly="true" Title="Last page" aria-label="Last page" Disabled="@(Query.Page >= TotalPages)" IconStart="@(new Icons.Regular.Size16.ChevronDoubleRight())" OnClick="@(() => ChangePageAsync(TotalPages))" />
+        </FluentStack>
     }
 }
 

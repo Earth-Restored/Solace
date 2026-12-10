@@ -16,69 +16,57 @@
 
 <PageTitle>Log in</PageTitle>
 
-<h1>Log in</h1>
-<div class="row">
-    <div class="col-lg-6">
-        <section>
-            <StatusMessage Message="@errorMessage" />
-            <EditForm EditContext="editContext" method="post" OnSubmit="LoginUser" FormName="login">
-                <DataAnnotationsValidator />
-                <h2>Use a local account to log in.</h2>
-                <hr />
-                <ValidationSummary class="text-danger" role="alert" />
-                <div class="form-floating mb-3">
-                    <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control" autocomplete="username webauthn" aria-required="true" placeholder="name@example.com" />
-                    <label for="Input.Email" class="form-label">
-                        <DisplayName For="() => Input.Email" />
-                    </label>
-                </div>
-                <ValidationMessage For="() => Input.Email" class="text-danger" />
-                <div class="form-floating mb-3">
-                    <PasswordInput @bind-Value="Input.Password" id="Input.Password" class="form-control" autocomplete="current-password" aria-required="true" placeholder="password" />
-                    <label for="Input.Password" class="form-label">
-                        <DisplayName For="() => Input.Password" />
-                    </label>
-                </div>
-                <ValidationMessage For="() => Input.Password" class="text-danger" />
-                <div class="checkbox mb-3">
-                    <label class="form-label">
-                        <InputCheckbox @bind-Value="Input.RememberMe" class="darker-border-checkbox form-check-input" />
-                        Remember me
-                    </label>
-                </div>
-                <div id="captcha-container" class="mb-3" data-captcha="true">
-                </div>
-                <div>
-                    <button type="submit" class="w-100 btn btn-lg btn-primary">Log in</button>
-                </div>
-                <hr />
-                <div class="d-flex flex-column">
-                    <span class="text-secondary mx-auto mt-2">OR</span>
-                    <PasskeySubmit Operation="PasskeyOperation.Request" Name="Input.Passkey" EmailName="Input.Email" class="btn btn-link mx-auto">Log in with a passkey</PasskeySubmit>
-                </div>
-                <hr />
-                <div>
-                    <p>
-                        <a href="Account/ForgotPassword">Forgot your password?</a>
-                    </p>
-                    <p>
-                        <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">Register as a new user</a>
-                    </p>
-                    <p>
-                        <a href="Account/ResendEmailConfirmation">Resend email confirmation</a>
-                    </p>
-                </div>
-            </EditForm>
-        </section>
-    </div>
-    <div class="col-lg-4 col-lg-offset-2">
-        <section>
-            <h3>Use another service to log in.</h3>
-            <hr />
+<FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold" Style="margin-bottom: 16px;">Log in</FluentText>
+
+<FluentGrid Spacing="4">
+    <FluentGridItem xs="12" md="6" lg="5">
+        <StatusMessage Message="@errorMessage" />
+        <EditForm EditContext="editContext" method="post" OnSubmit="LoginUser" FormName="login">
+            <DataAnnotationsValidator />
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold">Use a local account to log in.</FluentText>
+                <FluentDivider Style="width: 100%;" />
+                <FluentValidationSummary role="alert" />
+
+                <FluentTextInput Name="Input.Email" Id="Input.Email" @bind-Value="Input.Email" AutoComplete="username webauthn" Required="true" Placeholder="name@example.com" Label="Email" Style="width: 100%;" />
+                <ValidationMessage For="() => Input.Email" />
+
+                <PasswordInput Name="Input.Password" Id="Input.Password" @bind-Value="Input.Password" AutoComplete="current-password" Required="true" Placeholder="password" Label="Password" Style="width: 100%;" />
+                <ValidationMessage For="() => Input.Password" />
+
+                <FluentCheckbox Name="Input.RememberMe" @bind-Value="Input.RememberMe" Label="Remember me" />
+
+                <div id="captcha-container" data-captcha="true"></div>
+
+                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Style="width: 100%;">Log in</FluentButton>
+
+                <FluentDivider Style="width: 100%;" />
+
+                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="8px" Width="100%">
+                    <FluentText Size="TextSize.Size200">OR</FluentText>
+                    <PasskeySubmit Operation="PasskeyOperation.Request" Name="Input.Passkey" EmailName="Input.Email" Appearance="ButtonAppearance.Outline" Style="width: 100%;">
+                        Log in with a passkey
+                    </PasskeySubmit>
+                </FluentStack>
+
+                <FluentDivider Style="width: 100%;" />
+
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px">
+                    <FluentLink Href="Account/ForgotPassword">Forgot your password?</FluentLink>
+                    <FluentLink Href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">Register as a new user</FluentLink>
+                    <FluentLink Href="Account/ResendEmailConfirmation">Resend email confirmation</FluentLink>
+                </FluentStack>
+            </FluentStack>
+        </EditForm>
+    </FluentGridItem>
+    <FluentGridItem xs="12" md="6" lg="5">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">Use another service to log in.</FluentText>
+            <FluentDivider Style="width: 100%;" />
             <ExternalLoginPicker />
-        </section>
-    </div>
-</div>
+        </FluentStack>
+    </FluentGridItem>
+</FluentGrid>
 
 @code {
     private string? errorMessage;

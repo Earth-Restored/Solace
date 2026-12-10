@@ -1,49 +1,44 @@
 @page "/Players/{PlayerId:guid}"
+@using System.Net
+@using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
-@using System.Security.Claims
-@using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Common
 @attribute [Authorize(Policy = Permissions.ViewPlayers)]
 @implements IDisposable
 @rendermode InteractiveWebAssembly
 @inject HttpClient Http
-@inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavManager
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 
 <PageTitle>Player Profile - Solace</PageTitle>
 
-<div class="container mt-3 mb-5" style="max-width: 900px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
-
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <a class="btn btn-secondary btn-sm" href="/Players">
-            <i class="bi bi-arrow-left"></i> Back to Players
-        </a>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 900px; margin: 16px auto;">
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Width="100%">
+        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowLeft())" OnClick="@(() => NavManager.NavigateTo("/Players"))">
+            Back to Players
+        </FluentButton>
 
         @if (_user.HasPermission(Permissions.ManagePlayers))
         {
-            <button class="btn btn-danger btn-sm" @onclick="OpenDeleteModal">
-                <i class="bi bi-trash me-1"></i> Delete Player
-            </button>
+            <FluentButton Size="ButtonSize.Small" BackgroundColor="var(--colorStatusDangerBackground3)" Color="var(--colorNeutralForegroundOnBrand)" Disabled="@_isDeletingPlayer" Loading="@_isDeletingPlayer" IconStart="@(_isDeletingPlayer ? null : new Icons.Regular.Size16.Delete().WithColor("var(--colorNeutralForegroundOnBrand)"))" OnClick="DeletePlayerAsync">
+                Delete Player
+            </FluentButton>
         }
-    </div>
+    </FluentStack>
 
     <ProfileDisplay @ref="@_profileDisplay" ProfileId="@PlayerId" DisplayOwner="true" />
-
-    @if (IsDeleteModalVisible)
-    {
-        <DeleteConfirmModal Visible="true" IsBusy="IsDeletingPlayer" LoadingButtonText="Deleting..." Message="Are you sure you want to delete player" ItemName="@(_profileDisplay?.PlayerAccount?.Username ?? "[unknown]")" ErrorMessage="@DeleteErrorMessage" ModalSizeClass="modal-sm" OnCancel="CloseDeleteModal" OnConfirm="DeletePlayerAsync" />
-    }
-</div>
+</FluentStack>
 
 @code {
     [Parameter]
     public Guid PlayerId { get; set; }
 
     private ProfileDisplay? _profileDisplay;
-
     private ClaimsPrincipal? _user;
+    private bool _isDeletingPlayer;
 
     protected override async Task OnInitializedAsync()
     {
@@ -68,55 +63,53 @@
         AuthenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
     }
 
-    private bool IsDeleteModalVisible { get; set; } = false;
-    private bool IsDeletingPlayer { get; set; } = false;
-    private string? DeleteErrorMessage { get; set; }
-
-    private void OpenDeleteModal()
-    {
-        DeleteErrorMessage = null;
-        IsDeleteModalVisible = true;
-    }
-
-    private void CloseDeleteModal()
-    {
-        IsDeleteModalVisible = false;
-        DeleteErrorMessage = null;
-    }
-
     private async Task DeletePlayerAsync()
     {
-        if (_profileDisplay?.PlayerAccount is null)
+        if (_profileDisplay?.PlayerAccount is null || _isDeletingPlayer)
         {
             return;
         }
 
-        IsDeletingPlayer = true;
-        DeleteErrorMessage = null;
+        var targetName = _profileDisplay.PlayerAccount.Username ?? "[unknown]";
+        var dialogResult = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Confirm Deletion",
+            Message = $"Are you sure you want to delete player <strong>{WebUtility.HtmlEncode(targetName)}</strong>?<br />This action cannot be undone.",
+            Icon = new Icons.Filled.Size24.Warning(),
+            IconColor = Color.Error,
+            PrimaryButton = "Delete",
+            SecondaryButton = "Cancel",
+        });
+
+        if (dialogResult.Cancelled)
+        {
+            return;
+        }
+
+        _isDeletingPlayer = true;
 
         try
         {
-            var uri = $"api/players/{PlayerId}";
-            using var response = await Http.DeleteAsync(uri);
+            using var response = await Http.DeleteAsync($"api/players/{PlayerId}");
 
             if (response.IsSuccessStatusCode)
             {
-                IsDeleteModalVisible = false;
+                await NotificationService.ShowSuccessToastAsync("Player deleted", lifetime: 3);
                 NavManager.NavigateTo("/Players");
             }
             else
             {
                 var error = await response.Content.ReadAsStringAsync();
-                DeleteErrorMessage = string.IsNullOrEmpty(error) ? "Failed to delete player account." : error;
+                await NotificationService.ShowErrorToastAsync(string.IsNullOrEmpty(error) ? "Failed to delete player account." : error);
             }
         }
         catch
         {
-            DeleteErrorMessage = "An error occurred while deleting the player.";
+            await NotificationService.ShowErrorToastAsync("An error occurred while deleting the player.");
         }
         finally
         {
-            IsDeletingPlayer = false;
+            _isDeletingPlayer = false;
         }
     }
 }

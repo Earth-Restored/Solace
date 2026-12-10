@@ -2,7 +2,9 @@
 
 <PageTitle>Locked out</PageTitle>
 
-<header>
-    <h1 class="text-danger">Locked out</h1>
-    <p class="text-danger" role="alert">This account has been locked out, please try again later.</p>
-</header>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+    <FluentText As="TextTag.H1" Size="TextSize.Size700" Weight="TextWeight.Bold" Color="Color.Error">Locked out</FluentText>
+    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+        This account has been locked out, please try again later.
+    </FluentMessageBar>
+</FluentStack>

@@ -10,206 +10,116 @@
 @rendermode InteractiveWebAssembly
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject HttpClient Http
-@inject IJSRuntime JSRuntime
-@inject IConfiguration Configuration
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
 @inject ILogger<BuildplateTemplates> Logger
 
 <PageTitle>Buildplate Templates - Solace</PageTitle>
 
-<div class="container-fluid mt-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-        <div class="d-flex align-items-center gap-2 mb-1">
-            <h2 class="h3 mb-0">Buildplate Templates</h2>
-            <span class="badge bg-dark-subtle text-dark border p-2">
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="margin: 16px 0;">
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Wrap="true" HorizontalGap="12px" VerticalGap="10px" Width="100%">
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px">
+            <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold">Buildplate Templates</FluentText>
+            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Large">
                 @(_pagedView?.MatchingItems?.ToString() ?? "?")/@(_pagedView?.TotalItems?.ToString() ?? "?")
-            </span>
-        </div>
+            </FluentBadge>
+        </FluentStack>
 
-        <SearchBar @bind-Value="_searchTerm" Placeholder="name or ID" Style="max-width: 400px;" QueryStringKey="q" OnSearch="SearchAsync" OnClear="ClearSearch" />
+        <SearchBar @bind-Value="_searchTerm" Placeholder="name or ID" Style="width: 100%; max-width: 400px;" QueryStringKey="q" OnSearch="SearchAsync" OnClear="ClearSearch" />
 
         @if (HasPermission(Permissions.ManageBuildplates))
         {
-            <a href="/BuildplateTemplates/Import" class="btn btn-primary fw-bold">
-                <i class="bi bi-plus-lg"></i> Import Buildplate(s)
-            </a>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@(() => NavigationManager.NavigateTo("/BuildplateTemplates/Import"))">
+                Import Buildplate(s)
+            </FluentButton>
         }
-    </div>
+    </FluentStack>
 
-    <div class="row g-4">
-        <PagedDataView @ref="_pagedView" TData="List<BuildplateViewModel>" DefaultPageSize="8" SearchQueryStringKey="q" PageQueryStringKey="p" Provider="FetchDataAsync" OnDataLoaded="HandleDataLoaded" Context="data">
+    <PagedDataView @ref="_pagedView" TData="List<BuildplateViewModel>" DefaultPageSize="8" SearchQueryStringKey="q" PageQueryStringKey="p" Provider="FetchDataAsync" OnDataLoaded="HandleDataLoaded" Context="data">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; width: 100%;">
             @foreach (var buildplate in data)
             {
-                <div class="col-12 col-md-6 col-lg-4 col-xl-3" @key="buildplate.Id">
-                    <div class="card h-100 shadow-sm @(buildplate.IsBusy ? "opacity-50" : "")">
-                        <BuildplatePreview BuildplateId="@buildplate.Id" IsTemplate=true BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
+                <div @key="buildplate.Id" style="min-width: 0;">
+                    <FluentCard Style="@($"height: 100%; width: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; {(buildplate.IsBusy ? "opacity: 0.6;" : "")}")">
+                        <BuildplatePreview BuildplateId="@buildplate.Id" IsTemplate="true" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
 
-                        <div class="card-body">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Style="padding: 14px; flex: 1;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                             @if (!string.IsNullOrEmpty(buildplate.ErrorMessage))
                             {
-                                <div class="alert alert-danger alert-dismissible fade show small py-2" role="alert">
-                                    <i class="bi bi-exclamation-triangle-fill me-2"></i> @buildplate.ErrorMessage
-                                    <button type="button" class="btn-close small" style="padding: 0.75rem" @onclick="() => buildplate.ErrorMessage = null"></button>
-                                </div>
+                                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                                    <ChildContent>@buildplate.ErrorMessage</ChildContent>
+                                    <ActionsTemplate>
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Dismiss" aria-label="Dismiss" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => buildplate.ErrorMessage = null)" />
+                                    </ActionsTemplate>
+                                </FluentMessageBar>
                             }
-                            <div class="mb-3">
-                                <label class="form-label visually-hidden">Buildplate Name</label>
-                                <input type="text" minlength="1" maxlength="100" class="form-control fw-bold border-0 bg-light" @bind="buildplate.Name" @bind:event="oninput" disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" />
-                            </div>
 
-                            <div class="row text-muted small">
-                                <div class="col-6 mb-2">
-                                    <span class="d-block fw-bold text-uppercase">Size</span>
-                                    <span>@(buildplate.Size)x@(buildplate.Size)</span>
-                                </div>
-                                <div class="col-6 mb-2">
-                                    <span class="d-block fw-bold text-uppercase">Blocks per meter</span>
-                                    <input type="number" min="1" max="100" class="form-control form-control-sm border-0 bg-light" @bind="buildplate.BlocksPerMeter" @bind:event="oninput" disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" />
-                                </div>
-                                <div class="col-12">
-                                    <span class="d-block fw-bold text-uppercase">Offset</span>
-                                    <span>@buildplate.Offset</span>
-                                </div>
-                            </div>
-                        </div>
+                            <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="100" Disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" Style="width: 100%;" />
 
-                        @if (HasPermission(Permissions.ManageBuildplates))
-                        {
-                            <div class="card-footer bg-transparent border-top-0 pb-3 d-flex flex-column gap-2">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <button class="btn btn-outline-danger btn-sm" @onclick="() => RequestDelete(buildplate)" disabled="@buildplate.IsBusy">Delete</button>
+                            <FluentGrid Spacing="2" Style="width: 100%;">
+                                <FluentGridItem xs="6">
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Size</FluentText>
+                                        <FluentText Size="TextSize.Size200">@(buildplate.Size)x@(buildplate.Size)</FluentText>
+                                    </FluentStack>
+                                </FluentGridItem>
+                                <FluentGridItem xs="6">
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Offset</FluentText>
+                                        <FluentText Size="TextSize.Size200">@buildplate.Offset</FluentText>
+                                    </FluentStack>
+                                </FluentGridItem>
+                                <FluentGridItem xs="12">
+                                    <FluentNumberInput TValue="int" Label="Blocks per meter" Min="1" Max="100" @bind-Value="buildplate.BlocksPerMeter" Disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" Style="width: 100%;" />
+                                </FluentGridItem>
+                            </FluentGrid>
 
-                                    @if (buildplate.IsDirty || buildplate.IsSaving)
-                                    {
-                                        <button class="btn btn-success btn-sm fw-bold" @onclick="() => SaveBuildplate(buildplate)" disabled="@buildplate.IsBusy">
-                                            @if (buildplate.IsSaving)
-                                            {
-                                                <span class="spinner-border spinner-border-sm me-1"></span>
-                                            }
-                                            Save
-                                        </button>
-                                    }
-                                </div>
+                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Style="margin-top: auto; padding-top: 8px;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                                @if (HasPermission(Permissions.ManageBuildplates))
+                                {
+                                    <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Width="100%">
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestDeleteAsync(buildplate))">
+                                            Delete
+                                        </FluentButton>
 
-                                <div class="d-flex gap-2">
-                                    <button class="btn btn-outline-primary btn-sm w-100 fw-bold" @onclick="() => RegeneratePreview(buildplate)" disabled="@buildplate.IsBusy">
-                                        @if (buildplate.IsRegeneratingPreview)
+                                        @if (buildplate.IsDirty || buildplate.IsSaving)
                                         {
-                                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-                                            <span>Regenerating...</span>
+                                            <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplateAsync(buildplate))">
+                                                Save
+                                            </FluentButton>
                                         }
-                                        else
-                                        {
-                                            <span>Regenerate</span>
-                                        }
-                                    </button>
+                                    </FluentStack>
 
-                                    <button class="btn btn-outline-secondary btn-sm w-100 fw-bold" @onclick="() => RequestExport(buildplate)" disabled="@buildplate.IsBusy">
-                                        <i class="bi bi-download me-1"></i><span>Export</span>
-                                    </button>
-                                </div>
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="d-flex">
-                                <button class="btn btn-outline-secondary btn-sm w-100 fw-bold" @onclick="() => RequestExport(buildplate)" disabled="@buildplate.IsBusy">
-                                    <i class="bi bi-download me-1"></i><span>Export</span>
-                                </button>
-                            </div>
-                        }
-                    </div>
+                                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" Width="100%">
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="flex: 1;" Loading="@buildplate.IsRegeneratingPreview" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreviewAsync(buildplate))">
+                                            @(buildplate.IsRegeneratingPreview ? "Regenerating..." : "Regenerate")
+                                        </FluentButton>
+
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="flex: 1;" IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
+                                            Export
+                                        </FluentButton>
+                                    </FluentStack>
+                                }
+                                else
+                                {
+                                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="width: 100%;" IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
+                                        Export
+                                    </FluentButton>
+                                }
+                            </FluentStack>
+                        </FluentStack>
+                    </FluentCard>
                 </div>
             }
-        </PagedDataView>
-    </div>
-</div>
-
-@if (_showDeleteModal)
-{
-    <DeleteConfirmModal Visible="true" IsBusy="_isDeleting" LoadingButtonText="Deleting..." Message="Are you sure you want to delete" ItemName="@_buildplateToDelete?.Name" ErrorMessage="@_deleteErrorMessage" OnCancel="CancelDelete" OnConfirm="ConfirmDelete">
-        <ChildContent>
-            <div class="form-check form-switch mt-3">
-                <input class="form-check-input" type="checkbox" id="removeTemplateCheckbox" @bind="_removeTemplateFromPlayers" />
-                <label class="form-check-label text-danger" for="removeTemplateCheckbox">
-                    Also remove this template from all players inventories
-                </label>
-            </div>
-        </ChildContent>
-    </DeleteConfirmModal>
-}
-
-@if (_showExportModal)
-{
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Export Buildplate</h5>
-                    <button type="button" class="btn-close" @onclick="CancelExport" disabled="@_isExporting"></button>
-                </div>
-                <div class="modal-body">
-                    <p>Select export format for <strong>@_exportBuildplate?.Name</strong>:</p>
-
-                    <select class="form-select mb-4" @bind="_exportFormat" disabled="@_isExporting">
-                        <option value="Solace">Solace/Vienna</option>
-                        <option value="Earth">Project Earth</option>
-                    </select>
-
-                    @if (_isExporting)
-                    {
-                        <div class="progress mb-2" style="height: 20px;">
-                            <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: @_exportProgress%;" aria-valuenow="@_exportProgress" aria-valuemin="0" aria-valuemax="100">@_exportProgress%</div>
-                        </div>
-                        <p class="text-center text-muted small mb-0">Generating file...</p>
-                    }
-
-                    @if (!string.IsNullOrEmpty(_exportErrorMessage))
-                    {
-                        <div class="alert alert-danger alert-dismissible fade show small py-2 mt-2 mb-0" role="alert">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                            @_exportErrorMessage
-                            <button type="button" class="btn-close small" style="padding: 0.75rem" @onclick="() => _exportErrorMessage = null"></button>
-                        </div>
-                    }
-                </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary" @onclick="CancelExport" disabled="@_isExporting">Cancel</button>
-                    <button type="button" class="btn btn-primary" @onclick="ConfirmExport" disabled="@_isExporting" style="min-width: 100px;">
-                        @if (_isExporting)
-                        {
-                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                            <span>Exporting...</span>
-                        }
-                        else
-                        {
-                            <span>Export</span>
-                        }
-                    </button>
-                </div>
-            </div>
         </div>
-    </div>
-}
+    </PagedDataView>
+</FluentStack>
 
 @code {
     private PagedDataView<List<BuildplateViewModel>>? _pagedView;
-
     private ClaimsPrincipal? _user;
-
     private string _searchTerm = string.Empty;
-
-    private bool _showDeleteModal = false;
-    private bool _isDeleting = false;
-    private BuildplateViewModel? _buildplateToDelete;
-    private bool _removeTemplateFromPlayers = false;
-    private string? _deleteErrorMessage;
-
-    private bool _showExportModal = false;
-    private bool _isExporting = false;
-    private BuildplateViewModel? _exportBuildplate;
-    private string _exportFormat = "Solace";
-    private int _exportProgress = 0;
-    private string? _exportErrorMessage;
 
     protected override async Task OnInitializedAsync()
     {
@@ -272,7 +182,7 @@
         }
     }
 
-    private void HandleDataLoaded(PagedResult<List<BuildplateViewModel>> result)
+    private static void HandleDataLoaded(PagedResult<List<BuildplateViewModel>> result)
     {
     }
 
@@ -290,7 +200,7 @@
         await SearchAsync();
     }
 
-    private async Task SaveBuildplate(BuildplateViewModel buildplate)
+    private async Task SaveBuildplateAsync(BuildplateViewModel buildplate)
     {
         if (!HasPermission(Permissions.ManageBuildplates))
         {
@@ -316,6 +226,7 @@
             {
                 buildplate.AcceptChanges();
                 Logger.LogInformation("Successfully updated buildplate '{Id}'", buildplate.Id);
+                await NotificationService.ShowSuccessToastAsync("Buildplate saved", lifetime: 3);
             }
             else
             {
@@ -333,45 +244,31 @@
         }
     }
 
-    private async Task ConfirmDelete()
+    private async Task RequestDeleteAsync(BuildplateViewModel buildplate)
     {
-        _deleteErrorMessage = null;
-
-        if (_buildplateToDelete is not null && HasPermission(Permissions.ManageBuildplates))
+        if (!HasPermission(Permissions.ManageBuildplates))
         {
-            try
+            return;
+        }
+
+        var result = await DialogService.ShowDialogAsync<DeleteTemplateDialog>(options =>
+        {
+            options.Modal = true;
+            options.Parameters.Add(nameof(DeleteTemplateDialog.TemplateId), buildplate.Id);
+            options.Parameters.Add(nameof(DeleteTemplateDialog.TemplateName), buildplate.Name);
+        });
+
+        if (!result.Cancelled)
+        {
+            if (_pagedView is not null)
             {
-                _isDeleting = true;
-
-                var url = $"/api/buildplates/templates/{_buildplateToDelete.Id}?removeTemplateFromPlayers={_removeTemplateFromPlayers}";
-                using var response = await Http.DeleteAsync(url);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    _deleteErrorMessage = "Failed to delete buildplate, check API logs for details.";
-                    return;
-                }
-
-                if (_pagedView is not null)
-                {
-                    await _pagedView.ReloadCurrentPageAsync();
-                }
-
-                CancelDelete();
+                await _pagedView.ReloadCurrentPageAsync();
             }
-            catch (Exception exception)
-            {
-                Logger.LogError(exception, "Failed to delete buildplate");
-                _deleteErrorMessage = $"Failed to delete the buildplate: {exception.Message}";
-            }
-            finally
-            {
-                _isDeleting = false;
-            }
+            await NotificationService.ShowSuccessToastAsync("Buildplate deleted", lifetime: 3);
         }
     }
 
-    private async Task RegeneratePreview(BuildplateViewModel buildplate)
+    private async Task RegeneratePreviewAsync(BuildplateViewModel buildplate)
     {
         if (!HasPermission(Permissions.ManageBuildplates))
         {
@@ -390,7 +287,9 @@
                 buildplate.ErrorMessage = "Failed to regenerate preview. Try again?";
                 return;
             }
+
             Logger.LogInformation("Successfully regenerated preview for buildplate '{Id}'", buildplate.Id);
+            await NotificationService.ShowSuccessToastAsync("Preview regenerated", lifetime: 3);
         }
         catch (Exception exception)
         {
@@ -403,82 +302,18 @@
         }
     }
 
-    private async Task ConfirmExport()
+    private async Task RequestExportAsync(BuildplateViewModel buildplate)
     {
-        if (_exportBuildplate is null)
+        var result = await DialogService.ShowDialogAsync<ExportTemplateDialog>(options =>
         {
-            return;
-        }
+            options.Modal = true;
+            options.Parameters.Add(nameof(ExportTemplateDialog.TemplateId), buildplate.Id);
+            options.Parameters.Add(nameof(ExportTemplateDialog.TemplateName), buildplate.Name);
+        });
 
-        _isExporting = true;
-        _exportProgress = 0;
-        _exportErrorMessage = null;
-
-        for (int i = 0; i <= 100; i += 20)
+        if (!result.Cancelled)
         {
-            _exportProgress = i;
-            await Task.Delay(400);
-        }
-
-        try
-        {
-            var url = $"/api/buildplates/templates/{_exportBuildplate.Id}/export?format={_exportFormat}";
-
-            string extension = _exportFormat is "Solace" ? "zip" : "json";
-            string fileName = $"{_exportBuildplate.Name.Replace(" ", "_")}_export.{extension}";
-
-            await JSRuntime.InvokeVoidAsync("triggerFileDownload", fileName, url);
-
-            _showExportModal = false;
-            _exportBuildplate = null;
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to download buildplate file");
-            _exportErrorMessage = $"Export failed: {exception.Message}";
-        }
-        finally
-        {
-            _isExporting = false;
-        }
-    }
-
-    private void RequestDelete(BuildplateViewModel buildplate)
-    {
-        _buildplateToDelete = buildplate;
-        _removeTemplateFromPlayers = false;
-        _deleteErrorMessage = null;
-        _showDeleteModal = true;
-    }
-
-    private void CancelDelete()
-    {
-        _buildplateToDelete = null;
-        _removeTemplateFromPlayers = false;
-        _deleteErrorMessage = null;
-        _showDeleteModal = false;
-    }
-
-    private void CloseErrorModal()
-    {
-        _deleteErrorMessage = null;
-    }
-
-    private void RequestExport(BuildplateViewModel buildplate)
-    {
-        _exportBuildplate = buildplate;
-        _exportFormat = "Solace";
-        _exportProgress = 0;
-        _exportErrorMessage = null;
-        _showExportModal = true;
-    }
-
-    private void CancelExport()
-    {
-        if (!_isExporting)
-        {
-            _showExportModal = false;
-            _exportBuildplate = null;
+            await NotificationService.ShowSuccessToastAsync("Buildplate exported", lifetime: 3);
         }
     }
 

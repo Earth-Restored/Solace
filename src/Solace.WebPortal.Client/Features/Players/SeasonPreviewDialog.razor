@@ -1,0 +1,29 @@
+@using Solace.WebPortal.Client.Features.Seasons
+@using Solace.WebPortal.Common.Features.Seasons
+@inherits FluentDialogInstance
+
+<FluentDialogBody>
+    <div style="display: flex; justify-content: center; padding: 4px 0;">
+        <SeasonPreview Season="@Season" PlayerProgress="@PlayerProgress" />
+    </div>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public string SeasonName { get; set; } = "Current Season";
+    [Parameter] public SeasonPreviewDto? Season { get; set; }
+    [Parameter] public PlayerSeasonProgressDto? PlayerProgress { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = SeasonName;
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Close";
+        DialogInstance.Options.Footer.SecondaryAction.Visible = false;
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        await DialogInstance.CloseAsync();
+    }
+}

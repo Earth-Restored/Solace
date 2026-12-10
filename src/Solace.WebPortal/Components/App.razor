@@ -22,9 +22,7 @@
 
     <ResourcePreloader />
 
-    <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
-    <link rel="stylesheet" href="@Assets["bi-icons.css"]" />
     <link rel="stylesheet" href="@Assets["Solace.WebPortal.styles.css"]" />
     <link rel="icon" type="image/png" href="favicon.png" />
 
@@ -42,61 +40,133 @@
     <script src="@Assets["Components/Account/Shared/PasskeySubmit.razor.js"]" type="module"></script>
     <script>
         (function () {
-        var toggling = false;
-        function applyDark() {
-        var html = document.documentElement;
-        if (localStorage.getItem('darkMode') === 'true') html.classList.add('dark');
-        else html.classList.remove('dark');
-        }
-        applyDark();
-        window.toggleDarkMode = function () {
-        toggling = true;
-        var html = document.documentElement;
-        var isDark = html.classList.toggle('dark');
-        localStorage.setItem('darkMode', isDark);
-        setTimeout(function () { toggling = false; }, 100);
-        };
-        new MutationObserver(function () {
-        if (toggling) return;
-        if (localStorage.getItem('darkMode') === 'true' && !document.documentElement.classList.contains('dark'))
-        document.documentElement.classList.add('dark');
-        }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+            var toggling = false;
+            function applyFluentTheme(isDark) {
+                var theme = window.Blazor && window.Blazor.theme;
+                if (theme && typeof theme.setThemeMode === 'function') {
+                    theme.setThemeMode(isDark ? 'dark' : 'light');
+                    return true;
+                }
+                return false;
+            }
+            function syncTheme() {
+                var isDark = localStorage.getItem('darkMode') === 'true';
+                document.documentElement.classList.toggle('dark', isDark);
+                return applyFluentTheme(isDark);
+            }
+            function syncThemeWhenReady() {
+                if (syncTheme()) return;
+                var attempts = 0;
+                var timer = setInterval(function () {
+                    attempts++;
+                    if (syncTheme() || attempts >= 40) {
+                        clearInterval(timer);
+                    }
+                }, 50);
+            }
+            syncThemeWhenReady();
+            document.addEventListener('DOMContentLoaded', syncThemeWhenReady);
+            if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
+                window.Blazor.addEventListener('enhancedload', syncThemeWhenReady);
+            }
+            window.isDarkMode = function () {
+                return localStorage.getItem('darkMode') === 'true';
+            };
+            window.setDarkClass = function (isDark) {
+                toggling = true;
+                var dark = !!isDark;
+                document.documentElement.classList.toggle('dark', dark);
+                localStorage.setItem('darkMode', dark);
+                applyFluentTheme(dark);
+                setTimeout(function () { toggling = false; }, 100);
+            };
+            window.toggleDarkMode = function () {
+                toggling = true;
+                var isDark = document.documentElement.classList.toggle('dark');
+                localStorage.setItem('darkMode', isDark);
+                applyFluentTheme(isDark);
+                setTimeout(function () { toggling = false; }, 100);
+            };
+            new MutationObserver(function () {
+                if (toggling) return;
+                if (localStorage.getItem('darkMode') === 'true' && !document.documentElement.classList.contains('dark'))
+                    document.documentElement.classList.add('dark');
+            }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         })();
 
         window.copyTextDirect = function (text) {
-        if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).catch(function (err) {
-        console.warn("Modern clipboard failed: ", err);
-        });
-        return;
-        }
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).catch(function (err) {
+                    console.warn("Modern clipboard failed: ", err);
+                });
+                return;
+            }
 
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        textArea.style.position = "fixed";
-        textArea.style.opacity = "0";
-        textArea.style.left = "-9999px";
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.opacity = "0";
+            textArea.style.left = "-9999px";
 
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
 
-        try {
-        document.execCommand('copy');
-        } catch (err) {
-        console.error('Fallback copy failed', err);
-        }
+            try {
+                document.execCommand('copy');
+            } catch (err) {
+                console.error('Fallback copy failed', err);
+            }
 
-        document.body.removeChild(textArea);
+            document.body.removeChild(textArea);
         };
 
         window.triggerFileDownload = (fileName, url) => {
-        const anchorElement = document.createElement('a');
-        anchorElement.href = url;
-        anchorElement.download = fileName ?? '';
-        anchorElement.click();
-        anchorElement.remove();
-        }
+            const anchorElement = document.createElement('a');
+            anchorElement.href = url;
+            anchorElement.download = fileName ?? '';
+            anchorElement.click();
+            anchorElement.remove();
+        };
+
+        window.fetchAndDownloadFile = async (url, fileName) => {
+            const response = await fetch(url, { credentials: 'include' });
+            if (!response.ok) {
+                const text = await response.text().catch(() => '');
+                throw new Error(text || `Download failed (${response.status})`);
+            }
+
+            const blob = await response.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            window.triggerFileDownload(fileName, blobUrl);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        };
+
+        window.togglePasswordVisibility = function (trigger) {
+            var container = trigger.closest('.solace-password-input') || trigger.closest('fluent-field') || trigger.parentElement;
+            if (!container) return;
+            var fluentInput = container.querySelector('fluent-text-input');
+            var nativeInput = (fluentInput && fluentInput.shadowRoot && fluentInput.shadowRoot.querySelector('input'))
+                || container.querySelector('input');
+            var currentType = (nativeInput && nativeInput.type)
+                || (fluentInput && (fluentInput.type || fluentInput.getAttribute('type')))
+                || 'password';
+            var isPass = currentType === 'password';
+            var nextType = isPass ? 'text' : 'password';
+            if (fluentInput) {
+                fluentInput.type = nextType;
+                fluentInput.setAttribute('type', nextType);
+            }
+            if (nativeInput) {
+                nativeInput.type = nextType;
+            }
+            var showIcon = trigger.querySelector('.pwd-eye-show');
+            var hideIcon = trigger.querySelector('.pwd-eye-hide');
+            if (showIcon) showIcon.style.display = isPass ? 'none' : 'inline-flex';
+            if (hideIcon) hideIcon.style.display = isPass ? 'inline-flex' : 'none';
+            var btn = trigger.querySelector('fluent-button');
+            if (btn) btn.setAttribute('aria-label', isPass ? 'Hide password' : 'Show password');
+        };
     </script>
 </body>
 

@@ -5,40 +5,31 @@
 @using Solace.WebPortal.Common.Features.Catalog
 @inject IServiceProvider ServiceProvider
 
-<div class="d-flex flex-column gap-3">
-    <div class="row g-2">
-        <div class="col-4">
-            <label class="form-label small fw-semibold mb-1">Rubies</label>
-            <input type="number" class="form-control form-control-sm" min="0" @bind="Rewards.Rubies" readonly="@ReadOnly" />
-        </div>
-        <div class="col-4">
-            <label class="form-label small fw-semibold mb-1">XP</label>
-            <input type="number" class="form-control form-control-sm" min="0" @bind="Rewards.ExperiencePoints" readonly="@ReadOnly" />
-        </div>
-        <div class="col-4">
-            <label class="form-label small fw-semibold mb-1">Level (optional)</label>
-            <input type="number" class="form-control form-control-sm" min="0" @bind="Rewards.Level" readonly="@ReadOnly" placeholder="None" />
-        </div>
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+    <div class="rewards-numbers-grid">
+        <FluentNumberInput Label="Rubies" @bind-Value="Rewards.Rubies" Min="0" ReadOnly="@ReadOnly" Style="width: 100%;" />
+        <FluentNumberInput Label="XP" @bind-Value="Rewards.ExperiencePoints" Min="0" ReadOnly="@ReadOnly" Style="width: 100%;" />
+        <FluentNumberInput Label="Level (optional)" @bind-Value="Rewards.Level" Min="0" ReadOnly="@ReadOnly" Placeholder="None" Style="width: 100%;" />
     </div>
 
-    <div>
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="small fw-semibold">Inventory Items</span>
+    <div class="rewards-section">
+        <div class="rewards-section-header">
+            <span class="rewards-section-title">Inventory Items</span>
             @if (!ReadOnly)
             {
-                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" @onclick="() => _showItemPicker = true">
-                    <i class="bi bi-plus-lg me-1"></i> Add Item
-                </button>
+                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Add())" OnClick="@(() => _showItemPicker = true)">
+                    Add Item
+                </FluentButton>
             }
         </div>
 
         @if (Rewards.Items.Count is 0)
         {
-            <div class="text-muted small fst-italic">No inventory item rewards.</div>
+            <div class="rewards-empty">No inventory item rewards.</div>
         }
         else
         {
-            <div class="d-flex flex-column gap-2">
+            <div class="rewards-list">
                 @for (var i = 0; i < Rewards.Items.Count; i++)
                 {
                     var iLocal = i;
@@ -46,23 +37,21 @@
                     ItemDto? catalogItem = null;
                     _catalog?.TryGetItem(rewardItem.Id, out catalogItem);
 
-                    <div class="d-flex align-items-center gap-2 border rounded p-2 bg-light">
-                        <img src="@(catalogItem is not null ? ItemTextureHelper.GetTextureUrl(catalogItem) : ItemTextureHelper.MissingTextureUrl)" alt="@(catalogItem?.Name ?? rewardItem.Id.ToString())" onerror="this.onerror=null; this.src='/static/missing_texture.png';" style="width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated;" />
+                    <div class="reward-row">
+                        <img src="@(catalogItem is not null ? ItemTextureHelper.GetTextureUrl(catalogItem) : ItemTextureHelper.MissingTextureUrl)" alt="@(catalogItem?.Name ?? rewardItem.Id.ToString())" onerror="this.onerror=null; this.src='/static/missing_texture.png';" class="reward-item-img" />
 
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="small fw-semibold text-truncate">@(catalogItem?.Name ?? rewardItem.Id.ToString())</div>
-                            <div class="text-muted text-truncate" style="font-size: 0.7rem;">@rewardItem.Id</div>
+                        <div class="reward-row-info">
+                            <div class="reward-row-name">@(catalogItem?.Name ?? rewardItem.Id.ToString())</div>
+                            <div class="reward-row-id">@rewardItem.Id</div>
                         </div>
 
-                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                            <span class="small text-muted">x</span>
-                            <input type="number" class="form-control form-control-sm" style="width: 72px;" min="1" @bind="rewardItem.Amount" readonly="@ReadOnly" />
+                        <div class="reward-row-controls">
+                            <span class="reward-mult">x</span>
+                            <FluentNumberInput aria-label="Amount" @bind-Value="rewardItem.Amount" Min="1" ReadOnly="@ReadOnly" Style="width: 76px;" />
 
                             @if (!ReadOnly)
                             {
-                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" title="Remove Item" @onclick="() => Rewards.Items.RemoveAt(iLocal)">
-                                    <i class="bi bi-x-lg"></i>
-                                </button>
+                                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove Item" aria-label="Remove Item" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Dismiss().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => Rewards.Items.RemoveAt(iLocal))" />
                             }
                         </div>
                     </div>
@@ -71,42 +60,39 @@
         }
     </div>
 
-    <div>
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="small fw-semibold">Buildplates</span>
-
+    <div class="rewards-section">
+        <div class="rewards-section-header">
+            <span class="rewards-section-title">Buildplates</span>
             @if (!ReadOnly)
             {
-                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" @onclick="() => _showBuildplatePicker = true">
-                    <i class="bi bi-plus-lg me-1"></i> Add Buildplate
-                </button>
+                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Add())" OnClick="@(() => _showBuildplatePicker = true)">
+                    Add Buildplate
+                </FluentButton>
             }
         </div>
 
         @if (Rewards.Buildplates.Count is 0)
         {
-            <div class="text-muted small fst-italic">No buildplate rewards.</div>
+            <div class="rewards-empty">No buildplate rewards.</div>
         }
         else
         {
-            <div class="d-flex flex-column gap-2">
+            <div class="rewards-list">
                 @for (var i = 0; i < Rewards.Buildplates.Count; i++)
                 {
                     var iLocal = i;
                     var buildplateId = Rewards.Buildplates[iLocal];
                     _buildplateNames.TryGetValue(buildplateId, out var buildplateName);
 
-                    <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2 bg-light">
-                        <div class="min-w-0">
-                            <div class="small fw-semibold text-truncate">@(buildplateName ?? "Buildplate Template")</div>
-                            <div class="text-muted text-truncate" style="font-size: 0.7rem;">@buildplateId</div>
+                    <div class="reward-row">
+                        <div class="reward-row-info">
+                            <div class="reward-row-name">@(buildplateName ?? "Buildplate Template")</div>
+                            <div class="reward-row-id">@buildplateId</div>
                         </div>
 
                         @if (!ReadOnly)
                         {
-                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 flex-shrink-0" title="Remove Buildplate" @onclick="() => Rewards.Buildplates.RemoveAt(iLocal)">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
+                            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove Buildplate" aria-label="Remove Buildplate" Style="border-color: var(--colorStatusDangerBorder1); flex-shrink: 0;" IconStart="@(new Icons.Regular.Size16.Dismiss().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => Rewards.Buildplates.RemoveAt(iLocal))" />
                         }
                     </div>
                 }
@@ -114,23 +100,23 @@
         }
     </div>
 
-    <div>
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="small fw-semibold">Persona Items (GUIDs)</span>
-        </div>
+    <div class="rewards-section">
+        <span class="rewards-section-title">Persona Items (GUIDs)</span>
 
         @if (Rewards.PersonaItems.Count > 0)
         {
-            <div class="d-flex flex-wrap gap-2 mb-2">
+            <div class="persona-list">
                 @for (var i = 0; i < Rewards.PersonaItems.Count; i++)
                 {
                     var iLocal = i;
                     var personaId = Rewards.PersonaItems[iLocal];
-                    <span class="badge bg-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
-                        <span class="font-monospace" style="font-size: 0.72rem;">@personaId</span>
+                    <span class="persona-pill">
+                        <span class="persona-guid">@personaId</span>
                         @if (!ReadOnly)
                         {
-                            <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.45rem;" title="Remove" @onclick="() => Rewards.PersonaItems.RemoveAt(iLocal)"></button>
+                            <button type="button" class="persona-remove-btn" title="Remove" aria-label="Remove" @onclick="@(() => Rewards.PersonaItems.RemoveAt(iLocal))">
+                                &times;
+                            </button>
                         }
                     </span>
                 }
@@ -138,24 +124,26 @@
         }
         else
         {
-            <div class="text-muted small fst-italic mb-2">No persona item rewards.</div>
+            <div class="rewards-empty">No persona item rewards.</div>
         }
 
         @if (!ReadOnly)
         {
-            <div class="input-group input-group-sm">
-                <input type="text" class="form-control font-monospace" placeholder="Persona item GUID..." @bind="_newPersonaInput" @bind:event="oninput" />
-                <button type="button" class="btn btn-outline-primary" @onclick="AddPersonaItem" disabled="@string.IsNullOrWhiteSpace(_newPersonaInput)">
-                    <i class="bi bi-plus-lg me-1"></i> Add
-                </button>
+            <div class="persona-add-row">
+                <div style="flex: 1; min-width: 0;">
+                    <FluentTextInput Placeholder="Persona item GUID..." @bind-Value="_newPersonaInput" Immediate="true" Style="width: 100%;" />
+                </div>
+                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Add())" Disabled="@string.IsNullOrWhiteSpace(_newPersonaInput)" OnClick="AddPersonaItem">
+                    Add
+                </FluentButton>
             </div>
             @if (!string.IsNullOrEmpty(_personaError))
             {
-                <div class="text-danger small mt-1">@_personaError</div>
+                <FluentText Size="TextSize.Size200" Style="color: var(--colorStatusDangerForeground1);">@_personaError</FluentText>
             }
         }
     </div>
-</div>
+</FluentStack>
 
 <ItemPickerModal Visible="_showItemPicker" Title="Add Reward Item" ConfirmText="Add Item" ShowQuantity="true" OnCancel="() => _showItemPicker = false" OnItemSelected="HandleItemSelected" />
 
@@ -227,7 +215,7 @@
     private void AddPersonaItem()
     {
         _personaError = null;
-        
+
         if (!Guid.TryParse(_newPersonaInput.Trim(), out var guid) || guid == Guid.Empty)
         {
             _personaError = "Enter a valid non-empty GUID.";

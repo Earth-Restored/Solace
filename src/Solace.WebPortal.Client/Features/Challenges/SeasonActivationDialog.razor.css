@@ -1,0 +1,58 @@
+.date-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.date-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--colorNeutralForeground1);
+}
+
+.fluent-datetime-input {
+    width: 100%;
+    padding: 6px 10px;
+    font-size: 0.875rem;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-bottom-color: var(--colorNeutralStrokeAccessible);
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+}
+
+.quick-set-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.quick-set-label {
+    font-size: 0.82rem;
+    color: var(--colorNeutralForeground3);
+    margin-right: 4px;
+}
+
+.duration-box {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground2);
+    border: 1px solid var(--colorNeutralStroke2);
+    font-size: 0.875rem;
+}
+
+.duration-label {
+    color: var(--colorNeutralForeground3);
+}
+
+.duration-valid {
+    color: var(--colorNeutralForeground1);
+}
+
+.duration-invalid {
+    color: var(--colorStatusDangerForeground1);
+}

@@ -16,6 +16,7 @@
 @inject HttpClient Http
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavManager
+@inject INotificationService NotificationService
 
 <PageTitle>@(Id is null ? "Create Journal Challenge" : "Journal Challenge") - Solace</PageTitle>
 
@@ -29,91 +30,78 @@
         .ToList();
 }
 
-<div class="container my-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="GoBack">
-                <i class="bi bi-arrow-left me-1"></i> Back
-            </button>
-
-            <h3 class="mb-0">
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 1100px; margin: 16px auto;">
+    <div class="editor-header">
+        <div class="editor-header-left">
+            <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowLeft())" OnClick="GoBack">
+                Back
+            </FluentButton>
+            <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold" Style="margin: 0;">
                 @(Id is null ? "Create Journal Challenge" : CanEdit ? "Edit Journal Challenge" : "View Journal Challenge")
-            </h3>
+            </FluentText>
         </div>
 
         @if (CanEdit && !isLoading)
         {
-            <button type="button" class="btn btn-success btn-sm" disabled="@(isSaving || currentValidation is { IsValid: false })" title="@(currentValidation is { IsValid: false } ? "Fix validation issues before saving" : null)" @onclick="SaveAsync">
-                @if (isSaving)
-                {
-                    <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-                }
-                else
-                {
-                    <i class="bi bi-check-lg me-1"></i>
-                }
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Checkmark())" Loading="@isSaving" Disabled="@(isSaving || currentValidation is { IsValid: false })" Title="@(currentValidation is { IsValid: false } ? "Fix validation issues before saving" : null)" OnClick="SaveAsync">
                 @(Id is null ? "Create Challenge" : "Save Challenge")
-            </button>
+            </FluentButton>
         }
     </div>
 
     @if (isLoading)
     {
-        <div class="d-flex align-items-center gap-2 my-5">
-            <div class="spinner-border text-primary" role="status"></div>
-            <span>Loading journal challenge...</span>
-        </div>
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px">
+            <FluentSpinner Size="SpinnerSize.Small" />
+            <FluentText Style="color: var(--colorNeutralForeground3);">Loading journal challenge...</FluentText>
+        </FluentStack>
     }
     else if (loadErrorMessage is not null)
     {
-        <div class="alert alert-danger" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>@loadErrorMessage
-        </div>
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+            @loadErrorMessage
+        </FluentMessageBar>
     }
     else
     {
         @if (!string.IsNullOrEmpty(saveErrorMessage))
         {
-            <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert" style="white-space: pre-line;">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i>@saveErrorMessage
-                <button type="button" class="btn-close py-2" @onclick="() => saveErrorMessage = null"></button>
-            </div>
-        }
-
-        @if (saveSuccessMessage is not null)
-        {
-            <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i>@saveSuccessMessage
-                <button type="button" class="btn-close py-2" @onclick="() => saveSuccessMessage = null"></button>
-            </div>
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                <ChildContent><span style="white-space: pre-line;">@saveErrorMessage</span></ChildContent>
+                <ActionsTemplate>
+                    <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => saveErrorMessage = null)">
+                        Dismiss
+                    </FluentButton>
+                </ActionsTemplate>
+            </FluentMessageBar>
         }
 
         @if (CanEdit && currentValidation is { IsValid: false })
         {
-            <div class="alert alert-warning py-2 small" role="alert">
-                <div class="fw-semibold mb-1">
-                    <i class="bi bi-exclamation-circle-fill me-1"></i>
-                    @currentValidation.Errors.Count validation @(currentValidation.Errors.Count is 1 ? "issue" : "issues") must be fixed before saving:
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                <div>
+                    <strong>@currentValidation.Errors.Count validation @(currentValidation.Errors.Count is 1 ? "issue" : "issues") must be fixed before saving:</strong>
+                    <ul class="validation-list">
+                        @foreach (var error in currentValidation.Errors)
+                        {
+                            <li>@error</li>
+                        }
+                    </ul>
                 </div>
-                <ul class="mb-0 ps-3">
-                    @foreach (var err in currentValidation.Errors)
-                    {
-                        <li>@err</li>
-                    }
-                </ul>
-            </div>
+            </FluentMessageBar>
         }
 
-        <div class="row g-4">
-            <div class="col-lg-7">
-                <div class="card shadow-sm mb-4">
-                    <div class="card-header bg-light fw-semibold">
-                        <i class="bi bi-sliders me-1"></i> Challenge Settings
-                    </div>
-                    <div class="card-body d-flex flex-column gap-3">
-                        <div>
-                            <label class="form-label small fw-semibold" for="journalCategory">Journal Category</label>
-                            <select id="journalCategory" class="form-select form-select-sm" @bind="category" disabled="@(!CanEdit)">
+        <div class="editor-grid">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentCard Style="padding: 16px;">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="14px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
+                            Challenge Settings
+                        </FluentText>
+
+                        <div class="field-group">
+                            <label class="field-label" for="journalCategory">Journal Category</label>
+                            <select id="journalCategory" class="fluent-native-select" @bind="category" disabled="@(!CanEdit)">
                                 <option value="">-- Select category --</option>
                                 @foreach (var collectionGroup in journalGroups.GroupBy(group => group.ParentCollection ?? "Other"))
                                 {
@@ -127,134 +115,105 @@
                             </select>
                         </div>
 
-                        <div class="row g-3">
-                            <div class="col-sm-4">
-                                <label class="form-label small fw-semibold" for="journalThreshold">Threshold</label>
-                                <input type="number" id="journalThreshold" class="form-control form-control-sm" min="1" max="@(selectedGroup?.ItemCount ?? 999)" @bind="totalThreshold" readonly="@(!CanEdit)" />
-                                <div class="form-text">Unique items to collect.</div>
+                        <div class="settings-row">
+                            <div class="field-group">
+                                <FluentNumberInput Label="Threshold" @bind-Value="totalThreshold" Min="1" Max="@(selectedGroup?.ItemCount ?? 999)" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                <span class="field-hint">Unique items to collect.</span>
                             </div>
 
-                            <div class="col-sm-4">
-                                <label class="form-label small fw-semibold" for="journalOrder">Order</label>
-                                <input type="number" id="journalOrder" class="form-control form-control-sm" min="0" @bind="order" readonly="@(!CanEdit)" />
-                                <div class="form-text">Display order within the category.</div>
+                            <div class="field-group">
+                                <FluentNumberInput Label="Order" @bind-Value="order" Min="0" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                <span class="field-hint">Display order within the category.</span>
                             </div>
 
-                            <div class="col-sm-4 d-flex align-items-center">
-                                <div class="form-check form-switch mt-3">
-                                    <input class="form-check-input" type="checkbox" id="journalEnabled" @bind="isEnabled" disabled="@(!CanEdit)" />
-                                    <label class="form-check-label small fw-semibold" for="journalEnabled">Enabled</label>
-                                </div>
+                            <div class="switch-align">
+                                <FluentSwitch @bind-Value="isEnabled" Label="Enabled" Disabled="@(!CanEdit)" />
                             </div>
                         </div>
-                    </div>
-                </div>
+                    </FluentStack>
+                </FluentCard>
 
-                <div class="card shadow-sm">
-                    <div class="card-header bg-light fw-semibold">
-                        <i class="bi bi-translate me-1"></i> Challenge Text (en_US)
-                    </div>
-                    <div class="card-body">
-                        <div class="mb-2">
-                            <label class="form-label small text-muted mb-1">Title</label>
-                            <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.Title" placeholder="e.g. Chicken stickers" readonly="@(!CanEdit)" />
-                        </div>
+                <FluentCard Style="padding: 16px;">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
+                            Challenge Text (en_US)
+                        </FluentText>
 
-                        <div class="row g-2 mb-2">
-                            <div class="col-md-6">
-                                <label class="form-label small text-muted mb-1">Description (single)</label>
-                                <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.Description" placeholder="e.g. Collect 1 type of chicken" readonly="@(!CanEdit)" />
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small text-muted mb-1">Description (multiple — use <code>%d</code>)</label>
-                                <input type="text" class="form-control form-control-sm" @bind="defaultTranslation.DescriptionMultiple" placeholder="e.g. Collect %d types of chicken" readonly="@(!CanEdit)" />
+                        <FluentTextInput Label="Title" @bind-Value="defaultTranslation.Title" Immediate="true" Placeholder="e.g. Chicken stickers" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+
+                        <div class="two-col-grid">
+                            <FluentTextInput Label="Description (single)" @bind-Value="defaultTranslation.Description" Immediate="true" Placeholder="e.g. Collect 1 type of chicken" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+
+                            <div class="field-group">
+                                <FluentTextInput Label="Description (multiple — use %d)" @bind-Value="defaultTranslation.DescriptionMultiple" Immediate="true" Placeholder="e.g. Collect %d types of chicken" ReadOnly="@(!CanEdit)" Style="width: 100%;" />
                                 @if (!string.IsNullOrWhiteSpace(defaultTranslation.DescriptionMultiple) && totalThreshold > 1)
                                 {
-                                    <div class="form-text">
+                                    <span class="field-hint">
                                         Preview: @defaultTranslation.DescriptionMultiple.Replace("%d", totalThreshold.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                                    </div>
+                                    </span>
                                 }
                             </div>
                         </div>
 
-                        <div class="mt-3">
-                            <button type="button" class="btn btn-link p-0 text-decoration-none text-dark d-flex align-items-center gap-1 small fw-bold" @onclick="() => showTranslations = !showTranslations">
-                                <i class="bi @(showTranslations ? "bi-chevron-down" : "bi-chevron-right")"></i>
-                                <span>Additional Translations (@extraTranslations.Count)</span>
-                            </button>
+                        <FluentDivider Style="width: 100%;" />
 
-                            @if (showTranslations)
+                        <button type="button" class="collapse-toggle" @onclick="() => showTranslations = !showTranslations">
+                            <FluentIcon Value="@(showTranslations ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
+                            <span>Additional Translations (@extraTranslations.Count)</span>
+                        </button>
+
+                        @if (showTranslations)
+                        {
+                            @if (CanEdit)
                             {
-                                <div class="mt-2">
-                                    @if (CanEdit)
-                                    {
-                                        <div class="d-flex gap-2 mb-2">
-                                            <select class="form-select form-select-sm w-auto" @bind="selectedLangToAdd">
-                                                <option value="">-- Add Language --</option>
-                                                @foreach (var language in AvailableLanguages)
-                                                {
-                                                    if (!translations.Any(translation => string.Equals(translation.Language, language.Code, StringComparison.Ordinal)))
-                                                    {
-                                                        <option value="@language.Code">@language.DisplayName (@language.Code)</option>
-                                                    }
-                                                }
-                                            </select>
-                                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddLanguage" disabled="@string.IsNullOrEmpty(selectedLangToAdd)">
-                                                <i class="bi bi-plus-lg me-1"></i> Add
-                                            </button>
-                                        </div>
-                                    }
-
-                                    @foreach (var entry in extraTranslations)
-                                    {
-                                        <div class="bg-light p-2 rounded border mb-2">
-                                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                                <div class="small fw-semibold">
-                                                    @GetLanguageDisplayName(entry.Language)
-                                                    <span class="badge bg-secondary ms-1">@entry.Language</span>
-                                                </div>
-                                                @if (CanEdit)
-                                                {
-                                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" @onclick="() => RemoveLanguage(entry)">
-                                                        <i class="bi bi-trash"></i>
-                                                    </button>
-                                                }
-                                            </div>
-                                            <div class="mb-2">
-                                                <input type="text" class="form-control form-control-sm" @bind="entry.Title" placeholder="Title..." readonly="@(!CanEdit)" />
-                                            </div>
-                                            <div class="row g-2">
-                                                <div class="col-md-6">
-                                                    <input type="text" class="form-control form-control-sm" @bind="entry.Description" placeholder="Single..." readonly="@(!CanEdit)" />
-                                                </div>
-                                                <div class="col-md-6">
-                                                    <input type="text" class="form-control form-control-sm" @bind="entry.DescriptionMultiple" placeholder="Multiple (%d)..." readonly="@(!CanEdit)" />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    }
+                                <div class="add-lang-row">
+                                    <FluentSelect TOption="SelectOption" TValue="string" Items="@SelectableLanguages" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" @bind-Value="selectedLangToAdd" Style="width: 260px; max-width: 100%;" />
+                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Add())" Disabled="@string.IsNullOrEmpty(selectedLangToAdd)" OnClick="AddLanguage">
+                                        Add
+                                    </FluentButton>
                                 </div>
                             }
-                        </div>
-                    </div>
-                </div>
-            </div>
 
-            <div class="col-lg-5">
-                <div class="card shadow-sm">
-                    <div class="card-header bg-light fw-semibold">
-                        <i class="bi bi-gift me-1"></i> Rewards
-                    </div>
-                    <div class="card-body">
-                        <RewardsEditor Rewards="rewards" ReadOnly="@(!CanEdit)" />
-                    </div>
-                </div>
-            </div>
+                            @foreach (var entry in extraTranslations)
+                            {
+                                <div class="translation-box">
+                                    <div class="translation-box-header">
+                                        <div class="lang-header-left">
+                                            <span>@GetLanguageDisplayName(entry.Language)</span>
+                                            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Small">@entry.Language</FluentBadge>
+                                        </div>
+                                        @if (CanEdit)
+                                        {
+                                            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconOnly="true" Title="Remove language" aria-label="Remove language" Style="border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" OnClick="@(() => RemoveLanguage(entry))" />
+                                        }
+                                    </div>
+                                    <FluentTextInput @bind-Value="entry.Title" Placeholder="Title..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                    <div class="two-col-grid">
+                                        <FluentTextInput @bind-Value="entry.Description" Placeholder="Single..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                        <FluentTextInput @bind-Value="entry.DescriptionMultiple" Placeholder="Multiple (%d)..." ReadOnly="@(!CanEdit)" Style="width: 100%;" />
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </FluentStack>
+                </FluentCard>
+            </FluentStack>
+
+            <FluentCard Style="padding: 16px; height: fit-content;">
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                    <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
+                        Rewards
+                    </FluentText>
+                    <RewardsEditor Rewards="rewards" ReadOnly="@(!CanEdit)" />
+                </FluentStack>
+            </FluentCard>
         </div>
     }
-</div>
+</FluentStack>
 
 @code {
+    private sealed record SelectOption(string Value, string Label);
+
     private static readonly List<(string Code, string DisplayName)> AvailableLanguages = SeasonLanguageConstants.LanguageNames
         .Select(language => (Code: language.Key, DisplayName: language.Value))
         .OrderBy(language => language.DisplayName, StringComparer.Ordinal)
@@ -276,7 +235,6 @@
     private bool isSaving;
     private string? loadErrorMessage;
     private string? saveErrorMessage;
-    private string? saveSuccessMessage;
 
     private List<JournalGroupDto> journalGroups = [];
 
@@ -291,6 +249,14 @@
 
     private bool CanEdit => user?.HasPermission(Permissions.EditSeasonsAndChallenges) ?? false;
 
+    private List<SelectOption> SelectableLanguages =>
+    [
+        new(string.Empty, "-- Add Language --"),
+        .. AvailableLanguages
+            .Where(l => !translations.Any(t => string.Equals(t.Language, l.Code, StringComparison.Ordinal)))
+            .Select(l => new SelectOption(l.Code, $"{l.DisplayName} ({l.Code})"))
+    ];
+
     private TranslationEditRow EnsureDefaultTranslation()
     {
         var existing = translations.FirstOrDefault(translation => string.Equals(translation.Language, "en_US", StringComparison.Ordinal));
@@ -299,7 +265,10 @@
             return existing;
         }
 
-        var created = new TranslationEditRow { Language = "en_US" };
+        var created = new TranslationEditRow
+        {
+            Language = "en_US",
+        };
         translations.Insert(0, created);
         return created;
     }
@@ -395,10 +364,13 @@
         }
         else
         {
-            translations.Add(new TranslationEditRow { Language = "en_US" });
+            translations.Add(new TranslationEditRow
+            {
+                Language = "en_US",
+            });
         }
 
-        foreach (var (language, translation) in dto.Translations.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        foreach (var (language, translation) in dto.Translations.OrderBy(translation => translation.Key, StringComparer.Ordinal))
         {
             if (string.Equals(language, "en_US", StringComparison.Ordinal))
             {
@@ -458,7 +430,6 @@
     private async Task SaveAsync()
     {
         saveErrorMessage = null;
-        saveSuccessMessage = null;
 
         var command = BuildSaveCommand();
         var selectedGroup = journalGroups.FirstOrDefault(group => string.Equals(group.Name, category, StringComparison.OrdinalIgnoreCase));
@@ -473,38 +444,29 @@
         {
             isSaving = true;
 
-            HttpResponseMessage response;
-            if (Id is null)
+            using HttpResponseMessage response = Id is null
+                ? await Http.PostAsJsonAsync("api/challenges/journal", command)
+                : await Http.PutAsJsonAsync($"api/challenges/journal/{Id.Value}", command);
+
+            if (response.IsSuccessStatusCode)
             {
-                response = await Http.PostAsJsonAsync("api/challenges/journal", command);
+                var saved = await response.Content.ReadFromJsonAsync<JournalChallengeDto>();
+                if (saved is not null)
+                {
+                    ApplyDto(saved);
+                    if (Id is null)
+                    {
+                        Id = saved.Id;
+                        NavManager.NavigateTo($"/Challenges/Journal/{saved.Id}", replace: true);
+                    }
+                }
+
+                await NotificationService.ShowSuccessToastAsync("Journal challenge saved successfully.");
             }
             else
             {
-                response = await Http.PutAsJsonAsync($"api/challenges/journal/{Id.Value}", command);
-            }
-
-            using (response)
-            {
-                if (response.IsSuccessStatusCode)
-                {
-                    var saved = await response.Content.ReadFromJsonAsync<JournalChallengeDto>();
-                    if (saved is not null)
-                    {
-                        ApplyDto(saved);
-                        if (Id is null)
-                        {
-                            Id = saved.Id;
-                            NavManager.NavigateTo($"/Challenges/Journal/{saved.Id}", replace: true);
-                        }
-                    }
-
-                    saveSuccessMessage = "Journal challenge saved successfully.";
-                }
-                else
-                {
-                    var error = await response.Content.ReadAsStringAsync();
-                    saveErrorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to save journal challenge." : error.Trim('"');
-                }
+                var error = await response.Content.ReadAsStringAsync();
+                saveErrorMessage = string.IsNullOrWhiteSpace(error) ? "Failed to save journal challenge." : error.Trim('"');
             }
         }
         catch (Exception exception)

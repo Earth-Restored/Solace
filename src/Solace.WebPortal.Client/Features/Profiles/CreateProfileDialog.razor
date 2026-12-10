@@ -1,0 +1,88 @@
+@using Solace.Common.Constants
+@using Solace.WebPortal.Common.Features.Profiles
+@inherits FluentDialogInstance
+@inject HttpClient Http
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        <FluentTextInput Label="Username" Placeholder="Enter username" @bind-Value="_username" Immediate="true" Autofocus="true" Disabled="@_isSubmitting" MinLength="@AccountConstants.UsernameLengthMin" MaxLength="@AccountConstants.UsernameLengthMax" Pattern="@AccountConstants.GetUsernameRegex().ToString()" Message="Lowercase letters, numbers, underscore, and colon only" Style="width: 100%;" />
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    private string _username = string.Empty;
+    private string? _errorMessage;
+    private bool _isSubmitting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        DialogInstance.Options.Header.Title = "New Profile";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Create Profile";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isSubmitting)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        var trimmed = _username.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            _errorMessage = "Please enter a username.";
+            StateHasChanged();
+            return;
+        }
+
+        _isSubmitting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/profiles", new CreateProfileCommand(trimmed));
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<CreateProfileResponse>();
+                await DialogInstance.CloseAsync(result);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrWhiteSpace(error)
+                    ? "Failed to create profile. Please try again."
+                    : error;
+            }
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Error creating profile: {exception.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+}

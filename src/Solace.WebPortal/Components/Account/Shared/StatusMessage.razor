@@ -1,9 +1,9 @@
 ﻿@if (!string.IsNullOrEmpty(Message))
 {
-    var statusMessageClass = Message.StartsWith("Error") ? "danger" : "success";
-    <div class="alert alert-@statusMessageClass" role="alert">
+    var isError = Message.StartsWith("Error", StringComparison.OrdinalIgnoreCase);
+    <FluentMessageBar Intent="@(isError ? MessageBarIntent.Error : MessageBarIntent.Success)" AllowDismiss="false" Style="margin-bottom: 12px;">
         @Message
-    </div>
+    </FluentMessageBar>
 }
 
 @code {
