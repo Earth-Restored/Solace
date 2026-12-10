@@ -786,7 +786,7 @@ internal sealed partial class SeasonService : IDisposable
         return (milestoneChallenge, capstoneChallenge);
     }
 
-    private static Guid GetSeasonSlotGuid(Guid seasonId, byte slotIndex)
+    internal static Guid GetSeasonSlotGuid(Guid seasonId, byte slotIndex)
     {
         Span<byte> bytes = stackalloc byte[16];
         seasonId.TryWriteBytes(bytes);

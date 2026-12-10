@@ -599,6 +599,20 @@ internal sealed partial class ChallengeService
             .ToListAsync(cancellationToken))
             .ToHashSet();
 
+        var activeSeasonIds = await earthDb.Seasons
+            .AsNoTracking()
+            .Where(season => season.IsActive)
+            .Select(season => season.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var seasonId in activeSeasonIds)
+        {
+            validStaticDefIds.Add(seasonId);
+            validStaticDefIds.Add(SeasonService.GetSeasonSlotGuid(seasonId, 0));
+            validStaticDefIds.Add(SeasonService.GetSeasonSlotGuid(seasonId, 1));
+            validStaticDefIds.Add(SeasonService.GetSeasonSlotGuid(seasonId, 2));
+        }
+
         var staleTokens = completeTokens
             .Where(token => (token.ExpirationTime.HasValue && token.ExpirationTime.Value <= now)
                 || (!validAssignmentIds.Contains(token.ChallengeId) && !validStaticDefIds.Contains(token.ChallengeId)))
