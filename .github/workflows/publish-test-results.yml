@@ -10,9 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       checks: write
     steps:
       - name: Download Test Artifacts
+        id: download
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: test-results
@@ -21,8 +24,12 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish Test Annotations
+        if: steps.download.outcome == 'success'
         uses: dorny/test-reporter@v3
         with:
           name: TUnit Test Report
           path: 'test-results/**/*.trx'
           reporter: dotnet-trx
+          list-tests: failed
+          fail-on-error: true
+          fail-on-empty: false
