@@ -126,10 +126,7 @@ internal sealed class TokensController : SolaceControllerBase
                 properties["currentcount"] = challengeProgress.CurrentCount;
                 properties["previouscount"] = challengeProgress.PreviousCount;
                 properties["totalthreshold"] = challengeProgress.TotalThreshold;
-                var percent = challengeProgress.TotalThreshold > 0
-                    ? int.Clamp(challengeProgress.CurrentCount * 100 / challengeProgress.TotalThreshold, 0, 100)
-                    : 100;
-                properties["percentcomplete"] = percent;
+                properties["percentcomplete"] = ChallengeService.ComputePercentComplete(challengeProgress.CurrentCount, challengeProgress.TotalThreshold, zeroThresholdFallback: 100);
                 break;
             case ChallengeCompleteTokenEF challengeComplete:
                 properties["challengeid"] = challengeComplete.ChallengeId.ToString();

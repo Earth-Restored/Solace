@@ -22,7 +22,7 @@ public sealed partial class SolaceIntegrationTests
             query = query.Where(assignment => assignment.Duration == durationValue);
         }
 
-        var instanceIds = await query.Select(a => a.InstanceId).ToListAsync(cancellationToken);
+        var instanceIds = await query.Select(assignment => assignment.InstanceId).ToListAsync(cancellationToken);
         await query.ExecuteDeleteAsync(cancellationToken);
 
         if (duration is null or ChallengeDurationEF.SignIn)
@@ -224,31 +224,31 @@ public sealed partial class SolaceIntegrationTests
 
             var (tokens, _) = await GetTokensAsync(client, cancellationToken);
 
-            var progress1 = tokens.FirstOrDefault(t =>
-                t.ClientType == "challenge.progress"
-                && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), inst1Id.ToString(), StringComparison.OrdinalIgnoreCase));
+            var progress1 = tokens.FirstOrDefault(token =>
+                token.ClientType == "challenge.progress"
+                && string.Equals(token.ClientProperties["challengeid"]?.GetValue<string>(), inst1Id.ToString(), StringComparison.OrdinalIgnoreCase));
             await Assert.That(progress1).IsNotNull();
             await Assert.That(progress1!.ClientProperties["challengereferenceid"]?.GetValue<string>()).IsEqualTo(def1Id.ToString());
             await Assert.That(progress1.ClientProperties["category"]?.GetValue<string>()).IsEqualTo("daily");
             await Assert.That(progress1.ClientProperties["currentcount"]?.GetValue<int>()).IsEqualTo(1);
 
-            var progress2 = tokens.FirstOrDefault(t =>
-                t.ClientType == "challenge.progress"
-                && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), inst2Id.ToString(), StringComparison.OrdinalIgnoreCase));
+            var progress2 = tokens.FirstOrDefault(token =>
+                token.ClientType == "challenge.progress"
+                && string.Equals(token.ClientProperties["challengeid"]?.GetValue<string>(), inst2Id.ToString(), StringComparison.OrdinalIgnoreCase));
             await Assert.That(progress2).IsNotNull();
             await Assert.That(progress2!.ClientProperties["challengereferenceid"]?.GetValue<string>()).IsEqualTo(def2Id.ToString());
             await Assert.That(progress2.ClientProperties["currentcount"]?.GetValue<int>()).IsEqualTo(9);
 
-            var complete1 = tokens.FirstOrDefault(t =>
-                t.ClientType == "challenge.completed"
-                && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), inst1Id.ToString(), StringComparison.OrdinalIgnoreCase));
+            var complete1 = tokens.FirstOrDefault(token =>
+                token.ClientType == "challenge.completed"
+                && string.Equals(token.ClientProperties["challengeid"]?.GetValue<string>(), inst1Id.ToString(), StringComparison.OrdinalIgnoreCase));
             await Assert.That(complete1).IsNotNull();
             await Assert.That(complete1!.ClientProperties["expirationtimeutc"]?.GetValue<string>()).IsNotNull();
 
             // Rewards are granted on claim, not before
             await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
             {
-                var profileBeforeClaim = await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken);
+                var profileBeforeClaim = await earthDb.Profiles.AsNoTracking().FirstAsync(profile => profile.Id == _fixture.ProfileId, cancellationToken);
                 await Assert.That(profileBeforeClaim.Rubies.Earned).IsEqualTo(initialRubies);
             }
 
@@ -260,23 +260,23 @@ public sealed partial class SolaceIntegrationTests
 
             await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
             {
-                var profileAfterClaim = await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken);
+                var profileAfterClaim = await earthDb.Profiles.AsNoTracking().FirstAsync(profile => profile.Id == _fixture.ProfileId, cancellationToken);
                 await Assert.That(profileAfterClaim.Experience).IsGreaterThanOrEqualTo(initialXp + 55);
                 await Assert.That(profileAfterClaim.Rubies.Earned).IsEqualTo(initialRubies + 7);
 
                 var assignment = await earthDb.PlayerChallengeAssignments.AsNoTracking()
-                    .FirstAsync(a => a.ProfileId == _fixture.ProfileId && a.InstanceId == inst1Id, cancellationToken);
+                    .FirstAsync(assignment => assignment.ProfileId == _fixture.ProfileId && assignment.InstanceId == inst1Id, cancellationToken);
                 await Assert.That(assignment.ClaimedAt).IsNotNull();
 
                 var remainingProgress = await earthDb.Tokens
                     .OfType<ChallengeProgressTokenEF>()
-                    .CountAsync(t => t.ProfileId == _fixture.ProfileId && t.ChallengeId == inst1Id, cancellationToken);
+                    .CountAsync(token => token.ProfileId == _fixture.ProfileId && token.ChallengeId == inst1Id, cancellationToken);
                 await Assert.That(remainingProgress).IsEqualTo(0);
 
                 var logEntry = await earthDb.ActivityLogs
                     .OfType<ChallengeCompletedEntryEF>()
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(e => e.ProfileId == _fixture.ProfileId && e.ChallengeId == def1Id && e.Duration == ChallengeDurationEF.PersonalTimed, cancellationToken);
+                    .FirstOrDefaultAsync(entry => entry.ProfileId == _fixture.ProfileId && entry.ChallengeId == def1Id && entry.Duration == ChallengeDurationEF.PersonalTimed, cancellationToken);
                 await Assert.That(logEntry).IsNotNull();
             }
 
@@ -290,7 +290,7 @@ public sealed partial class SolaceIntegrationTests
         {
             await ClearPlayerAssignmentStateAsync(_fixture.ProfileId, ChallengeDurationEF.PersonalTimed, cancellationToken);
             await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
-            await earthDb.Challenges.Where(c => c.Id == def1Id || c.Id == def2Id).ExecuteDeleteAsync(cancellationToken);
+            await earthDb.Challenges.Where(challenge => challenge.Id == def1Id || challenge.Id == def2Id).ExecuteDeleteAsync(cancellationToken);
             await NotifyChallengesDataUpdatedAsync(cancellationToken);
         }
     }
@@ -314,8 +314,8 @@ public sealed partial class SolaceIntegrationTests
         {
             var past = DateTimeOffset.UtcNow.AddMinutes(-5);
             await earthDb.PlayerChallengeAssignments
-                .Where(a => a.ProfileId == _fixture.ProfileId && a.Duration == ChallengeDurationEF.PersonalTimed)
-                .ExecuteUpdateAsync(s => s.SetProperty(a => a.EndTimeUtc, past), cancellationToken);
+                .Where(assignment => assignment.ProfileId == _fixture.ProfileId && assignment.Duration == ChallengeDurationEF.PersonalTimed)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(assignment => assignment.EndTimeUtc, past), cancellationToken);
         }
 
         using var genResp = await client.PostAsync("/1/api/v1.1/challenges/timed/generate", null, cancellationToken);
@@ -390,7 +390,7 @@ public sealed partial class SolaceIntegrationTests
 
             var list = await webPortalClient.GetFromJsonAsync<List<DailyChallengeDto>>("/api/challenges/daily", cancellationToken);
             await Assert.That(list).IsNotNull();
-            await Assert.That(list!.Any(c => c.Id == createdId)).IsTrue();
+            await Assert.That(list!.Any(challenge => challenge.Id == createdId)).IsTrue();
 
             var fetched = await webPortalClient.GetFromJsonAsync<DailyChallengeDto>($"/api/challenges/daily/{createdId}", cancellationToken);
             await Assert.That(fetched).IsNotNull();

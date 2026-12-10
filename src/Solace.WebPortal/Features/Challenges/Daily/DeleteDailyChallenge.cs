@@ -42,8 +42,7 @@ public static partial class DeleteDailyChallenge
         await earthDb.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        await eventBus.PublishAsync("challenges", "challenges_data_updated", string.Empty, cancellationToken);
-        await eventBus.PublishAsync("resourcepack", "synthesize", string.Empty, cancellationToken);
+        await ChallengeUtils.PublishChallengeUpdateAsync(eventBus, cancellationToken);
 
         return TypedResults.Ok();
     }

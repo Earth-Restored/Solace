@@ -288,7 +288,7 @@ public sealed partial class SolaceIntegrationTests
 
             var list = await webPortalClient.GetFromJsonAsync<List<TappableChallengeDto>>("/api/challenges/tappable", cancellationToken);
             await Assert.That(list).IsNotNull();
-            await Assert.That(list!.Any(c => c.Id == createdId)).IsTrue();
+            await Assert.That(list!.Any(challenge => challenge.Id == createdId)).IsTrue();
 
             var updateCmd = createCmd with { Rarity = ChallengeRarityDto.Legendary, TotalThreshold = 4 };
             using var updateResp = await webPortalClient.PutAsJsonAsync($"/api/challenges/tappable/{createdId}", updateCmd, cancellationToken);

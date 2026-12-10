@@ -3,6 +3,7 @@ using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Common;
 using Solace.Db.Earth.Models.Player;
+using Solace.EventBus.Client;
 using Solace.StaticData;
 using Solace.WebPortal.Common.Features.Challenges;
 using Solace.WebPortal.Common.Features.Seasons;
@@ -204,5 +205,44 @@ internal static class ChallengeUtils
             .ExecuteDeleteAsync(cancellationToken);
 
         earthDb.Challenges.Remove(challenge);
+    }
+
+    public static async Task<DailyLoginConfigDto> BuildDailyLoginConfigDtoAsync(
+        EarthDbContext earthDb,
+        ChallengeDefinitionEF root,
+        IReadOnlyList<ChallengeDefinitionEF> days,
+        CancellationToken cancellationToken = default)
+    {
+        var allIds = days.Select(day => day.Id).Append(root.Id);
+        var translationsByKey = await LoadTranslationsByKeyAsync(earthDb, allIds, cancellationToken);
+        var crystalId = DailyLoginConfigValidator.CommonAdventureCrystalId;
+
+        var dayDtos = new List<DailyLoginRewardDayDto>(days.Count);
+        foreach (var day in days.OrderBy(day => day.Order))
+        {
+            var mappedRewards = SeasonUtils.MapRewards(day.Rewards);
+            var hasCrystal = mappedRewards.Items.Any(item => item.Id == crystalId && item.Amount > 0);
+            var displayRewards = mappedRewards with { Items = [.. mappedRewards.Items.Where(item => item.Id != crystalId)], };
+
+            dayDtos.Add(new DailyLoginRewardDayDto(
+                day.Id,
+                day.Order,
+                hasCrystal,
+                displayRewards,
+                ExtractTranslations(day.Id, translationsByKey)
+            ));
+        }
+
+        return new DailyLoginConfigDto(
+            root.Id,
+            ExtractTranslations(root.Id, translationsByKey),
+            dayDtos
+        );
+    }
+
+    public static async Task PublishChallengeUpdateAsync(EventBusClient eventBus, CancellationToken cancellationToken = default)
+    {
+        await eventBus.PublishAsync("challenges", "challenges_data_updated", string.Empty, cancellationToken);
+        await eventBus.PublishAsync("resourcepack", "synthesize", string.Empty, cancellationToken);
     }
 }

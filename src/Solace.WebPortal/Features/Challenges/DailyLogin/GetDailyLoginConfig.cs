@@ -7,7 +7,6 @@ using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.WebPortal.Common;
 using Solace.WebPortal.Common.Features.Challenges;
-using Solace.WebPortal.Features.Seasons;
 
 namespace Solace.WebPortal.Features.Challenges.DailyLogin;
 
@@ -38,30 +37,7 @@ public static partial class GetDailyLoginConfig
             return TypedResults.NotFound();
         }
 
-        var translationsByKey = await ChallengeUtils.LoadTranslationsByKeyAsync(earthDb, challenges.Select(challenge => challenge.Id), cancellationToken);
-        var crystalId = DailyLoginConfigValidator.CommonAdventureCrystalId;
-
-        var dayDtos = new List<DailyLoginRewardDayDto>(7);
-        foreach (var day in days)
-        {
-            var mappedRewards = SeasonUtils.MapRewards(day.Rewards);
-            var hasCrystal = mappedRewards.Items.Any(item => item.Id == crystalId && item.Amount > 0);
-            var nonCrystalItems = mappedRewards.Items.Where(item => item.Id != crystalId).ToList();
-            var displayRewards = mappedRewards with { Items = nonCrystalItems, };
-
-            dayDtos.Add(new DailyLoginRewardDayDto(
-                day.Id,
-                day.Order,
-                hasCrystal,
-                displayRewards,
-                ChallengeUtils.ExtractTranslations(day.Id, translationsByKey)
-            ));
-        }
-
-        return TypedResults.Ok(new DailyLoginConfigDto(
-            root.Id,
-            ChallengeUtils.ExtractTranslations(root.Id, translationsByKey),
-            dayDtos
-        ));
+        var dto = await ChallengeUtils.BuildDailyLoginConfigDtoAsync(earthDb, root, days, cancellationToken);
+        return TypedResults.Ok(dto);
     }
 }

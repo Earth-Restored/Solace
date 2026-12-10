@@ -65,9 +65,25 @@ internal sealed partial class ChallengeService : IDisposable
         return Task.CompletedTask;
     }
 
-    private async Task<List<ChallengeDefinitionEF>> GetJournalChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
+    private Task<List<ChallengeDefinitionEF>> GetJournalChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
+        => GetOrLoadCachedDefinitionsAsync(
+            () => _cachedJournalChallenges,
+            value => _cachedJournalChallenges = value,
+            ct => earthDb.Challenges
+                .AsNoTracking()
+                .Where(challenge => challenge.Type == ChallengeTypeEF.Journal && challenge.IsEnabled)
+                .OrderBy(challenge => challenge.Order)
+                .ThenBy(challenge => challenge.Id)
+                .ToListAsync(ct),
+            cancellationToken);
+
+    private async Task<List<ChallengeDefinitionEF>> GetOrLoadCachedDefinitionsAsync(
+        Func<List<ChallengeDefinitionEF>?> getter,
+        Action<List<ChallengeDefinitionEF>> setter,
+        Func<CancellationToken, Task<List<ChallengeDefinitionEF>>> loader,
+        CancellationToken cancellationToken)
     {
-        var cached = _cachedJournalChallenges;
+        var cached = getter();
         if (cached is not null)
         {
             return cached;
@@ -76,26 +92,26 @@ internal sealed partial class ChallengeService : IDisposable
         await _cacheLock.WaitAsync(cancellationToken);
         try
         {
-            if (_cachedJournalChallenges is not null)
+            cached = getter();
+            if (cached is not null)
             {
-                return _cachedJournalChallenges;
+                return cached;
             }
 
-            var journalChallenges = await earthDb.Challenges
-                .AsNoTracking()
-                .Where(challenge => challenge.Type == ChallengeTypeEF.Journal && challenge.IsEnabled)
-                .OrderBy(challenge => challenge.Order)
-                .ThenBy(challenge => challenge.Id)
-                .ToListAsync(cancellationToken);
-
-            _cachedJournalChallenges = journalChallenges;
-            return journalChallenges;
+            var loaded = await loader(cancellationToken);
+            setter(loaded);
+            return loaded;
         }
         finally
         {
             _cacheLock.Release();
         }
     }
+
+    internal static int ComputePercentComplete(int currentCount, int totalThreshold, int zeroThresholdFallback = 0)
+        => totalThreshold > 0
+            ? int.Clamp(currentCount * 100 / totalThreshold, 0, 100)
+            : zeroThresholdFallback;
 
     public async Task<(ChallengesResponse Response, bool HasUpdates)> GetChallengesResponseAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
@@ -163,7 +179,7 @@ internal sealed partial class ChallengeService : IDisposable
 
         if (targetIds.Count is 0)
         {
-            var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, null, amountPerTarget, results, now, cancellationToken);
+            var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, null, amountPerTarget, contextMetadata, results, now, cancellationToken);
 
             seasonUpdated = updated;
             unlockedJournalItems.AddRange(rewardUnlocks);
@@ -172,7 +188,7 @@ internal sealed partial class ChallengeService : IDisposable
         {
             foreach (var targetId in targetIds)
             {
-                var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amountPerTarget, results, now, cancellationToken);
+                var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amountPerTarget, contextMetadata, results, now, cancellationToken);
 
                 if (updated)
                 {
@@ -272,9 +288,6 @@ internal sealed partial class ChallengeService : IDisposable
             var state = EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
             var currentCount = progress?.CurrentCount ?? 0;
             var isComplete = state is ChallengeStateEF.Completed;
-            var percentComplete = challenge.TotalThreshold > 0
-                ? int.Clamp(currentCount * 100 / challenge.TotalThreshold, 0, 100)
-                : 0;
 
             var groupId = challenge.ObjectiveTarget
                 ?? _staticData.Catalog.ItemJournalGroupsCatalog.GetGroupId(challenge.CategoryKey)
@@ -292,7 +305,7 @@ internal sealed partial class ChallengeService : IDisposable
                 null,
                 ChallengeState.FromDb(state),
                 isComplete,
-                percentComplete,
+                ComputePercentComplete(currentCount, challenge.TotalThreshold),
                 currentCount,
                 challenge.TotalThreshold,
                 [.. challenge.PrerequisiteIds.Select(id => id.ToString())],

@@ -64,11 +64,11 @@ public static class DailyLoginConfigValidator
             }
         }
 
-        for (var d = 1; d <= 7; d++)
+        for (var dayNumber = 1; dayNumber <= 7; dayNumber++)
         {
-            if (!seenDays.Contains(d))
+            if (!seenDays.Contains(dayNumber))
             {
-                errors.Add($"Missing Day {d}.");
+                errors.Add($"Missing Day {dayNumber}.");
             }
         }
 

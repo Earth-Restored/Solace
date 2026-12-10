@@ -353,7 +353,7 @@
             else
             {
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="20px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                    @foreach (var rarityGroup in tappableChallenges.GroupBy(c => c.Rarity).OrderBy(g => g.Key))
+                    @foreach (var rarityGroup in tappableChallenges.GroupBy(challenge => challenge.Rarity).OrderBy(group => group.Key))
                     {
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                             <div class="rarity-group-header">
@@ -620,12 +620,20 @@
         }
     }
 
-    private async Task DeleteJournalAsync(JournalChallengeDto challenge)
+    private Task DeleteJournalAsync(JournalChallengeDto challenge)
+        => DeleteChallengeAsync("Journal", "journal", GetJournalDisplayTitle(challenge), $"api/challenges/journal/{challenge.Id}");
+
+    private Task DeleteDailyAsync(DailyChallengeDto challenge)
+        => DeleteChallengeAsync("Daily", "daily", GetChallengeDisplayTitle(challenge.Translations, challenge.Category), $"api/challenges/daily/{challenge.Id}");
+
+    private Task DeleteTappableAsync(TappableChallengeDto challenge)
+        => DeleteChallengeAsync("Tappable", "tappable", GetChallengeDisplayTitle(challenge.Translations, challenge.Category), $"api/challenges/tappable/{challenge.Id}");
+
+    private async Task DeleteChallengeAsync(string kindTitle, string kindLower, string title, string endpoint)
     {
-        var title = GetJournalDisplayTitle(challenge);
         var result = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
         {
-            Title = "Delete Journal Challenge",
+            Title = $"Delete {kindTitle} Challenge",
             Message = $"Are you sure you want to delete <strong>{WebUtility.HtmlEncode(title)}</strong>?<br />This action cannot be undone.",
             Icon = new Icons.Filled.Size24.Warning(),
             IconColor = Color.Error,
@@ -640,15 +648,15 @@
 
         try
         {
-            using var response = await Http.DeleteAsync($"api/challenges/journal/{challenge.Id}");
+            using var response = await Http.DeleteAsync(endpoint);
             if (response.IsSuccessStatusCode)
             {
                 await LoadDataAsync();
-                await NotificationService.ShowSuccessToastAsync($"Deleted journal challenge '{title}'.");
+                await NotificationService.ShowSuccessToastAsync($"Deleted {kindLower} challenge '{title}'.");
             }
             else
             {
-                await NotificationService.ShowErrorToastAsync("Failed to delete journal challenge.");
+                await NotificationService.ShowErrorToastAsync($"Failed to delete {kindLower} challenge.");
             }
         }
         catch (Exception exception)
@@ -763,80 +771,6 @@
 
         var first = challenge.Translations.Values.FirstOrDefault(translation => !string.IsNullOrWhiteSpace(translation.Title));
         return first?.Title ?? $"{challenge.Category} challenge";
-    }
-
-    private async Task DeleteDailyAsync(DailyChallengeDto challenge)
-    {
-        var title = GetChallengeDisplayTitle(challenge.Translations, challenge.Category);
-        var result = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
-        {
-            Title = "Delete Daily Challenge",
-            Message = $"Are you sure you want to delete <strong>{WebUtility.HtmlEncode(title)}</strong>?<br />This action cannot be undone.",
-            Icon = new Icons.Filled.Size24.Warning(),
-            IconColor = Color.Error,
-            PrimaryButton = "Delete",
-            SecondaryButton = "Cancel",
-        });
-
-        if (result.Cancelled)
-        {
-            return;
-        }
-
-        try
-        {
-            using var response = await Http.DeleteAsync($"api/challenges/daily/{challenge.Id}");
-            if (response.IsSuccessStatusCode)
-            {
-                await LoadDataAsync();
-                await NotificationService.ShowSuccessToastAsync($"Deleted daily challenge '{title}'.");
-            }
-            else
-            {
-                await NotificationService.ShowErrorToastAsync("Failed to delete daily challenge.");
-            }
-        }
-        catch (Exception exception)
-        {
-            await NotificationService.ShowErrorToastAsync($"Error: {exception.Message}");
-        }
-    }
-
-    private async Task DeleteTappableAsync(TappableChallengeDto challenge)
-    {
-        var title = GetChallengeDisplayTitle(challenge.Translations, challenge.Category);
-        var result = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
-        {
-            Title = "Delete Tappable Challenge",
-            Message = $"Are you sure you want to delete <strong>{WebUtility.HtmlEncode(title)}</strong>?<br />This action cannot be undone.",
-            Icon = new Icons.Filled.Size24.Warning(),
-            IconColor = Color.Error,
-            PrimaryButton = "Delete",
-            SecondaryButton = "Cancel",
-        });
-
-        if (result.Cancelled)
-        {
-            return;
-        }
-
-        try
-        {
-            using var response = await Http.DeleteAsync($"api/challenges/tappable/{challenge.Id}");
-            if (response.IsSuccessStatusCode)
-            {
-                await LoadDataAsync();
-                await NotificationService.ShowSuccessToastAsync($"Deleted tappable challenge '{title}'.");
-            }
-            else
-            {
-                await NotificationService.ShowErrorToastAsync("Failed to delete tappable challenge.");
-            }
-        }
-        catch (Exception exception)
-        {
-            await NotificationService.ShowErrorToastAsync($"Error: {exception.Message}");
-        }
     }
 
     private void HandleDailyLoginSaved(DailyLoginConfigDto saved)

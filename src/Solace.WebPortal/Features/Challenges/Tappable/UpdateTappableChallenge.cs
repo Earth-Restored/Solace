@@ -70,8 +70,7 @@ public static partial class UpdateTappableChallenge
         await earthDb.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        await eventBus.PublishAsync("challenges", "challenges_data_updated", string.Empty, cancellationToken);
-        await eventBus.PublishAsync("resourcepack", "synthesize", string.Empty, cancellationToken);
+        await ChallengeUtils.PublishChallengeUpdateAsync(eventBus, cancellationToken);
 
         var dtos = await ChallengeUtils.ToTappableDtosAsync(earthDb, [challenge], cancellationToken);
         return TypedResults.Ok(dtos[0]);

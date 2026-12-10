@@ -80,21 +80,21 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(dailyCount).IsEqualTo(3);
 
 #pragma warning disable IDE0042 // Deconstruct variable declaration
-        var root = signInRecords.Single(r => (r.Record["order"] ?? r.Record["Order"])!.GetValue<int>() == 0);
+        var root = signInRecords.Single(entry => (entry.Record["order"] ?? entry.Record["Order"])!.GetValue<int>() == 0);
         await Assert.That((root.Record["parentId"] ?? root.Record["ParentId"])?.GetValue<string>()).IsNull();
 
-        var day1 = signInRecords.Single(r => (r.Record["order"] ?? r.Record["Order"])!.GetValue<int>() == 1);
+        var day1 = signInRecords.Single(entry => (entry.Record["order"] ?? entry.Record["Order"])!.GetValue<int>() == 1);
         await Assert.That((day1.Record["parentId"] ?? day1.Record["ParentId"])?.GetValue<string>()).IsEqualTo(root.InstanceId.ToString());
         await Assert.That((day1.Record["state"] ?? day1.Record["State"])?.GetValue<string>()).IsEqualTo("Completed");
         await Assert.That((day1.Record["isComplete"] ?? day1.Record["IsComplete"])?.GetValue<bool>()).IsTrue();
 
-        var day2 = signInRecords.Single(r => (r.Record["order"] ?? r.Record["Order"])!.GetValue<int>() == 2);
+        var day2 = signInRecords.Single(entry => (entry.Record["order"] ?? entry.Record["Order"])!.GetValue<int>() == 2);
 #pragma warning restore IDE0042 // Deconstruct variable declaration
         await Assert.That((day2.Record["state"] ?? day2.Record["State"])?.GetValue<string>()).IsEqualTo("Locked");
 
-        var day1Token = tokens1.FirstOrDefault(t =>
-            t.ClientType == "challenge.completed"
-            && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), day1.InstanceId.ToString(), StringComparison.OrdinalIgnoreCase));
+        var day1Token = tokens1.FirstOrDefault(token =>
+            token.ClientType == "challenge.completed"
+            && string.Equals(token.ClientProperties["challengeid"]?.GetValue<string>(), day1.InstanceId.ToString(), StringComparison.OrdinalIgnoreCase));
         await Assert.That(day1Token).IsNotNull();
 
         using (var redeemResp = await client.PostAsync($"/1/api/v1.1/player/tokens/{day1Token!.TokenId}/redeem", null, cancellationToken))
@@ -104,27 +104,27 @@ public sealed partial class SolaceIntegrationTests
 
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
         {
-            var profile = await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken);
+            var profile = await earthDb.Profiles.AsNoTracking().FirstAsync(profile => profile.Id == _fixture.ProfileId, cancellationToken);
             await Assert.That(profile.Rubies.Earned).IsEqualTo(initialRubies + expectedDay1Rubies);
 
             var crystalCount = await earthDb.StackableItems
                 .AsNoTracking()
-                .Where(i => i.ProfileId == _fixture.ProfileId && i.ItemId == CommonAdventureCrystalItemId)
-                .Select(i => i.Count)
+                .Where(item => item.ProfileId == _fixture.ProfileId && item.ItemId == CommonAdventureCrystalItemId)
+                .Select(item => item.Count)
                 .FirstAsync(cancellationToken);
             await Assert.That(crystalCount).IsEqualTo(3);
 
             var logEntry = await earthDb.ActivityLogs
                 .OfType<ChallengeCompletedEntryEF>()
                 .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.ProfileId == _fixture.ProfileId && e.Duration == ChallengeDurationEF.SignIn && e.Order == 1, cancellationToken);
+                .FirstOrDefaultAsync(entry => entry.ProfileId == _fixture.ProfileId && entry.Duration == ChallengeDurationEF.SignIn && entry.Order == 1, cancellationToken);
             await Assert.That(logEntry).IsNotNull();
         }
 
         var (tokens2, _) = await GetTokensAsync(client, cancellationToken);
-        var reissued = tokens2.Any(t =>
-            t.ClientType == "challenge.completed"
-            && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), day1.InstanceId.ToString(), StringComparison.OrdinalIgnoreCase));
+        var reissued = tokens2.Any(token =>
+            token.ClientType == "challenge.completed"
+            && string.Equals(token.ClientProperties["challengeid"]?.GetValue<string>(), day1.InstanceId.ToString(), StringComparison.OrdinalIgnoreCase));
         await Assert.That(reissued).IsFalse();
     }
 
@@ -168,9 +168,9 @@ public sealed partial class SolaceIntegrationTests
                     var root = await earthDb.PlayerChallengeAssignments.AsNoTracking()
                         .FirstAsync(assignment => assignment.ProfileId == _fixture.ProfileId && assignment.InstanceId == state.RootInstanceId, cancellationToken);
                     await Assert.That(root.IsComplete).IsTrue();
-                    await Assert.That(tokens.Any(t =>
-                        t.ClientType == "challenge.completed"
-                        && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), root.InstanceId.ToString(), StringComparison.OrdinalIgnoreCase))).IsTrue();
+                    await Assert.That(tokens.Any(token =>
+                        token.ClientType == "challenge.completed"
+                        && string.Equals(token.ClientProperties["challengeid"]?.GetValue<string>(), root.InstanceId.ToString(), StringComparison.OrdinalIgnoreCase))).IsTrue();
                 }
             }
         }
@@ -250,8 +250,8 @@ public sealed partial class SolaceIntegrationTests
             await Assert.That(putResp).IsOk();
             var saved = await putResp.Content.ReadFromJsonAsync<DailyLoginConfigDto>(cancellationToken);
             await Assert.That(saved).IsNotNull();
-            var savedDay1 = saved!.Days.Single(d => d.Day == 1);
-            await Assert.That(savedDay1.IncludeDailyCrystal).IsEqualTo(!original.Days.Single(d => d.Day == 1).IncludeDailyCrystal);
+            var savedDay1 = saved!.Days.Single(day => day.Day == 1);
+            await Assert.That(savedDay1.IncludeDailyCrystal).IsEqualTo(!original.Days.Single(day => day.Day == 1).IncludeDailyCrystal);
             await Assert.That(savedDay1.Rewards.Rubies).IsEqualTo(8);
         }
         finally

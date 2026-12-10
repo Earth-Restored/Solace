@@ -61,31 +61,17 @@ internal static class JournalChallengeUtils
             return [];
         }
 
-        var translationKeys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var challenge in challenges)
-        {
-            AddTranslationKeys(translationKeys, challenge.Id);
-        }
+        var translationsByKey = await ChallengeUtils.LoadTranslationsByKeyAsync(earthDb, challenges.Select(challenge => challenge.Id), cancellationToken);
 
-        var translations = await earthDb.ResourcePackTranslations
-            .AsNoTracking()
-            .Where(translation => translationKeys.Contains(translation.Key))
-            .ToListAsync(cancellationToken);
-
-        var translationsByKey = translations
-            .GroupBy(translation => translation.Key, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                group => group.ToDictionary(translation => translation.Language, translation => translation.Value, StringComparer.Ordinal),
-                StringComparer.Ordinal);
-
-        var result = new List<JournalChallengeDto>(challenges.Count);
-        foreach (var challenge in challenges)
-        {
-            result.Add(ToDto(challenge, translationsByKey));
-        }
-
-        return result;
+        return [.. challenges.Select(challenge => new JournalChallengeDto(
+            challenge.Id,
+            challenge.CategoryKey ?? string.Empty,
+            challenge.Order,
+            challenge.TotalThreshold,
+            challenge.IsEnabled,
+            ChallengeUtils.ExtractTranslations(challenge.Id, translationsByKey),
+            SeasonUtils.MapRewards(challenge.Rewards)
+        ))];
     }
 
     public static async Task<JournalChallengeDto> ToDtoAsync(EarthDbContext earthDb, ChallengeDefinitionEF challenge, CancellationToken cancellationToken)
@@ -145,54 +131,5 @@ internal static class JournalChallengeUtils
         keys.Add($"challenge_{challengeId}.title");
         keys.Add($"challenge_{challengeId}.desc.single");
         keys.Add($"challenge_{challengeId}.desc.multiple");
-    }
-
-    private static JournalChallengeDto ToDto(ChallengeDefinitionEF challenge, Dictionary<string, Dictionary<string, string>> translationsByKey)
-    {
-        var titleKey = $"challenge_{challenge.Id}.title";
-        var singleKey = $"challenge_{challenge.Id}.desc.single";
-        var multiKey = $"challenge_{challenge.Id}.desc.multiple";
-
-        translationsByKey.TryGetValue(titleKey, out var titleByLanguage);
-        translationsByKey.TryGetValue(singleKey, out var singleByLanguage);
-        translationsByKey.TryGetValue(multiKey, out var multiByLanguage);
-
-        var languages = new HashSet<string>(StringComparer.Ordinal);
-        if (titleByLanguage is not null)
-        {
-            languages.UnionWith(titleByLanguage.Keys);
-        }
-
-        if (singleByLanguage is not null)
-        {
-            languages.UnionWith(singleByLanguage.Keys);
-        }
-
-        if (multiByLanguage is not null)
-        {
-            languages.UnionWith(multiByLanguage.Keys);
-        }
-
-        var challengeTranslations = new Dictionary<string, JournalChallengeTranslationDto>(StringComparer.Ordinal);
-        foreach (var language in languages)
-        {
-            string? title = null;
-            string? single = null;
-            string? multi = null;
-            titleByLanguage?.TryGetValue(language, out title);
-            singleByLanguage?.TryGetValue(language, out single);
-            multiByLanguage?.TryGetValue(language, out multi);
-            challengeTranslations[language] = new JournalChallengeTranslationDto(title, single, multi);
-        }
-
-        return new JournalChallengeDto(
-            challenge.Id,
-            challenge.CategoryKey ?? string.Empty,
-            challenge.Order,
-            challenge.TotalThreshold,
-            challenge.IsEnabled,
-            challengeTranslations,
-            SeasonUtils.MapRewards(challenge.Rewards)
-        );
     }
 }

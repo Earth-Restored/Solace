@@ -663,7 +663,7 @@ internal static class DataSeedUtils
                 rewards.Level,
                 items,
                 [.. rewards.Buildplates],
-                [.. rewards.Challenges.Select(c => new Db.Earth.Models.Common.RewardChallengeEntry(c.Id, Db.Earth.Models.Common.RarityEF.Common))],
+                [.. rewards.Challenges.Select(challenge => new Db.Earth.Models.Common.RewardChallengeEntry(challenge.Id, Db.Earth.Models.Common.RarityEF.Common))],
                 [.. rewards.PersonaItems]
             );
         }

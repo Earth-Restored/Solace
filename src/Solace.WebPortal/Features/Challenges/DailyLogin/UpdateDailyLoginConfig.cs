@@ -84,30 +84,9 @@ public static partial class UpdateDailyLoginConfig
         await earthDb.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        await eventBus.PublishAsync("challenges", "challenges_data_updated", string.Empty, cancellationToken);
-        await eventBus.PublishAsync("resourcepack", "synthesize", string.Empty, cancellationToken);
+        await ChallengeUtils.PublishChallengeUpdateAsync(eventBus, cancellationToken);
 
-        var translationsByKey = await ChallengeUtils.LoadTranslationsByKeyAsync(earthDb, challenges.Select(challenge => challenge.Id), cancellationToken);
-        var updatedDays = new List<DailyLoginRewardDayDto>(7);
-        for (var d = 1; d <= 7; d++)
-        {
-            var day = daysByOrder[d];
-            var mappedRewards = SeasonUtils.MapRewards(day.Rewards);
-            var hasCrystal = mappedRewards.Items.Any(item => item.Id == crystalId && item.Amount > 0);
-            var displayRewards = mappedRewards with { Items = [.. mappedRewards.Items.Where(item => item.Id != crystalId)] };
-            updatedDays.Add(new DailyLoginRewardDayDto(
-                day.Id,
-                day.Order,
-                hasCrystal,
-                displayRewards,
-                ChallengeUtils.ExtractTranslations(day.Id, translationsByKey)
-            ));
-        }
-
-        return TypedResults.Ok(new DailyLoginConfigDto(
-            root.Id,
-            ChallengeUtils.ExtractTranslations(root.Id, translationsByKey),
-            updatedDays
-        ));
+        var dto = await ChallengeUtils.BuildDailyLoginConfigDtoAsync(earthDb, root, [.. daysByOrder.Values], cancellationToken);
+        return TypedResults.Ok(dto);
     }
 }

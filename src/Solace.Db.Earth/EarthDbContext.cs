@@ -520,28 +520,28 @@ public sealed class EarthDbContext : DbContext
         });
 
         // player challenge assignments (Daily, Tappable, SignIn)
-        modelBuilder.Entity<PlayerChallengeAssignmentEF>(b =>
+        modelBuilder.Entity<PlayerChallengeAssignmentEF>(builder =>
         {
-            b.HasKey(p => new { p.ProfileId, p.InstanceId });
-            b.HasIndex(p => new { p.ProfileId, p.Duration });
-            b.HasIndex(p => new { p.ProfileId, p.EndTimeUtc });
-            b.HasOne(p => p.Profile)
-                .WithMany(p => p.ChallengeAssignments)
-                .HasForeignKey(p => p.ProfileId)
+            builder.HasKey(assignment => new { assignment.ProfileId, assignment.InstanceId });
+            builder.HasIndex(assignment => new { assignment.ProfileId, assignment.Duration });
+            builder.HasIndex(assignment => new { assignment.ProfileId, assignment.EndTimeUtc });
+            builder.HasOne(assignment => assignment.Profile)
+                .WithMany(profile => profile.ChallengeAssignments)
+                .HasForeignKey(assignment => assignment.ProfileId)
                 .OnDelete(DeleteBehavior.Cascade);
-            b.HasOne(p => p.Challenge)
+            builder.HasOne(assignment => assignment.Challenge)
                 .WithMany()
-                .HasForeignKey(p => p.ChallengeId)
+                .HasForeignKey(assignment => assignment.ChallengeId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
         // player daily login state
-        modelBuilder.Entity<PlayerDailyLoginStateEF>(b =>
+        modelBuilder.Entity<PlayerDailyLoginStateEF>(builder =>
         {
-            b.HasKey(p => p.ProfileId);
-            b.HasOne(p => p.Profile)
-                .WithOne(p => p.DailyLoginState)
-                .HasForeignKey<PlayerDailyLoginStateEF>(p => p.ProfileId)
+            builder.HasKey(state => state.ProfileId);
+            builder.HasOne(state => state.Profile)
+                .WithOne(profile => profile.DailyLoginState)
+                .HasForeignKey<PlayerDailyLoginStateEF>(state => state.ProfileId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -586,14 +586,14 @@ public sealed class EarthDbContext : DbContext
     {
         navigationBuilder.ToJson();
 
-        navigationBuilder.Property(r => r.Items)
+        navigationBuilder.Property(rewards => rewards.Items)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryGuidInt32),
-                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
+                items => JsonSerializer.Serialize(items, DbJsonContext.Default.DictionaryGuidInt32),
+                json => JsonSerializer.Deserialize(json, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
             )
             .Metadata.SetValueComparer(new DictionaryGuidIntValueComparer());
 
-        navigationBuilder.OwnsMany(r => r.Challenges);
+        navigationBuilder.OwnsMany(rewards => rewards.Challenges);
     }
 
     [Obsolete("Make sure to only call from the DeleteAll endpoint", false)]

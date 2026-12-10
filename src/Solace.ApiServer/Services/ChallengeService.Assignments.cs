@@ -34,99 +34,39 @@ internal sealed partial class ChallengeService
         _cachedDailyLoginChallenges = null;
     }
 
-    private async Task<List<ChallengeDefinitionEF>> GetDailyChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
-    {
-        var cached = _cachedDailyChallenges;
-        if (cached is not null)
-        {
-            return cached;
-        }
-
-        await _cacheLock.WaitAsync(cancellationToken);
-        try
-        {
-            if (_cachedDailyChallenges is not null)
-            {
-                return _cachedDailyChallenges;
-            }
-
-            var dailyChallenges = await earthDb.Challenges
+    private Task<List<ChallengeDefinitionEF>> GetDailyChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+        => GetOrLoadCachedDefinitionsAsync(
+            () => _cachedDailyChallenges,
+            value => _cachedDailyChallenges = value,
+            ct => earthDb.Challenges
                 .AsNoTracking()
                 .Where(challenge => challenge.Duration == ChallengeDurationEF.PersonalTimed && challenge.IsEnabled)
                 .OrderBy(challenge => challenge.Id)
-                .ToListAsync(cancellationToken);
+                .ToListAsync(ct),
+            cancellationToken);
 
-            _cachedDailyChallenges = dailyChallenges;
-            return dailyChallenges;
-        }
-        finally
-        {
-            _cacheLock.Release();
-        }
-    }
-
-    private async Task<List<ChallengeDefinitionEF>> GetTappableChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
-    {
-        var cached = _cachedTappableChallenges;
-        if (cached is not null)
-        {
-            return cached;
-        }
-
-        await _cacheLock.WaitAsync(cancellationToken);
-        try
-        {
-            if (_cachedTappableChallenges is not null)
-            {
-                return _cachedTappableChallenges;
-            }
-
-            var tappableChallenges = await earthDb.Challenges
+    private Task<List<ChallengeDefinitionEF>> GetTappableChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+        => GetOrLoadCachedDefinitionsAsync(
+            () => _cachedTappableChallenges,
+            value => _cachedTappableChallenges = value,
+            ct => earthDb.Challenges
                 .AsNoTracking()
                 .Where(challenge => challenge.Duration == ChallengeDurationEF.PersonalContinuous && challenge.IsEnabled)
                 .OrderBy(challenge => challenge.Id)
-                .ToListAsync(cancellationToken);
+                .ToListAsync(ct),
+            cancellationToken);
 
-            _cachedTappableChallenges = tappableChallenges;
-            return tappableChallenges;
-        }
-        finally
-        {
-            _cacheLock.Release();
-        }
-    }
-
-    private async Task<List<ChallengeDefinitionEF>> GetDailyLoginChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
-    {
-        var cached = _cachedDailyLoginChallenges;
-        if (cached is not null)
-        {
-            return cached;
-        }
-
-        await _cacheLock.WaitAsync(cancellationToken);
-        try
-        {
-            if (_cachedDailyLoginChallenges is not null)
-            {
-                return _cachedDailyLoginChallenges;
-            }
-
-            var signInChallenges = await earthDb.Challenges
+    private Task<List<ChallengeDefinitionEF>> GetDailyLoginChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+        => GetOrLoadCachedDefinitionsAsync(
+            () => _cachedDailyLoginChallenges,
+            value => _cachedDailyLoginChallenges = value,
+            ct => earthDb.Challenges
                 .AsNoTracking()
                 .Where(challenge => challenge.Duration == ChallengeDurationEF.SignIn && challenge.IsEnabled)
                 .OrderBy(challenge => challenge.Order)
                 .ThenBy(challenge => challenge.Id)
-                .ToListAsync(cancellationToken);
-
-            _cachedDailyLoginChallenges = signInChallenges;
-            return signInChallenges;
-        }
-        finally
-        {
-            _cacheLock.Release();
-        }
-    }
+                .ToListAsync(ct),
+            cancellationToken);
 
     public async Task<bool> EnsureDailyAndSignInChallengesAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
@@ -171,7 +111,7 @@ internal sealed partial class ChallengeService
         }
 
         earthDb.PlayerChallengeAssignments.Remove(assignment);
-        await RemoveTokensForChallengeInstanceAsync(earthDb, profileId, instanceId, cancellationToken);
+        await RemoveTokensForChallengesAsync(earthDb, profileId, [instanceId], cancellationToken);
 
         await earthDb.SaveChangesAsync(cancellationToken);
         results.Challenges();
@@ -330,9 +270,9 @@ internal sealed partial class ChallengeService
             foreach (var expiredAssignment in expired)
             {
                 previousDefinitionIds.Add(expiredAssignment.ChallengeId);
-                await RemoveTokensForChallengeInstanceAsync(earthDb, profileId, expiredAssignment.InstanceId, cancellationToken);
             }
 
+            await RemoveTokensForChallengesAsync(earthDb, profileId, [.. expired.Select(assignment => assignment.InstanceId)], cancellationToken);
             earthDb.PlayerChallengeAssignments.RemoveRange(expired);
             results.Challenges();
             results.Tokens();
@@ -414,16 +354,12 @@ internal sealed partial class ChallengeService
         {
             var oldAssignments = await earthDb.PlayerChallengeAssignments
                 .AsTracking()
-                .Where(a => a.ProfileId == profileId && a.Duration == ChallengeDurationEF.SignIn)
+                .Where(assignment => assignment.ProfileId == profileId && assignment.Duration == ChallengeDurationEF.SignIn)
                 .ToListAsync(cancellationToken);
-
-            foreach (var oldAssignment in oldAssignments)
-            {
-                await RemoveTokensForChallengeInstanceAsync(earthDb, profileId, oldAssignment.InstanceId, cancellationToken);
-            }
 
             if (oldAssignments.Count > 0)
             {
+                await RemoveTokensForChallengesAsync(earthDb, profileId, [.. oldAssignments.Select(assignment => assignment.InstanceId)], cancellationToken);
                 earthDb.PlayerChallengeAssignments.RemoveRange(oldAssignments);
             }
 
@@ -523,8 +459,8 @@ internal sealed partial class ChallengeService
                 .Where(assignment => assignment.ProfileId == profileId && assignment.Duration == ChallengeDurationEF.SignIn && assignment.GroupId == loginState.CurrentCycleId)
                 .ToListAsync(cancellationToken);
 
-            var rootAssignment = cycleAssignments.FirstOrDefault(a => a.Order == 0);
-            var dayAssignment = cycleAssignments.FirstOrDefault(a => a.Order == nextDay);
+            var rootAssignment = cycleAssignments.FirstOrDefault(assignment => assignment.Order == 0);
+            var dayAssignment = cycleAssignments.FirstOrDefault(assignment => assignment.Order == nextDay);
 
             if (dayAssignment is not null && !dayAssignment.IsComplete)
             {
@@ -654,10 +590,6 @@ internal sealed partial class ChallengeService
             }
 
             var definition = assignment.Challenge;
-            var percentComplete = definition.TotalThreshold > 0
-                ? int.Clamp(assignment.CurrentCount * 100 / definition.TotalThreshold, 0, 100)
-                : 100;
-
             var category = assignment.Duration switch
             {
                 ChallengeDurationEF.SignIn => "daily_login",
@@ -684,7 +616,7 @@ internal sealed partial class ChallengeService
                 endTimeUtc,
                 ChallengeState.FromDb(assignment.State),
                 assignment.IsComplete,
-                percentComplete,
+                ComputePercentComplete(assignment.CurrentCount, definition.TotalThreshold, zeroThresholdFallback: 100),
                 assignment.CurrentCount,
                 definition.TotalThreshold,
                 [.. assignment.PrerequisiteInstanceIds.Select(id => id.ToString())],
@@ -772,12 +704,7 @@ internal sealed partial class ChallengeService
     {
         if (targetIds.Count is 0)
         {
-            if (definition.ObjectiveTarget is not null)
-            {
-                return 0;
-            }
-
-            return MatchesMetadata(definition.ObjectiveMetadata, objectiveType, null, contextMetadata)
+            return MatchesObjective(definition, objectiveType, null, contextMetadata, _staticData.Catalog)
                 ? amountPerTarget
                 : 0;
         }
@@ -785,23 +712,31 @@ internal sealed partial class ChallengeService
         var total = 0;
         foreach (var targetId in targetIds)
         {
-            if (definition.ObjectiveTarget is { } requiredTarget && requiredTarget != targetId)
+            if (MatchesObjective(definition, objectiveType, targetId, contextMetadata, _staticData.Catalog))
             {
-                continue;
+                total += amountPerTarget;
             }
-
-            if (!MatchesMetadata(definition.ObjectiveMetadata, objectiveType, targetId, contextMetadata))
-            {
-                continue;
-            }
-
-            total += amountPerTarget;
         }
 
         return total;
     }
 
-    private bool MatchesMetadata(string? requiredMetadata, ObjectiveTypeEF objectiveType, Guid? targetId, string? contextMetadata)
+    internal static bool MatchesObjective(ChallengeDefinitionEF definition, ObjectiveTypeEF objectiveType, Guid? targetId, string? contextMetadata, Catalog catalog)
+    {
+        if (definition.ObjectiveType != objectiveType)
+        {
+            return false;
+        }
+
+        if (definition.ObjectiveTarget is { } requiredTarget && requiredTarget != targetId)
+        {
+            return false;
+        }
+
+        return MatchesMetadata(definition.ObjectiveMetadata, objectiveType, targetId, contextMetadata, catalog);
+    }
+
+    private static bool MatchesMetadata(string? requiredMetadata, ObjectiveTypeEF objectiveType, Guid? targetId, string? contextMetadata, Catalog catalog)
     {
         if (string.IsNullOrWhiteSpace(requiredMetadata))
         {
@@ -823,7 +758,7 @@ internal sealed partial class ChallengeService
 
         if (targetId is { } itemId)
         {
-            var item = _staticData.Catalog.ItemsCatalog.GetItem(itemId);
+            var item = catalog.ItemsCatalog.GetItem(itemId);
             if (item is not null)
             {
                 if (filter.Equals("mob", StringComparison.OrdinalIgnoreCase))
@@ -899,12 +834,17 @@ internal sealed partial class ChallengeService
         return sourceRewards with { Items = copiedItems };
     }
 
-    private static async Task RemoveTokensForChallengeInstanceAsync(EarthDbContext earthDb, Guid profileId, Guid instanceId, CancellationToken cancellationToken)
+    private static async Task RemoveTokensForChallengesAsync(EarthDbContext earthDb, Guid profileId, IReadOnlyCollection<Guid> challengeIds, CancellationToken cancellationToken)
     {
+        if (challengeIds.Count is 0)
+        {
+            return;
+        }
+
         var progressTokens = await earthDb.Tokens
             .OfType<ChallengeProgressTokenEF>()
             .AsTracking()
-            .Where(token => token.ProfileId == profileId && token.ChallengeId == instanceId)
+            .Where(token => token.ProfileId == profileId && challengeIds.Contains(token.ChallengeId))
             .ToListAsync(cancellationToken);
 
         if (progressTokens.Count > 0)
@@ -915,7 +855,7 @@ internal sealed partial class ChallengeService
         var completeTokens = await earthDb.Tokens
             .OfType<ChallengeCompleteTokenEF>()
             .AsTracking()
-            .Where(token => token.ProfileId == profileId && token.ChallengeId == instanceId)
+            .Where(token => token.ProfileId == profileId && challengeIds.Contains(token.ChallengeId))
             .ToListAsync(cancellationToken);
 
         if (completeTokens.Count > 0)
