@@ -15,28 +15,7 @@ var testMode = builder.Configuration.GetValue<bool>("TestMode");
 builder.AddDockerComposeEnvironment("solace-prod")
     .WithProperties(env =>
     {
-        env.DashboardEnabled = true;
-    })
-    .WithDashboard(dashboard =>
-    {
-        dashboard.WithHostPort(5000)
-            .WithForwardedHeaders(enabled: true);
-    })
-    .ConfigureComposeFile(file =>
-    {
-        if (file.Services.TryGetValue("solace-prod-dashboard", out var dashboardSvc))
-        {
-            dashboardSvc.Environment["Dashboard__Otlp__AuthMode"] = "ApiKey";
-            dashboardSvc.Environment["Dashboard__Otlp__PrimaryApiKey"] = "${DASHBOARD_OTLP_PRIMARY_APIKEY}";
-        }
-
-        foreach (var service in file.Services.Values)
-        {
-            if (service.Environment.ContainsKey("OTEL_EXPORTER_OTLP_ENDPOINT"))
-            {
-                service.Environment["OTEL_EXPORTER_OTLP_HEADERS"] = "x-otlp-api-key=${DASHBOARD_OTLP_PRIMARY_APIKEY}";
-            }
-        }
+        env.DashboardEnabled = false;
     });
 
 var postgres = builder.AddPostgres("postgres")
@@ -430,6 +409,7 @@ var tileRenderer = builder.AddDotnetProject("tile-renderer", "../Solace.TileRend
 var locatorPublicEndpoint = builder.AddConfigParameter("Shared:PublicEndpoints:Locator", isOptional: true);
 var authServerPublicEndpoint = builder.AddConfigParameter("Shared:PublicEndpoints:AuthServer", isOptional: true);
 
+var initialAdminPassword = builder.AddConfigParameter("WebPortal:InitialAdminPassword", isSecret: true, isOptional: true);
 var adminAccountPassword = builder.AddConfigParameter("WebPortal:AdminAccountPassword", isSecret: true, isOptional: true);
 
 var buildplatePreviewEnabled = builder.AddConfigParameter("WebPortal:BuildplatePreview:Enabled");
@@ -472,6 +452,7 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
     .WithEnvironmentParameter(webPortalPublicEndpoint, prefixToRemove: "Shared:")
     .WithEnvironmentParameter(locatorPublicEndpoint, prefixToRemove: "Shared:")
     .WithEnvironmentParameter(authServerPublicEndpoint, prefixToRemove: "Shared:")
+    .WithEnvironmentParameter(initialAdminPassword, prefixToRemove: "WebPortal:")
     .WithEnvironmentParameter(adminAccountPassword, prefixToRemove: "WebPortal:")
     .WithEnvironmentParameter(buildplatePreviewEnabled, prefixToRemove: "WebPortal:")
     .WithEnvironmentParameter(buildplatePreviewGenerationMaxConcurrency, prefixToRemove: "WebPortal:")
@@ -498,7 +479,7 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
             ReadOnly = true,
         });
 
-        service.Environment["Oidc:SigningCertPath"] = "/app/certs/oidc-signing-cert.pfx";
+        service.Environment["Oidc__SigningCertPath"] = "/app/certs/oidc-signing-cert.pfx";
 
         service.AddVolume(new Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
         {
@@ -509,7 +490,7 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
             ReadOnly = true,
         });
 
-        service.Environment["Oidc:EncryptionCertPath"] = "/app/certs/oidc-encryption-cert.pfx";
+        service.Environment["Oidc__EncryptionCertPath"] = "/app/certs/oidc-encryption-cert.pfx";
 
         service.AddVolume(new Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
         {
@@ -523,15 +504,17 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
 
 authServer.WithReference(webPortal);
 
-builder.AddContainer("nginx", "nginx", "alpine")
+builder.AddContainer("caddy", "caddy", "2-alpine")
     .WithExternalHttpEndpoints()
     .WaitFor(webPortal)
     .WaitFor(locator)
     .WaitFor(authServer)
     .WaitFor(apiServer)
     .WaitFor(cdn)
-    .WithBindMount("./nginx.conf", "/etc/nginx/nginx.conf", isReadOnly: true)
-    .WithBindMount("./certs", "/etc/nginx/certs", isReadOnly: true)
+    .WithBindMount("./Caddyfile", "/etc/caddy/Caddyfile", isReadOnly: true)
+    .WithBindMount("./certs", "/etc/caddy/certs", isReadOnly: true)
+    .WithVolume("caddy-data", "/data")
+    .WithVolume("caddy-config", "/config")
     .WithLifetime(ContainerLifetime.Persistent);
 
 var app = builder.Build();
