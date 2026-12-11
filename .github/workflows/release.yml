@@ -1,0 +1,500 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (optional; defaults to <branch>-<short-sha>)"
+        required: false
+        type: string
+        default: ""
+      architectures:
+        description: "Docker image architectures (comma-separated: x64,arm64,arm32)"
+        required: false
+        type: string
+        default: "x64,arm64,arm32"
+      attach_to_release:
+        description: "Attach built archives to a GitHub Release for this tag (creates a release if missing)"
+        required: false
+        type: boolean
+        default: false
+      push_latest:
+        description: "Also tag Docker images as :latest (requires explicit tag; keep unchecked for dev/pre-release builds)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      semver: ${{ steps.meta.outputs.semver }}
+      channel: ${{ steps.meta.outputs.channel }}
+      image_tags: ${{ steps.meta.outputs.image_tags }}
+      architectures: ${{ steps.meta.outputs.architectures }}
+      owner_lower: ${{ steps.meta.outputs.owner_lower }}
+      images_matrix: ${{ steps.meta.outputs.images_matrix }}
+      should_upload_release: ${{ steps.meta.outputs.should_upload_release }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compute and validate release metadata
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_IS_PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_ARCHITECTURES: ${{ inputs.architectures }}
+          INPUT_ATTACH_TO_RELEASE: ${{ inputs.attach_to_release }}
+          INPUT_PUSH_LATEST: ${{ inputs.push_latest }}
+        run: |
+          set -euo pipefail
+
+          OWNER_LOWER=$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          BRANCH_SAFE=$(printf '%s' "$REF_NAME" | tr '/_' '--' | tr -cd '[:alnum:].-')
+
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
+            ARCHITECTURES="x64,arm64,arm32"
+            SHOULD_UPLOAD_RELEASE="true"
+            if [ "$RELEASE_IS_PRERELEASE" = "true" ]; then
+              CHANNEL="prerelease"
+              IMAGE_TAGS="${TAG}"
+            else
+              CHANNEL="stable"
+              IMAGE_TAGS="${TAG},latest"
+            fi
+          else
+            if [ "$INPUT_PUSH_LATEST" = "true" ] && [ -z "$INPUT_TAG" ]; then
+              echo "::error::push_latest=true requires an explicit release tag (e.g. v1.1.0)."
+              exit 1
+            fi
+
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+            else
+              TAG="${BRANCH_SAFE}-${SHORT_SHA}"
+            fi
+
+            ARCHITECTURES="$INPUT_ARCHITECTURES"
+            SHOULD_UPLOAD_RELEASE="$INPUT_ATTACH_TO_RELEASE"
+            if [ "$INPUT_PUSH_LATEST" = "true" ]; then
+              CHANNEL="stable"
+              IMAGE_TAGS="${TAG},latest"
+            else
+              CHANNEL="prerelease"
+              IMAGE_TAGS="${TAG}"
+            fi
+          fi
+
+          # Validate TAG and ARCHITECTURES against strict allowlists
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
+            echo "::error::Invalid tag '$TAG'. Allowed characters: A-Z, a-z, 0-9, '.', '_', '-'."
+            exit 1
+          fi
+
+          if [[ ! "$ARCHITECTURES" =~ ^(x64|arm64|arm32)(,(x64|arm64|arm32))*$ ]]; then
+            echo "::error::Invalid architectures '$ARCHITECTURES'. Allowed values: x64, arm64, arm32 (comma-separated)."
+            exit 1
+          fi
+
+          # Extract numeric X.Y.Z prefix for MSBuild /p:Version (fallback to 1.0.0)
+          SEMVER=$(printf '%s' "$TAG" | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+          if [ -z "$SEMVER" ]; then
+            SEMVER="1.0.0"
+          fi
+
+          IMAGES_MATRIX=$(jq -c '.' scripts/images.json)
+
+          {
+            echo "tag=$TAG"
+            echo "semver=$SEMVER"
+            echo "channel=$CHANNEL"
+            echo "image_tags=$IMAGE_TAGS"
+            echo "architectures=$ARCHITECTURES"
+            echo "owner_lower=$OWNER_LOWER"
+            echo "images_matrix=$IMAGES_MATRIX"
+            echo "should_upload_release=$SHOULD_UPLOAD_RELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Release tag: $TAG (semver: $SEMVER, channel: $CHANNEL, image tags: $IMAGE_TAGS, archs: $ARCHITECTURES)"
+
+  build-images:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.prepare.outputs.images_matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # Only needed on the host runner for non-custom-Dockerfile services (dotnet publish /t:PublishContainer)
+      - name: Setup .NET
+        if: ${{ !matrix.service.aot && !matrix.service.requiresJava && !matrix.service.requiresPostgresClient }}
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Set up QEMU
+        if: ${{ contains(needs.prepare.outputs.architectures, 'arm') }}
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cache Zig host archive
+        if: ${{ matrix.service.aot }}
+        uses: actions/cache@v4
+        with:
+          path: .cache/docker/zig
+          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.16.0
+
+      - name: Cache Java host archives
+        if: ${{ matrix.service.requiresJava }}
+        uses: actions/cache@v4
+        with:
+          path: .cache/docker/java
+          key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java21-${{ needs.prepare.outputs.architectures }}
+
+      - name: Build and push ${{ matrix.service.packageName }}
+        shell: pwsh
+        env:
+          OWNER_LOWER: ${{ needs.prepare.outputs.owner_lower }}
+          PACKAGE_NAME: ${{ matrix.service.packageName }}
+          ARCHITECTURES: ${{ needs.prepare.outputs.architectures }}
+          IMAGE_TAGS: ${{ needs.prepare.outputs.image_tags }}
+        run: |
+          $archs = $env:ARCHITECTURES.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)
+          $tags = $env:IMAGE_TAGS.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)
+
+          ./scripts/upload-docker-registry.ps1 `
+            -Username $env:OWNER_LOWER `
+            -Registry "ghcr.io" `
+            -Projects @($env:PACKAGE_NAME) `
+            -Architectures $archs `
+            -Tags $tags `
+            -DigestOutputDir "./digests" `
+            -UseGhaCache `
+            -SkipLoginCheck
+
+      - name: Upload image digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.service.packageName }}
+          path: digests/digest-${{ matrix.service.packageName }}.json
+          retention-days: 1
+          if-no-files-found: error
+
+  build-cli-and-migrator:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+            ext: .exe
+            zig_target: ""
+          - rid: win-arm64
+            os: windows-11-arm
+            ext: .exe
+            zig_target: ""
+          - rid: linux-x64
+            os: ubuntu-latest
+            ext: ""
+            zig_target: ""
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+            ext: ""
+            zig_target: ""
+          - rid: linux-arm
+            os: ubuntu-latest
+            ext: ""
+            zig_target: "arm-linux-gnueabihf.2.34"
+          - rid: osx-arm64
+            os: macos-latest
+            ext: ""
+            zig_target: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Install Native AOT prerequisites (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev llvm xz-utils
+
+      - name: Cache Zig host archive
+        if: matrix.zig_target != ''
+        uses: actions/cache@v4
+        with:
+          path: .cache/docker/zig
+          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.16.0
+
+      - name: Install Zig 0.16.0 for Linux cross-compilation
+        if: matrix.zig_target != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIG_ARCH=$(uname -m)
+          ZIG_FILE="zig-${ZIG_ARCH}-linux-0.16.0.tar.xz"
+          ZIG_CACHE_PATH=".cache/docker/zig/${ZIG_FILE}"
+          mkdir -p .cache/docker/zig
+
+          if [ ! -s "$ZIG_CACHE_PATH" ]; then
+            curl -fsSL --retry 5 "https://ziglang.org/download/0.16.0/${ZIG_FILE}" -o "${ZIG_CACHE_PATH}.tmp"
+            mv "${ZIG_CACHE_PATH}.tmp" "$ZIG_CACHE_PATH"
+          fi
+
+          sudo tar -xJ -f "$ZIG_CACHE_PATH" -C /usr/local
+          sudo ln -sf /usr/local/zig-*/zig /usr/local/bin/zig
+          cat <<'EOF' > /tmp/zig-cc
+          #!/bin/sh
+          for arg do
+            shift
+            case "$arg" in
+              -pie|-Wl,-pie|-fuse-ld=*|-Wl,-fuse-ld=*|*--discard-all*|*--gc-sections*|*--icf*|--target=*)
+                ;;
+              *)
+                set -- "$@" "$arg"
+                ;;
+            esac
+          done
+          exec zig cc -target "${ZIG_TARGET}" "$@"
+          EOF
+          chmod +x /tmp/zig-cc
+
+      - name: Publish Solace.Cli (Native AOT)
+        shell: pwsh
+        env:
+          TARGET_RID: ${{ matrix.rid }}
+          ZIG_TARGET: ${{ matrix.zig_target }}
+          RELEASE_SEMVER: ${{ needs.prepare.outputs.semver }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          $publishArgs = @(
+            "publish", "src/Solace.Cli/Solace.Cli.csproj",
+            "-c", "Release",
+            "-r", $env:TARGET_RID,
+            "/p:PublishAot=true",
+            "/p:Version=$($env:RELEASE_SEMVER)",
+            "/p:InformationalVersion=$($env:RELEASE_TAG)",
+            "-o", "out/cli"
+          )
+
+          if (-not [string]::IsNullOrWhiteSpace($env:ZIG_TARGET)) {
+            $publishArgs += @(
+              "/p:CppCompilerAndLinker=/tmp/zig-cc",
+              "/p:LinkerFlavor=lld",
+              "/p:ObjCopyName=llvm-objcopy"
+            )
+          }
+
+          dotnet @publishArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish Solace.Db.Migrator (Self-Contained Trimmed)
+        shell: pwsh
+        env:
+          TARGET_RID: ${{ matrix.rid }}
+          RELEASE_SEMVER: ${{ needs.prepare.outputs.semver }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          dotnet publish src/Solace.Db.Migrator/Solace.Db.Migrator.csproj `
+            -c Release `
+            -r $env:TARGET_RID `
+            --self-contained true `
+            /p:PublishSingleFile=true `
+            /p:PublishTrimmed=true `
+            /p:Version="$($env:RELEASE_SEMVER)" `
+            /p:InformationalVersion="$($env:RELEASE_TAG)" `
+            -o "out/migrator"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage binaries for ${{ matrix.rid }}
+        shell: pwsh
+        env:
+          EXE_EXT: ${{ matrix.ext }}
+        run: |
+          New-Item -ItemType Directory -Path "staged/migrator" -Force | Out-Null
+          Copy-Item "out/cli/solace$($env:EXE_EXT)" "staged/solace$($env:EXE_EXT)"
+          Copy-Item "out/migrator/solace-migrator$($env:EXE_EXT)" "staged/migrator/solace-migrator$($env:EXE_EXT)"
+
+      - name: Upload binaries for ${{ matrix.rid }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.rid }}
+          path: staged/
+          retention-days: 1
+          if-no-files-found: error
+
+  package-and-release:
+    needs: [prepare, build-images, build-cli-and-migrator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Install Aspire CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://aspire.dev/install.sh | bash
+          echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
+
+      - name: Download image digests
+        uses: actions/download-artifact@v7
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+
+      - name: Download CLI and migrator binaries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: bin-*
+          path: cli-bins
+
+      - name: Run aspire publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd src/Solace.AppHost
+          aspire publish --output-path ./aspire-output -- --PostgresVolumeName="solace.prod-postgres-data"
+
+      - name: Extract clean staticdata and prepare Compose + release.json
+        shell: bash
+        env:
+          OWNER_LOWER: ${{ needs.prepare.outputs.owner_lower }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p clean-staticdata
+          git -C staticdata archive HEAD | tar -x -C clean-staticdata
+
+          if [ -z "$(ls -A clean-staticdata)" ]; then
+            echo "::error::clean-staticdata is empty - staticdata submodule may not be initialized."
+            exit 1
+          fi
+
+          dotnet scripts/prepare-compose.cs src/Solace.AppHost/aspire-output/docker-compose.yaml \
+            --image-host "ghcr.io/${OWNER_LOWER}" \
+            --digests ./digests \
+            --staticdata-dir ./clean-staticdata \
+            --tag "${RELEASE_TAG}" \
+            --channel "${RELEASE_CHANNEL}" \
+            --commit "${COMMIT_SHA}"
+
+          docker compose -f src/Solace.AppHost/aspire-output/docker-compose.yaml config --quiet
+
+      - name: Package platform release archives and checksums
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          for BIN_DIR in cli-bins/bin-*; do
+            RID="${BIN_DIR#cli-bins/bin-}"
+            STAGE="stage-${RID}"
+            rm -rf "$STAGE"
+            mkdir -p "$STAGE/migrator"
+
+            cp src/Solace.AppHost/aspire-output/docker-compose.yaml "$STAGE/docker-compose.yaml"
+            cp src/Solace.AppHost/aspire-output/release.json "$STAGE/release.json"
+            cp -R clean-staticdata "$STAGE/staticdata"
+
+            if [[ "$RID" == win-* ]]; then
+              cp "${BIN_DIR}/solace.exe" "$STAGE/solace.exe"
+              cp "${BIN_DIR}/migrator/solace-migrator.exe" "$STAGE/migrator/solace-migrator.exe"
+              (cd "$STAGE" && zip -r "../dist/solace-${RELEASE_TAG}-${RID}.zip" .)
+            else
+              cp "${BIN_DIR}/solace" "$STAGE/solace"
+              cp "${BIN_DIR}/migrator/solace-migrator" "$STAGE/migrator/solace-migrator"
+              chmod +x "$STAGE/solace" "$STAGE/migrator/solace-migrator"
+              tar -czf "dist/solace-${RELEASE_TAG}-${RID}.tar.gz" -C "$STAGE" .
+            fi
+          done
+
+          (cd dist && sha256sum solace-* > checksums.txt)
+          ls -lh dist/
+
+      - name: Upload workflow release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: solace-release-${{ needs.prepare.outputs.tag }}
+          path: dist/
+
+      - name: Attach assets to GitHub Release
+        if: needs.prepare.outputs.should_upload_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            CREATE_ARGS=(
+              "$RELEASE_TAG"
+              --target "$COMMIT_SHA"
+              --title "$RELEASE_TAG"
+              --generate-notes
+            )
+            if [ "$RELEASE_CHANNEL" = "prerelease" ]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            gh release create "${CREATE_ARGS[@]}"
+          fi
+
+          gh release upload "$RELEASE_TAG" dist/* --clobber

@@ -11,7 +11,7 @@ internal static class SetupCommand
 {
     public static Command CreateCommand()
     {
-        var modeOption = new Option<string?>("--mode") { Description = "Setup mode: local or vps" };
+        var modeOption = new Option<string?>("--mode") { Description = "Setup mode: ip or domain" };
         var hostOption = new Option<string?>("--host") { Description = "Server IP address or domain name" };
         var httpsOption = new Option<string?>("--https") { Description = "HTTPS mode: auto (Let's Encrypt), custom, or none" };
         var certOption = new Option<string?>("--cert") { Description = "Path to SSL certificate (.crt/.pem)" };
@@ -86,8 +86,7 @@ internal static class SetupCommand
         bool useDomain;
         if (!string.IsNullOrWhiteSpace(settings.Mode))
         {
-            useDomain = string.Equals(settings.Mode, "vps", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(settings.Mode, "domain", StringComparison.OrdinalIgnoreCase);
+            useDomain = string.Equals(settings.Mode, "domain", StringComparison.OrdinalIgnoreCase);
         }
         else
         {
@@ -129,8 +128,8 @@ internal static class SetupCommand
                     new SelectionPrompt<string>()
                         .Title("Choose [bold blue]HTTPS[/] configuration:")
                         .AddChoices(
-                            "Automatic HTTPS via Caddy (Let's Encrypt — ports 80 & 443 open)",
-                            "Custom SSL certificate (.crt/.pem + .key)",
+                            "Automatic HTTPS via Caddy (Let's Encrypt - requires subdomains)",
+                            "Custom SSL certificate (.crt/.pem + .key - requires subdomains)",
                             "HTTP only (no HTTPS)"));
 
                 httpsMode = httpsChoice.StartsWith("Automatic", StringComparison.Ordinal)
@@ -348,7 +347,7 @@ internal static class SetupCommand
         if (jarPath is null && string.IsNullOrWhiteSpace(settings.Mode))
         {
             AnsiConsole.WriteLine();
-            AnsiConsole.MarkupLine("[grey]Used to extract vanilla Minecraft textures & models for 3D buildplate previews in the Web Portal (optional — the game works without it).[/]");
+            AnsiConsole.MarkupLine("[grey]Used to extract vanilla Minecraft textures & models for 3D buildplate previews in the Web Portal (optional, the game works without it).[/]");
             jarPath = AnsiConsole.Prompt(
                 new TextPrompt<string>("(Optional) Path to [bold green]Minecraft Java Edition 1.20.5 .jar[/] (press Enter to skip):")
                     .AllowEmpty()
