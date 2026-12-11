@@ -70,6 +70,11 @@ var noRegistryOption = new Option<bool>("--no-registry")
     Description = "Skip OCI registry digest resolution and use tag references as fallback",
 };
 
+var imagesManifestOption = new Option<FileInfo?>("--images-manifest")
+{
+    Description = "Optional path to scripts/images.json (auto-detected if omitted)",
+};
+
 var rootCommand = new RootCommand("Bakes pinned image digests and defaults into docker-compose.yaml and generates release.json")
 {
     composePathArg,
@@ -82,9 +87,10 @@ var rootCommand = new RootCommand("Bakes pinned image digests and defaults into 
     channelOption,
     commitOption,
     noRegistryOption,
+    imagesManifestOption,
 };
 
-string[] projects =
+string[] fallbackProjects =
 [
     "api-server",
     "auth-server",
@@ -134,6 +140,9 @@ rootCommand.SetAction(async (parseResult, cancellationToken) =>
     var channel = parseResult.GetValue(channelOption) ?? "stable";
     var commit = parseResult.GetValue(commitOption);
     var noRegistry = parseResult.GetValue(noRegistryOption);
+    var imagesManifestFile = parseResult.GetValue(imagesManifestOption);
+
+    var projects = await LoadProjectPackageNamesAsync(imagesManifestFile, fallbackProjects, cancellationToken);
 
     if (composeFile is null || !composeFile.Exists)
     {
@@ -257,6 +266,40 @@ rootCommand.SetAction(async (parseResult, cancellationToken) =>
 });
 
 return await rootCommand.Parse(args).InvokeAsync();
+
+static async Task<string[]> LoadProjectPackageNamesAsync(FileInfo? manifestFile, string[] fallback, CancellationToken ct)
+{
+    string? candidatePath = manifestFile?.FullName;
+    if (candidatePath is null)
+    {
+        var repoCandidate = Path.Combine(Environment.CurrentDirectory, "scripts", "images.json");
+        var localCandidate = Path.Combine(Environment.CurrentDirectory, "images.json");
+        candidatePath = File.Exists(repoCandidate) ? repoCandidate : File.Exists(localCandidate) ? localCandidate : null;
+    }
+
+    if (candidatePath is null || !File.Exists(candidatePath))
+    {
+        return fallback;
+    }
+
+    await using var stream = File.OpenRead(candidatePath);
+    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+    if (doc.RootElement.ValueKind != JsonValueKind.Array)
+    {
+        return fallback;
+    }
+
+    var list = new List<string>();
+    foreach (var item in doc.RootElement.EnumerateArray())
+    {
+        if (item.TryGetProperty("packageName", out var pkgProp) && pkgProp.GetString() is { } pkg && !string.IsNullOrWhiteSpace(pkg))
+        {
+            list.Add(pkg);
+        }
+    }
+
+    return list.Count > 0 ? [.. list.OrderBy(x => x, StringComparer.Ordinal)] : fallback;
+}
 
 static string FormatImageSpecifier(string cleanImageHost, string projectName, string value)
 {

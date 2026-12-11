@@ -1,0 +1,86 @@
+[
+  {
+    "projectName": "Solace.EventBus.Server",
+    "packageName": "event-bus",
+    "aot": true,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.ObjectStore.Server",
+    "packageName": "object-store",
+    "aot": true,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.Buildplate.ServerSetup",
+    "packageName": "buildplate-server-setup",
+    "aot": true,
+    "requiresJava": true,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.Buildplate.Updater",
+    "packageName": "buildplate-updater",
+    "aot": true,
+    "requiresJava": true,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.Buildplate.Launcher",
+    "packageName": "buildplate-launcher",
+    "aot": true,
+    "requiresJava": true,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.ApiServer",
+    "packageName": "api-server",
+    "aot": false,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.Cdn",
+    "packageName": "cdn",
+    "aot": false,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.AuthServer",
+    "packageName": "auth-server",
+    "aot": false,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.Locator",
+    "packageName": "locator",
+    "aot": true,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.TappablesGenerator",
+    "packageName": "tappable-generator",
+    "aot": true,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.TileRenderer",
+    "packageName": "tile-renderer",
+    "aot": true,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
+    "projectName": "Solace.WebPortal",
+    "packageName": "web-portal",
+    "aot": false,
+    "requiresJava": false,
+    "requiresPostgresClient": true
+  }
+]
