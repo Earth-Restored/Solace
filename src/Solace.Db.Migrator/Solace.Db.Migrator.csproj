@@ -2,10 +2,29 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AssemblyName>solace-migrator</AssemblyName>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Version>1.0.0</Version>
+
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+
+    <DebuggerSupport>false</DebuggerSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+
+    <EFCoreCompileQueries>false</EFCoreCompileQueries>
+    <EFCorePrecompileQueries>false</EFCorePrecompileQueries>
+    <EFPrecompileQueriesStage>None</EFPrecompileQueriesStage>
+    <EFScaffoldModelStage>None</EFScaffoldModelStage>
   </PropertyGroup>
 
   <Target Name="FilterUnwantedRuntimes" AfterTargets="ComputeFilesToPublish">
@@ -17,7 +36,8 @@
   </Target>
 
   <ItemGroup>
-    <ProjectReference Include="../Solace.Db.Earth/Solace.Db.Earth.csproj" />
+    <ProjectReference Include="../Solace.Db.Earth/Solace.Db.Earth.csproj"
+                      AdditionalProperties="EFCoreCompileQueries=false;EFCorePrecompileQueries=false;EFPrecompileQueriesStage=None;EFScaffoldModelStage=None" />
     <ProjectReference Include="../Solace.ObjectStore.Client/Solace.ObjectStore.Client.csproj" />
   </ItemGroup>
 

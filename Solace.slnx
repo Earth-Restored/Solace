@@ -13,6 +13,7 @@
   <Project Path="src/Solace.Buildplate.Updater/Solace.Buildplate.Updater.csproj" />
   <Project Path="src/Solace.BuildplateImporter/Solace.BuildplateImporter.csproj" />
   <Project Path="src/Solace.Cdn/Solace.Cdn.csproj" />
+  <Project Path="src/Solace.Cli/Solace.Cli.csproj" />
   <Project Path="src/Solace.Common/Solace.Common.csproj" />
   <Project Path="src/Solace.Common.Asp/Solace.Common.Asp.csproj" />
   <Project Path="src/Solace.EventBus/Solace.EventBus.csproj" />

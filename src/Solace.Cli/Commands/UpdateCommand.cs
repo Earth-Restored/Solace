@@ -1,0 +1,146 @@
+using System.CommandLine;
+using Solace.Cli.Services;
+using Spectre.Console;
+
+namespace Solace.Cli.Commands;
+
+#pragma warning disable MA0048 // Settings and command share a file
+internal sealed class UpdateSettings
+{
+    public bool CheckOnly { get; init; }
+    public bool IncludePrerelease { get; init; }
+    public string? Tag { get; init; }
+    public bool AutoConfirm { get; init; }
+}
+
+internal static class UpdateCommand
+{
+    public static Command CreateCommand()
+    {
+        var checkOption = new Option<bool>("--check") { Description = "Only check if an update is available without installing it" };
+        var prereleaseOption = new Option<bool>("--prerelease") { Description = "Include pre-releases (e.g. dev builds)" };
+        var tagOption = new Option<string?>("--tag") { Description = "Update to a specific GitHub release tag (e.g. v1.1.0-dev.1)" };
+        var yesOption = new Option<bool>("--yes", "-y") { Description = "Skip confirmation prompts" };
+
+        var command = new Command("update", "Update Solace")
+        {
+            checkOption,
+            prereleaseOption,
+            tagOption,
+            yesOption,
+        };
+
+        command.SetAction(async (parseResult, cancellationToken) =>
+        {
+            var settings = new UpdateSettings
+            {
+                CheckOnly = parseResult.GetValue(checkOption),
+                IncludePrerelease = parseResult.GetValue(prereleaseOption),
+                Tag = parseResult.GetValue(tagOption),
+                AutoConfirm = parseResult.GetValue(yesOption),
+            };
+
+            return await RunAsync(Environment.CurrentDirectory, settings, cancellationToken);
+        });
+
+        return command;
+    }
+
+    public static async Task<int> RunAsync(string workingDirectory, UpdateSettings settings, CancellationToken cancellationToken)
+    {
+        var installed = await UpdateService.LoadInstalledManifestAsync(workingDirectory, cancellationToken);
+        var includePrerelease = settings.IncludePrerelease || string.Equals(installed?.Channel, "prerelease", StringComparison.OrdinalIgnoreCase);
+
+        var targetRelease = await AnsiConsole.Status()
+            .Spinner(Spinner.Known.Dots)
+            .StartAsync("Checking GitHub Releases...", async _ => await UpdateService.FetchTargetReleaseAsync(includePrerelease, settings.Tag, cancellationToken));
+
+        if (targetRelease is null)
+        {
+            AnsiConsole.MarkupLine("[bold red]Could not find a matching release on GitHub.[/]");
+            return 1;
+        }
+
+        var currentVersion = installed?.Version ?? "unknown";
+        var isSameVersion = string.Equals(currentVersion, targetRelease.TagName, StringComparison.OrdinalIgnoreCase);
+
+        AnsiConsole.MarkupLine($"Installed version: [cyan]{Markup.Escape(currentVersion)}[/]");
+        AnsiConsole.MarkupLine($"Target release:    [bold green]{Markup.Escape(targetRelease.TagName)}[/]{(targetRelease.Prerelease ? " [yellow](pre-release)[/]" : "")}");
+
+        if (settings.CheckOnly)
+        {
+            if (isSameVersion)
+            {
+                AnsiConsole.MarkupLine("[green]You are already up to date.[/]");
+            }
+            else
+            {
+                AnsiConsole.MarkupLine($"[bold yellow]Update available![/] Run [bold green]solace update[/] to install [cyan]{Markup.Escape(targetRelease.TagName)}[/].");
+            }
+
+            return 0;
+        }
+
+        if (isSameVersion && string.IsNullOrWhiteSpace(settings.Tag))
+        {
+            AnsiConsole.MarkupLine("[green]You are already on the latest version.[/]");
+            if (!settings.AutoConfirm && !AnsiConsole.Confirm("Re-install this release anyway?", defaultValue: false))
+            {
+                return 0;
+            }
+        }
+        else if (!settings.AutoConfirm)
+        {
+            var proceed = AnsiConsole.Confirm(
+                $"Update Solace from [cyan]{Markup.Escape(currentVersion)}[/] to [bold green]{Markup.Escape(targetRelease.TagName)}[/]?",
+                defaultValue: true);
+            if (!proceed)
+            {
+                return 0;
+            }
+        }
+
+        var wasRunning = false;
+        if (await DockerComposeService.EnsureDockerReadyAsync(cancellationToken))
+        {
+            wasRunning = await DockerComposeService.IsStackRunningAsync(workingDirectory, cancellationToken);
+        }
+
+        var applied = await UpdateService.DownloadAndApplyReleaseAsync(
+            workingDirectory,
+            targetRelease,
+            installed,
+            cancellationToken);
+
+        if (!applied)
+        {
+            return 1;
+        }
+
+        AnsiConsole.MarkupLine("[cyan]Pulling updated container images...[/]");
+        var pullCode = await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["pull"], cancellationToken: cancellationToken);
+        if (pullCode is not 0)
+        {
+            AnsiConsole.MarkupLine("[bold yellow]Warning:[/] `docker compose pull` exited with errors. You can retry with `solace start`.");
+            return pullCode;
+        }
+
+        if (wasRunning)
+        {
+            AnsiConsole.MarkupLine("[cyan]Restarting Solace with updated containers...[/]");
+            var upCode = await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["up", "-d", "--remove-orphans"], cancellationToken: cancellationToken);
+            if (upCode != 0)
+            {
+                return upCode;
+            }
+        }
+
+        AnsiConsole.MarkupLine($"[bold green]Solace updated to {Markup.Escape(targetRelease.TagName)}![/]");
+        if (!wasRunning)
+        {
+            AnsiConsole.MarkupLine("Run [bold green]solace start[/] when you're ready to launch the server.");
+        }
+
+        return 0;
+    }
+}
