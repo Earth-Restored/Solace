@@ -191,6 +191,8 @@ jobs:
           PACKAGE_NAME: ${{ matrix.service.packageName }}
           ARCHITECTURES: ${{ needs.prepare.outputs.architectures }}
           IMAGE_TAGS: ${{ needs.prepare.outputs.image_tags }}
+          RELEASE_SEMVER: ${{ needs.prepare.outputs.semver }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           $archs = $env:ARCHITECTURES.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)
           $tags = $env:IMAGE_TAGS.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)
@@ -201,6 +203,8 @@ jobs:
             -Projects @($env:PACKAGE_NAME) `
             -Architectures $archs `
             -Tags $tags `
+            -Version $env:RELEASE_SEMVER `
+            -InformationalVersion $env:RELEASE_TAG `
             -DigestOutputDir "./digests" `
             -UseGhaCache `
             -SkipLoginCheck

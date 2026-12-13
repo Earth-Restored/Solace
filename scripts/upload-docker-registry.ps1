@@ -5,6 +5,8 @@ param(
     [string[]]$Projects = @("*"),
     [string[]]$Architectures = @("x64", "arm64", "arm32"),
     [string[]]$Tags = @("latest"),
+    [string]$Version = "",
+    [string]$InformationalVersion = "",
     [string]$DigestOutputDir = "",
     [string]$DotnetChannel = "11.0",
     [string]$ZigVersion = "0.17.1",
@@ -191,6 +193,8 @@ function Push-Project {
         [bool]$RequiresPostgresClient = $false,
         [string[]]$Architectures = @("x64", "arm64", "arm32"),
         [string[]]$Tags = $script:Tags,
+        [string]$Version = $script:Version,
+        [string]$InformationalVersion = $script:InformationalVersion,
         [string]$Username = $script:Username,
         [string]$Registry = $script:Registry,
         [string]$DigestOutputDir = $script:DigestOutputDir,
@@ -335,6 +339,9 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
 
 COPY . .
 
+ARG APP_VERSION=""
+ARG APP_INFO_VERSION=""
+
 RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=locked \
     --mount=type=cache,id=nuget-local-share,target=/root/.local/share/NuGet,sharing=locked \
     --mount=type=cache,id=zig-cache-`$TARGETARCH,target=/root/.cache/zig,sharing=locked \
@@ -346,7 +353,11 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
     esac && \
     printf '#!/bin/sh\nfor arg do\n  shift\n  case "`$arg" in\n    -pie|-Wl,-pie|-fuse-ld=*|-Wl,-fuse-ld=*|*--discard-all*|*--gc-sections*|*--icf*|--target=*)\n      ;;\n    *)\n      set -- "`$@" "`$arg"\n      ;;\n  esac\ndone\nexec zig cc -target %s "`$@"\n' "`$ZIG_TARGET" > /tmp/zig-cc && \
     chmod +x /tmp/zig-cc && \
+    VERSION_ARGS="" && \
+    if [ -n "`$APP_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:Version=`$APP_VERSION"; fi && \
+    if [ -n "`$APP_INFO_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:InformationalVersion=`$APP_INFO_VERSION"; fi && \
     dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore \
+        `$VERSION_ARGS \
         /p:PublishAot=true \
         /p:CppCompilerAndLinker=/tmp/zig-cc \
         /p:LinkerFlavor=lld \
@@ -403,6 +414,8 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
 COPY . .
 
 ARG TARGETARCH
+ARG APP_VERSION=""
+ARG APP_INFO_VERSION=""
 
 RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=locked \
     --mount=type=cache,id=nuget-local-share,target=/root/.local/share/NuGet,sharing=locked \
@@ -412,7 +425,11 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
         "arm")   RID="linux-arm" ;; \
         *)       RID="linux-`$TARGETARCH" ;; \
     esac && \
+    VERSION_ARGS="" && \
+    if [ -n "`$APP_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:Version=`$APP_VERSION"; fi && \
+    if [ -n "`$APP_INFO_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:InformationalVersion=`$APP_INFO_VERSION"; fi && \
     dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore -o /app/publish \
+        `$VERSION_ARGS \
         /p:DebuggerSupport=false \
         /p:EnableUnsafeBinaryFormatterSerialization=false \
         /p:EnableUnsafeUTF7Encoding=false \
@@ -468,6 +485,14 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                     $buildxArgs += @("--build-context", "java-cache=$(Join-Path $repoRoot '.cache' 'docker' 'java')")
                 }
 
+                if (-not [string]::IsNullOrWhiteSpace($Version)) {
+                    $buildxArgs += @("--build-arg", "APP_VERSION=$Version")
+                }
+
+                if (-not [string]::IsNullOrWhiteSpace($InformationalVersion)) {
+                    $buildxArgs += @("--build-arg", "APP_INFO_VERSION=$InformationalVersion")
+                }
+
                 foreach ($tag in $Tags) {
                     $buildxArgs += @("-t", "${imageBase}:${tag}")
                 }
@@ -506,6 +531,12 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                     "-p:ContainerRuntimeIdentifiers=`"$ridsJoined`"",
                     "-p:ContainerRepositoryInsecure=true"
                 )
+                if (-not [string]::IsNullOrWhiteSpace($Version)) {
+                    $arguments += "/p:Version=$Version"
+                }
+                if (-not [string]::IsNullOrWhiteSpace($InformationalVersion)) {
+                    $arguments += "/p:InformationalVersion=$InformationalVersion"
+                }
                 dotnet @arguments
             }
 
