@@ -37,6 +37,21 @@ internal static class StartCommand
             return 1;
         }
 
+        // Keep COMPOSE_FILE in .env synced in case the user added docker-compose.override.yaml after setup
+        var envPath = Path.Combine(workingDirectory, ".env");
+        var env = await EnvFile.LoadOrCreateAsync(envPath, cancellationToken);
+        var composeFiles = DockerComposeService.GetComposeFiles(workingDirectory);
+        if (composeFiles.Count > 0)
+        {
+            var expectedComposeFile = string.Join(":", composeFiles);
+            if (!string.Equals(env.GetOrDefault("COMPOSE_FILE"), expectedComposeFile, StringComparison.Ordinal))
+            {
+                env.Set("COMPOSE_PATH_SEPARATOR", ":");
+                env.Set("COMPOSE_FILE", expectedComposeFile);
+                await env.SaveAsync(envPath, cancellationToken);
+            }
+        }
+
         AnsiConsole.MarkupLine("[cyan]Starting Solace containers...[/]");
         var exitCode = await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["up", "-d"], cancellationToken: cancellationToken);
         if (exitCode != 0)
@@ -50,7 +65,6 @@ internal static class StartCommand
             await WaitForCoreServicesAsync(workingDirectory, cancellationToken);
         }
 
-        var env = await EnvFile.LoadOrCreateAsync(Path.Combine(workingDirectory, ".env"), cancellationToken);
         var portalUrl = env.GetOrDefault("SHARED_PUBLICENDPOINTS_WEBPORTAL", "http://localhost");
         var locatorUrl = env.GetOrDefault("SHARED_PUBLICENDPOINTS_LOCATOR");
         var authUrl = env.GetOrDefault("SHARED_PUBLICENDPOINTS_AUTHSERVER");

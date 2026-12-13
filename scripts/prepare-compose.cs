@@ -191,6 +191,12 @@ rootCommand.SetAction(async (parseResult, cancellationToken) =>
                 {
                     imageSpecifier = FormatImageSpecifier(cleanImageHost, projectName, preloaded);
                 }
+                else if (!string.IsNullOrWhiteSpace(digestsPath) && !noRegistry)
+                {
+                    failedCount++;
+                    AnsiConsole.MarkupLine($"[bold red]x Missing digest for {projectName} in --digests path:[/] [grey]{Markup.Escape(digestsPath)}[/]");
+                    continue;
+                }
                 else if (noRegistry)
                 {
                     imageSpecifier = $"{cleanImageHost}/solace-{projectName}:{imageTag}";
@@ -202,10 +208,10 @@ rootCommand.SetAction(async (parseResult, cancellationToken) =>
                         var resolvedRef = await ResolveDigestAsync(httpClient, imageHostUri, repoName, imageTag, cancellationToken);
                         imageSpecifier = FormatImageSpecifier(cleanImageHost, projectName, resolvedRef);
                     }
-                    catch (Exception ex)
+                    catch (Exception exception)
                     {
                         failedCount++;
-                        AnsiConsole.MarkupLine($"[bold red]x Failed to resolve digest for {projectName}:[/] [grey]{Markup.Escape(ex.Message)}[/]");
+                        AnsiConsole.MarkupLine($"[bold red]x Failed to resolve digest for {projectName}:[/] [grey]{Markup.Escape(exception.Message)}[/]");
                         continue;
                     }
                 }
@@ -425,19 +431,52 @@ static async Task<List<string>?> TryListGitTrackedFilesAsync(string directory, C
 {
     try
     {
-        var psi = new ProcessStartInfo("git")
+        var startInfo = new ProcessStartInfo("git")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        psi.ArgumentList.Add("-C");
-        psi.ArgumentList.Add(directory);
-        psi.ArgumentList.Add("ls-files");
-        psi.ArgumentList.Add("-z");
+        startInfo.ArgumentList.Add("-C");
+        startInfo.ArgumentList.Add(directory);
+        startInfo.ArgumentList.Add("rev-parse");
+        startInfo.ArgumentList.Add("--show-toplevel");
 
-        using var process = Process.Start(psi);
+        using (var topProcess = Process.Start(startInfo))
+        {
+            if (topProcess is null)
+            {
+                return null;
+            }
+
+            var topLevel = (await topProcess.StandardOutput.ReadToEndAsync(cancellationToken)).Trim();
+            await topProcess.WaitForExitAsync(cancellationToken);
+
+            var expectedFull = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var actualFull = string.IsNullOrWhiteSpace(topLevel)
+                ? ""
+                : Path.GetFullPath(topLevel).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            if (topProcess.ExitCode is not 0 || !string.Equals(expectedFull, actualFull, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                return null;
+            }
+        }
+
+        startInfo = new ProcessStartInfo("git")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        startInfo.ArgumentList.Add("-C");
+        startInfo.ArgumentList.Add(directory);
+        startInfo.ArgumentList.Add("ls-files");
+        startInfo.ArgumentList.Add("-z");
+
+        using var process = Process.Start(startInfo);
         if (process is null)
         {
             return null;
@@ -447,13 +486,14 @@ static async Task<List<string>?> TryListGitTrackedFilesAsync(string directory, C
         await process.StandardOutput.BaseStream.CopyToAsync(ms, cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
 
-        if (process.ExitCode != 0)
+        if (process.ExitCode is not 0)
         {
             return null;
         }
 
         var output = Encoding.UTF8.GetString(ms.ToArray());
-        return [.. output.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
+        var files = output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return files.Length > 0 ? [.. files] : null;
     }
     catch
     {

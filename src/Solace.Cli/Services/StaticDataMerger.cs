@@ -25,6 +25,11 @@ internal static class StaticDataMerger
         foreach (var relPath in newFiles)
         {
             var normalized = relPath.Replace('\\', '/').TrimStart('/');
+            if (IsUnsafeRelativePath(normalized))
+            {
+                continue;
+            }
+
             if (IsNeverOverwritePath(normalized, genoaAlreadyPopulated))
             {
                 preserved++;
@@ -53,7 +58,7 @@ internal static class StaticDataMerger
             foreach (var oldRelativePath in oldManifest.StaticDataFiles.Keys)
             {
                 var normalized = oldRelativePath.Replace('\\', '/').TrimStart('/');
-                if (newFiles.Contains(normalized) || IsNeverDeletePath(normalized))
+                if (IsUnsafeRelativePath(normalized) || newFiles.Contains(normalized) || IsNeverDeletePath(normalized))
                 {
                     continue;
                 }
@@ -125,14 +130,22 @@ internal static class StaticDataMerger
         return deleted;
     }
 
+    private static bool IsUnsafeRelativePath(string normalizedPath)
+        => string.IsNullOrWhiteSpace(normalizedPath) ||
+           Path.IsPathRooted(normalizedPath) ||
+           normalizedPath.Split('/').Any(segment => segment is "..");
+
     private static void PruneEmptyParentDirectories(string? directory, string stopAtRoot)
     {
-        var rootFull = Path.GetFullPath(stopAtRoot);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var rootFull = Path.GetFullPath(stopAtRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var rootPrefix = rootFull + Path.DirectorySeparatorChar;
+
         while (!string.IsNullOrEmpty(directory))
         {
-            var directoryFull = Path.GetFullPath(directory);
-            if (string.Equals(directoryFull, rootFull, StringComparison.OrdinalIgnoreCase) ||
-                !directoryFull.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+            var directoryFull = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(directoryFull, rootFull, comparison) ||
+                !directoryFull.StartsWith(rootPrefix, comparison))
             {
                 break;
             }

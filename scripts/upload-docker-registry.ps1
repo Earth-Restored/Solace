@@ -547,7 +547,8 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                         Write-Information "Wrote digest for $PackageName -> $digestFile ($digest)"
                     }
                     else {
-                        Write-Warning "Could not determine pushed digest for $ProjectName."
+                        Write-Error "Could not determine pushed digest for $ProjectName."
+                        exit 1
                     }
                 }
 
@@ -612,6 +613,10 @@ $selectedProjects = $projectList | Where-Object {
         }
     }
     $matched
+}
+
+if (-not [string]::IsNullOrWhiteSpace($DigestOutputDir)) {
+    $DigestOutputDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DigestOutputDir)
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot

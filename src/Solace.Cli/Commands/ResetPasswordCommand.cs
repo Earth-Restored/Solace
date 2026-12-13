@@ -66,11 +66,19 @@ internal static class ResetPasswordCommand
                 : entered;
         }
 
+        if (!await DockerComposeService.IsStackRunningAsync(workingDirectory, cancellationToken))
+        {
+            AnsiConsole.MarkupLine("[bold yellow]Solace containers are not running.[/] Start the server first with [bold green]solace start[/], then run [bold green]solace reset-password[/].");
+            return 1;
+        }
+
         // Pass WEBPORTAL_ADMINACCOUNTPASSWORD transiently (never written to .env)
         var transientEnv = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["WEBPORTAL_ADMINACCOUNTPASSWORD"] = newPassword,
         };
+
+        var sinceTimestamp = DateTimeOffset.UtcNow.AddSeconds(-2).ToString("O");
 
         AnsiConsole.MarkupLine("[cyan]Applying new password to web-portal...[/]");
         var upCode = await DockerComposeService.RunComposeStreamingAsync(
@@ -85,33 +93,60 @@ internal static class ResetPasswordCommand
             return upCode;
         }
 
+        var resetConfirmed = false;
+        string? resetFailure = null;
+
         await AnsiConsole.Status()
             .Spinner(Spinner.Known.Dots)
             .StartAsync("Waiting for web-portal to apply password reset...", async _ =>
             {
-                var deadline = DateTimeOffset.UtcNow.AddSeconds(45);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
                 while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
                 {
-                    var ps = await DockerComposeService.GetPsAsync(workingDirectory, cancellationToken);
-                    var webPortal = ps.FirstOrDefault(e => string.Equals(e.Service, "web-portal", StringComparison.OrdinalIgnoreCase));
-                    if (webPortal is not null &&
-                        string.Equals(webPortal.State, "running", StringComparison.OrdinalIgnoreCase) &&
-                        (string.IsNullOrEmpty(webPortal.Health) || string.Equals(webPortal.Health, "healthy", StringComparison.OrdinalIgnoreCase)))
+                    var (logCode, stdout, stderr) = await DockerComposeService.RunComposeCaptureAsync(
+                        workingDirectory,
+                        ["logs", "--no-color", "--since", sinceTimestamp, "web-portal"],
+                        cancellationToken: cancellationToken);
+
+                    if (logCode is 0)
                     {
-                        // Give EnsureOwnerAccountExists a moment to finish if no healthcheck is defined
-                        await Task.Delay(3000, cancellationToken);
-                        break;
+                        var combined = stdout + "\n" + stderr;
+                        if (combined.Contains("Initial owner account password updated!", StringComparison.Ordinal) ||
+                            combined.Contains("SETUP: Initial owner account created!", StringComparison.Ordinal))
+                        {
+                            resetConfirmed = true;
+                            return;
+                        }
+
+                        if (combined.Contains("Failed to update initial owner user password", StringComparison.Ordinal) ||
+                            combined.Contains("Failed to create initial owner user", StringComparison.Ordinal))
+                        {
+                            resetFailure = "web-portal rejected the password (check `solace logs web-portal` for details).";
+                            return;
+                        }
                     }
 
                     await Task.Delay(1500, cancellationToken);
                 }
             });
 
-        // Recreate web-portal without the transient password env var so it isn't left in container inspect
+        // Always recreate web-portal without the transient password env var so it isn't left in container inspect
         await DockerComposeService.RunComposeCaptureAsync(
             workingDirectory,
             ["up", "-d", "--no-deps", "--force-recreate", "web-portal"],
-            cancellationToken: cancellationToken);
+            cancellationToken: CancellationToken.None);
+
+        if (resetFailure is not null)
+        {
+            AnsiConsole.MarkupLine($"[bold red]Error:[/] {Markup.Escape(resetFailure)}");
+            return 1;
+        }
+
+        if (!resetConfirmed)
+        {
+            AnsiConsole.MarkupLine("[bold yellow]Timed out waiting for web-portal to confirm the password reset.[/] Check `solace logs web-portal`.");
+            return 1;
+        }
 
         AnsiConsole.Write(new Panel(
             $"Email:    [cyan]admin@solace.com[/]\n" +

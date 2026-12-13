@@ -66,7 +66,8 @@ internal sealed class EnvFile
             {
                 var eqIndex = trimmed.IndexOf('=');
                 var key = trimmed.AsSpan(0, eqIndex).Trim().ToString();
-                var val = trimmed.AsSpan(eqIndex + 1).Trim().ToString();
+                var rawVal = trimmed.AsSpan(eqIndex + 1).Trim();
+                var val = UnquoteEnvValue(rawVal);
 
                 var comment = pendingComments.Count > 0
                     ? string.Join(Environment.NewLine, pendingComments)
@@ -182,7 +183,7 @@ internal sealed class EnvFile
                     }
                 }
 
-                builder.AppendLine($"{keyNode.Key}={keyNode.Value}");
+                builder.AppendLine($"{keyNode.Key}={FormatEnvironmentValue(keyNode.Value)}");
             }
         }
 
@@ -215,5 +216,50 @@ internal sealed class EnvFile
         }
 
         return trimmed;
+    }
+
+    private static string UnquoteEnvValue(ReadOnlySpan<char> value)
+    {
+        if (value.Length >= 2)
+        {
+            if (value[0] is '\'' && value[^1] is '\'')
+            {
+                return value[1..^1].ToString();
+            }
+
+            if (value[0] is '"' && value[^1] is '"')
+            {
+                return value[1..^1].ToString();
+            }
+        }
+
+        return value.ToString();
+    }
+
+    private static string FormatEnvironmentValue(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return "";
+        }
+
+        var needsQuoting = value.Contains('$', StringComparison.Ordinal) ||
+            value.Contains('#', StringComparison.Ordinal) ||
+            value.Any(char.IsWhiteSpace);
+
+        if (!needsQuoting)
+        {
+            return value;
+        }
+
+        if (!value.Contains('\'', StringComparison.Ordinal))
+        {
+            return $"'{value}'";
+        }
+
+        var escaped = value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("$", "$$", StringComparison.Ordinal);
+        return $"\"{escaped}\"";
     }
 }

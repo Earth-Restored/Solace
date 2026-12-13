@@ -142,17 +142,36 @@ internal static class SetupCommand
             if (httpsMode is HttpsMode.CustomCertificate)
             {
                 useSubdomains = true;
-                certPath ??= AnsiConsole.Prompt(
-                    new TextPrompt<string>("Path to your [bold green]SSL certificate file (.crt/.pem)[/]:")
-                        .Validate(path => File.Exists(path.Trim().Trim('"'))
-                            ? ValidationResult.Success()
-                            : ValidationResult.Error("[red]File does not exist.[/]"))).Trim().Trim('"');
+                certPath = certPath?.Trim().Trim('"');
+                keyPath = keyPath?.Trim().Trim('"');
 
-                keyPath ??= AnsiConsole.Prompt(
-                    new TextPrompt<string>("Path to your [bold green]SSL private key file (.key)[/]:")
-                        .Validate(path => File.Exists(path.Trim().Trim('"'))
-                            ? ValidationResult.Success()
-                            : ValidationResult.Error("[red]File does not exist.[/]"))).Trim().Trim('"');
+                if (string.IsNullOrWhiteSpace(certPath))
+                {
+                    certPath = AnsiConsole.Prompt(
+                        new TextPrompt<string>("Path to your [bold green]SSL certificate file (.crt/.pem)[/]:")
+                            .Validate(path => File.Exists(path.Trim().Trim('"'))
+                                ? ValidationResult.Success()
+                                : ValidationResult.Error("[red]File does not exist.[/]"))).Trim().Trim('"');
+                }
+                else if (!File.Exists(certPath))
+                {
+                    AnsiConsole.MarkupLine($"[bold red]Error:[/] SSL certificate file not found: {Markup.Escape(certPath)}");
+                    return 1;
+                }
+
+                if (string.IsNullOrWhiteSpace(keyPath))
+                {
+                    keyPath = AnsiConsole.Prompt(
+                        new TextPrompt<string>("Path to your [bold green]SSL private key file (.key)[/]:")
+                            .Validate(path => File.Exists(path.Trim().Trim('"'))
+                                ? ValidationResult.Success()
+                                : ValidationResult.Error("[red]File does not exist.[/]"))).Trim().Trim('"');
+                }
+                else if (!File.Exists(keyPath))
+                {
+                    AnsiConsole.MarkupLine($"[bold red]Error:[/] SSL private key file not found: {Markup.Escape(keyPath)}");
+                    return 1;
+                }
             }
             else if (httpsMode is HttpsMode.AutomaticLetsEncrypt)
             {
@@ -410,7 +429,7 @@ internal static class SetupCommand
         }
 
         var generatedNewOidcCerts = false;
-        var baseBuildplatePort = endpoints.First(endpoinnt => endpoinnt.Name is "buildplate-launcher").Port;
+        var baseBuildplatePort = endpoints.First(endpoint => endpoint.Name is "buildplate-launcher").Port;
 
         await AnsiConsole.Status()
             .Spinner(Spinner.Known.Dots)
@@ -429,8 +448,20 @@ internal static class SetupCommand
 
                     copiedCertName = Path.GetFileName(certPath);
                     copiedKeyName = Path.GetFileName(keyPath);
-                    File.Copy(certPath, Path.Combine(targetCertDir, copiedCertName), overwrite: true);
-                    File.Copy(keyPath, Path.Combine(targetCertDir, copiedKeyName), overwrite: true);
+
+                    var destCert = Path.Combine(targetCertDir, copiedCertName);
+                    var destKey = Path.Combine(targetCertDir, copiedKeyName);
+                    var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+                    if (!string.Equals(Path.GetFullPath(certPath), Path.GetFullPath(destCert), pathComparison))
+                    {
+                        File.Copy(certPath, destCert, overwrite: true);
+                    }
+
+                    if (!string.Equals(Path.GetFullPath(keyPath), Path.GetFullPath(destKey), pathComparison))
+                    {
+                        File.Copy(keyPath, destKey, overwrite: true);
+                    }
                 }
 
                 if (!string.IsNullOrWhiteSpace(jarPath))

@@ -17,8 +17,13 @@ internal static class CaddyConfigGenerator
             builder.AppendLine("}");
             builder.AppendLine();
         }
-        else if (httpsMode is HttpsMode.CustomCertificate && !string.IsNullOrWhiteSpace(certFileName) && !string.IsNullOrWhiteSpace(keyFileName))
+        else if (httpsMode is HttpsMode.CustomCertificate)
         {
+            if (string.IsNullOrWhiteSpace(certFileName) || string.IsNullOrWhiteSpace(keyFileName))
+            {
+                throw new InvalidOperationException("Custom certificate HTTPS mode requires both certificate and key file names.");
+            }
+
             builder.AppendLine("(tls_config) {");
             builder.AppendLine($"    tls /etc/caddy/certs/{certFileName} /etc/caddy/certs/{keyFileName}");
             builder.AppendLine("}");

@@ -12,7 +12,7 @@ internal static class CryptoHelper
     private const string UpperChars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     private const string LowerChars = "abcdefghijkmnopqrstuvwxyz";
     private const string DigitChars = "23456789";
-    private const string SpecialChars = "!@#$%^&*_-+=";
+    private const string SpecialChars = "!@%^&*_-+=";
     private const string AllPasswordChars = UpperChars + LowerChars + DigitChars + SpecialChars;
 
     public static string GenerateAlphanumericPassword(int length = 24)

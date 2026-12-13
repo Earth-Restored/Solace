@@ -254,9 +254,9 @@ internal static class DockerComposeService
             await process.WaitForExitAsync(cancellationToken);
             return (process.ExitCode, await stdoutTask, await stderrTask);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            return (-1, "", ex.Message);
+            return (-1, "", exception.Message);
         }
     }
 }

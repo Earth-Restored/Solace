@@ -130,12 +130,21 @@ internal static class Program
                         .Title("How many log lines to show?")
                         .AddChoices("Last 100 lines (follow)", "All logs (follow)", "All logs (no follow)"));
 
-                await LogsCommand.RunAsync(
-                    workingDirectory,
-                    service == "All services" ? null : service,
-                    showAll: logScope.StartsWith("All logs", StringComparison.Ordinal),
-                    follow: !logScope.Contains("no follow", StringComparison.Ordinal),
-                    cancellationToken: CancellationToken.None);
+                ConsoleCancelEventHandler cancelHandler = (_, e) => e.Cancel = true;
+                Console.CancelKeyPress += cancelHandler;
+                try
+                {
+                    await LogsCommand.RunAsync(
+                        workingDirectory,
+                        service is "All services" ? null : service,
+                        showAll: logScope.StartsWith("All logs", StringComparison.Ordinal),
+                        follow: !logScope.Contains("no follow", StringComparison.Ordinal),
+                        cancellationToken: CancellationToken.None);
+                }
+                finally
+                {
+                    Console.CancelKeyPress -= cancelHandler;
+                }
             }
             else if (choice is "Migrate Pre-1.0 Data")
             {

@@ -175,14 +175,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/docker/zig
-          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.16.0
+          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.17.1
 
       - name: Cache Java host archives
         if: ${{ matrix.service.requiresJava }}
         uses: actions/cache@v4
         with:
           path: .cache/docker/java
-          key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java21-${{ needs.prepare.outputs.architectures }}
+          key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java21-21.0.13.1+5-${{ needs.prepare.outputs.architectures }}
 
       - name: Build and push ${{ matrix.service.packageName }}
         shell: pwsh
@@ -267,20 +267,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/docker/zig
-          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.16.0
+          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.17.1
 
-      - name: Install Zig 0.16.0 for Linux cross-compilation
+      - name: Install Zig 0.17.1 for Linux cross-compilation
         if: matrix.zig_target != ''
         shell: bash
         run: |
           set -euo pipefail
           ZIG_ARCH=$(uname -m)
-          ZIG_FILE="zig-${ZIG_ARCH}-linux-0.16.0.tar.xz"
+          ZIG_FILE="zig-${ZIG_ARCH}-linux-0.17.1.tar.xz"
           ZIG_CACHE_PATH=".cache/docker/zig/${ZIG_FILE}"
           mkdir -p .cache/docker/zig
 
           if [ ! -s "$ZIG_CACHE_PATH" ]; then
-            curl -fsSL --retry 5 "https://ziglang.org/download/0.16.0/${ZIG_FILE}" -o "${ZIG_CACHE_PATH}.tmp"
+            curl -fsSL --retry 5 "https://ziglang.org/download/0.17.1/${ZIG_FILE}" -o "${ZIG_CACHE_PATH}.tmp"
             mv "${ZIG_CACHE_PATH}.tmp" "$ZIG_CACHE_PATH"
           fi
 

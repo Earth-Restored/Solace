@@ -9,6 +9,7 @@ internal sealed class UpdateSettings
 {
     public bool CheckOnly { get; init; }
     public bool IncludePrerelease { get; init; }
+    public bool ForceStable { get; init; }
     public string? Tag { get; init; }
     public bool AutoConfirm { get; init; }
 }
@@ -19,6 +20,7 @@ internal static class UpdateCommand
     {
         var checkOption = new Option<bool>("--check") { Description = "Only check if an update is available without installing it" };
         var prereleaseOption = new Option<bool>("--prerelease") { Description = "Include pre-releases (e.g. dev builds)" };
+        var stableOption = new Option<bool>("--stable") { Description = "Switch back to stable releases only" };
         var tagOption = new Option<string?>("--tag") { Description = "Update to a specific GitHub release tag (e.g. v1.1.0-dev.1)" };
         var yesOption = new Option<bool>("--yes", "-y") { Description = "Skip confirmation prompts" };
 
@@ -26,6 +28,7 @@ internal static class UpdateCommand
         {
             checkOption,
             prereleaseOption,
+            stableOption,
             tagOption,
             yesOption,
         };
@@ -36,6 +39,7 @@ internal static class UpdateCommand
             {
                 CheckOnly = parseResult.GetValue(checkOption),
                 IncludePrerelease = parseResult.GetValue(prereleaseOption),
+                ForceStable = parseResult.GetValue(stableOption),
                 Tag = parseResult.GetValue(tagOption),
                 AutoConfirm = parseResult.GetValue(yesOption),
             };
@@ -49,7 +53,8 @@ internal static class UpdateCommand
     public static async Task<int> RunAsync(string workingDirectory, UpdateSettings settings, CancellationToken cancellationToken)
     {
         var installed = await UpdateService.LoadInstalledManifestAsync(workingDirectory, cancellationToken);
-        var includePrerelease = settings.IncludePrerelease || string.Equals(installed?.Channel, "prerelease", StringComparison.OrdinalIgnoreCase);
+        var includePrerelease = !settings.ForceStable &&
+            (settings.IncludePrerelease || string.Equals(installed?.Channel, "prerelease", StringComparison.OrdinalIgnoreCase));
 
         var targetRelease = await AnsiConsole.Status()
             .Spinner(Spinner.Known.Dots)
@@ -100,11 +105,8 @@ internal static class UpdateCommand
             }
         }
 
-        var wasRunning = false;
-        if (await DockerComposeService.EnsureDockerReadyAsync(cancellationToken))
-        {
-            wasRunning = await DockerComposeService.IsStackRunningAsync(workingDirectory, cancellationToken);
-        }
+        var dockerReady = await DockerComposeService.EnsureDockerReadyAsync(cancellationToken);
+        var wasRunning = dockerReady && await DockerComposeService.IsStackRunningAsync(workingDirectory, cancellationToken);
 
         var applied = await UpdateService.DownloadAndApplyReleaseAsync(
             workingDirectory,
@@ -115,6 +117,13 @@ internal static class UpdateCommand
         if (!applied)
         {
             return 1;
+        }
+
+        if (!dockerReady)
+        {
+            AnsiConsole.MarkupLine($"[bold green]Files updated to {Markup.Escape(targetRelease.TagName)}![/]");
+            AnsiConsole.MarkupLine("Start Docker and run [bold green]solace start[/] to pull and start the updated containers.");
+            return 0;
         }
 
         AnsiConsole.MarkupLine("[cyan]Pulling updated container images...[/]");

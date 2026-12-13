@@ -157,6 +157,27 @@ internal static class UpdateService
             }
             catch
             {
+                try
+                {
+                    var backoffCache = new UpdateCheckCache(
+                        DateTimeOffset.UtcNow.AddHours(-23),
+                        cache?.LatestTag,
+                        cache?.ReleaseUrl,
+                        channel);
+
+                    var cacheDir = Path.GetDirectoryName(cachePath);
+                    if (!string.IsNullOrEmpty(cacheDir))
+                    {
+                        Directory.CreateDirectory(cacheDir);
+                    }
+
+                    var json = JsonSerializer.Serialize(backoffCache, CliJsonContext.Default.UpdateCheckCache);
+                    await File.WriteAllTextAsync(cachePath, json, new UTF8Encoding(false), cancellationToken);
+                }
+                catch
+                {
+                }
+
                 return null;
             }
         }
@@ -322,7 +343,31 @@ internal static class UpdateService
                 File.Copy(newManifestPath, Path.Combine(workingDirectory, ReleaseManifestFileName), overwrite: true);
             }
 
+            // Refresh update-check cache so the installed release doesn't show a stale banner
+            try
+            {
+                var updatedChannel = newManifest?.Channel ?? (release.Prerelease ? "prerelease" : "stable");
+                var cachePath = GetUpdateCachePath(workingDirectory);
+                var cacheDir = Path.GetDirectoryName(cachePath);
+                if (!string.IsNullOrEmpty(cacheDir))
+                {
+                    Directory.CreateDirectory(cacheDir);
+                }
+
+                var freshCache = new UpdateCheckCache(DateTimeOffset.UtcNow, release.TagName, release.HtmlUrl, updatedChannel);
+                var cacheJson = JsonSerializer.Serialize(freshCache, CliJsonContext.Default.UpdateCheckCache);
+                await File.WriteAllTextAsync(cachePath, cacheJson, new UTF8Encoding(false), cancellationToken);
+            }
+            catch
+            {
+            }
+
             return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            AnsiConsole.MarkupLine($"[bold red]Update failed:[/] {Markup.Escape(exception.Message)}");
+            return false;
         }
         finally
         {
@@ -338,13 +383,22 @@ internal static class UpdateService
 
     private static void ReplaceExecutable(string stagedFile, string targetFile, bool isCurrentProcess)
     {
+        var targetDir = Path.GetDirectoryName(targetFile);
+        if (!string.IsNullOrEmpty(targetDir))
+        {
+            Directory.CreateDirectory(targetDir);
+        }
+
+        var sameFsTemp = targetFile + ".new";
+        File.Copy(stagedFile, sameFsTemp, overwrite: true);
+
         if (!OperatingSystem.IsWindows())
         {
             var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                        UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
                        UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
-            File.SetUnixFileMode(stagedFile, mode);
-            File.Move(stagedFile, targetFile, overwrite: true);
+            File.SetUnixFileMode(sameFsTemp, mode);
+            File.Move(sameFsTemp, targetFile, overwrite: true);
             return;
         }
 
@@ -365,7 +419,7 @@ internal static class UpdateService
             File.Move(targetFile, oldPath, overwrite: true);
         }
 
-        File.Move(stagedFile, targetFile, overwrite: true);
+        File.Move(sameFsTemp, targetFile, overwrite: true);
     }
 
     private static async Task DownloadFileAsync(HttpClient http, string url, string destinationPath, CancellationToken cancellationToken)
@@ -397,7 +451,7 @@ internal static class UpdateService
 
         if (string.IsNullOrWhiteSpace(expectedHash))
         {
-            return;
+            throw new InvalidOperationException($"Checksum entry for '{assetName}' was not found in checksums.txt.");
         }
 
         using var stream = File.OpenRead(filePath);

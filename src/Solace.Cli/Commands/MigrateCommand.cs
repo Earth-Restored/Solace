@@ -1,6 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
-using System.Net.Sockets;
+using System.Net;
 using System.Text;
 using Solace.Cli.Services;
 using Spectre.Console;
@@ -200,7 +200,7 @@ internal static class MigrateCommand
 
                     if (!objectStoreReady)
                     {
-                        objectStoreReady = await CanConnectTcpAsync("127.0.0.1", objectStorePort, cancellationToken);
+                        objectStoreReady = await CheckObjectStoreHealthAsync(objectStorePort, cancellationToken);
                     }
 
                     if (postgresReady && objectStoreReady)
@@ -219,15 +219,19 @@ internal static class MigrateCommand
         return postgresReady && objectStoreReady;
     }
 
-    private static async Task<bool> CanConnectTcpAsync(string host, int port, CancellationToken cancellationToken)
+    private static async Task<bool> CheckObjectStoreHealthAsync(int port, CancellationToken cancellationToken)
     {
         try
         {
-            using var client = new TcpClient();
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(1));
-            await client.ConnectAsync(host, port, cts.Token);
-            return true;
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/health"))
+            {
+                Version = HttpVersion.Version20,
+                VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+            };
+
+            using var response = await client.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
         }
         catch
         {
