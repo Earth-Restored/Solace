@@ -380,7 +380,11 @@ internal sealed partial class Program2
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             await EnsureBuiltInRolesAsync(roleManager, userManager);
 
-            await EnsureOwnerAccountExists(userManager, builder.Configuration["AdminAccountPassword"], programLogger);
+            await EnsureOwnerAccountExists(
+                userManager,
+                builder.Configuration["InitialAdminPassword"],
+                builder.Configuration["AdminAccountPassword"],
+                programLogger);
         }
 
         app.Run();
@@ -459,14 +463,19 @@ internal sealed partial class Program2
         }
     }
 
-    private static async Task EnsureOwnerAccountExists(UserManager<ApplicationUser> userManager, string? newPassword, ILogger logger)
+    private static async Task EnsureOwnerAccountExists(UserManager<ApplicationUser> userManager, string? initialPassword, string? resetPassword, ILogger logger)
     {
         const string OwnerEmail = "admin@solace.com";
         var ownerUser = await userManager.FindByEmailAsync(OwnerEmail);
 
         if (ownerUser is null)
         {
-            var temporaryPassword = string.IsNullOrWhiteSpace(newPassword) ? GenerateSecurePassword(32) : newPassword;
+            var wasGenerated = string.IsNullOrWhiteSpace(resetPassword) && string.IsNullOrWhiteSpace(initialPassword);
+            var passwordToUse = !string.IsNullOrWhiteSpace(resetPassword)
+                ? resetPassword
+                : !string.IsNullOrWhiteSpace(initialPassword)
+                    ? initialPassword
+                    : GenerateSecurePassword(32);
 
             ownerUser = new ApplicationUser
             {
@@ -475,7 +484,7 @@ internal sealed partial class Program2
                 EmailConfirmed = true,
             };
 
-            var createResult = await userManager.CreateAsync(ownerUser, temporaryPassword);
+            var createResult = await userManager.CreateAsync(ownerUser, passwordToUse);
 
             if (createResult.Succeeded)
             {
@@ -485,8 +494,16 @@ internal sealed partial class Program2
                 logger.LogWarning("==================================================");
                 logger.LogWarning("SETUP: Initial owner account created!");
                 logger.LogWarning("Email: {Email}", OwnerEmail);
-                logger.LogWarning("Password: {Password}", temporaryPassword);
-                logger.LogWarning("PLEASE CHANGE THIS PASSWORD IMMEDIATELY AFTER LOGGING IN.");
+                if (wasGenerated)
+                {
+                    logger.LogWarning("Password: {Password}", passwordToUse);
+                    logger.LogWarning("PLEASE CHANGE THIS PASSWORD IMMEDIATELY AFTER LOGGING IN.");
+                }
+                else
+                {
+                    logger.LogWarning("Password: (configured via environment)");
+                }
+
                 logger.LogWarning("==================================================");
             }
             else
@@ -495,28 +512,26 @@ internal sealed partial class Program2
                 logger.LogError("Failed to create initial owner user: {Errors}", errors);
             }
         }
-        else if (!string.IsNullOrWhiteSpace(newPassword))
+        else if (!string.IsNullOrWhiteSpace(resetPassword))
         {
             if (await userManager.HasPasswordAsync(ownerUser))
             {
                 await userManager.RemovePasswordAsync(ownerUser);
             }
 
-            var updateResult = await userManager.AddPasswordAsync(ownerUser, newPassword);
+            var updateResult = await userManager.AddPasswordAsync(ownerUser, resetPassword);
 
             if (updateResult.Succeeded)
             {
                 logger.LogWarning("==================================================");
                 logger.LogWarning("Initial owner account password updated!");
                 logger.LogWarning("Email: {Email}", OwnerEmail);
-                logger.LogWarning("Password: {Password}", newPassword);
-                logger.LogWarning("PLEASE CHANGE THIS PASSWORD IMMEDIATELY AFTER LOGGING IN.");
                 logger.LogWarning("==================================================");
             }
             else
             {
                 var errors = string.Join(", ", updateResult.Errors.Select(e => e.Description));
-                logger.LogError("Failed to create initial owner user: {Errors}", errors);
+                logger.LogError("Failed to update initial owner user password: {Errors}", errors);
 #pragma warning restore CA1848 // Use the LoggerMessage delegates
             }
         }

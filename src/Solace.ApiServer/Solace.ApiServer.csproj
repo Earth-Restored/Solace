@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <AssemblyName>ApiServer</AssemblyName>
-    <Version>1.0.0</Version>
     <TrimMode>partial</TrimMode>
   </PropertyGroup>
 

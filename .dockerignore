@@ -17,6 +17,26 @@
 # • OFFICIAL SOURCES: C# community patterns and Docker best practices
 
 # ••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••
+# Repository / Runtime / Local Cache
+# ••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••
+
+.git/
+.github/
+.cache/
+.serena/
+.vscode/
+build/
+data/
+docs/
+images/
+staticdata/
+tests/
+src/Solace.AppHost/aspire-output/
+src/Solace.AppHost/data/
+src/Solace.AppHost/certs/
+*.png
+
+# ••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••
 # Build Artifacts
 # ••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••
 

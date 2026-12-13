@@ -3,7 +3,18 @@ param(
     [Parameter(Mandatory = $true)][string]$Username,
     [string]$Registry = "ghcr.io",
     [string[]]$Projects = @("*"),
-    [string[]]$Architectures = @("x64", "arm64", "arm32")
+    [string[]]$Architectures = @("x64", "arm64", "arm32"),
+    [string[]]$Tags = @("latest"),
+    [string]$Version = "",
+    [string]$InformationalVersion = "",
+    [string]$DigestOutputDir = "",
+    [string]$DotnetChannel = "11.0",
+    [string]$ZigVersion = "0.17.1",
+    [int]$JavaMajorVersion = 21,
+    [string]$BellSoftArm32Version = "21.0.13.1+5",
+    [int]$PostgresClientMajorVersion = 19,
+    [switch]$UseGhaCache,
+    [switch]$SkipLoginCheck
 )
 
 $InformationPreference = 'Continue'
@@ -132,18 +143,18 @@ function Ensure-JavaHostCache {
     } | Select-Object -Unique
 
     foreach ($targetArch in $targetArchs) {
-        $tarPath = Join-Path $cacheDir "jre21-$targetArch.tar.gz"
+        $tarPath = Join-Path $cacheDir "jre${JavaMajorVersion}-$targetArch.tar.gz"
         $url = switch ($targetArch) {
-            "amd64" { "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jre/hotspot/normal/eclipse" }
-            "arm64" { "https://api.adoptium.net/v3/binary/latest/21/ga/linux/aarch64/jre/hotspot/normal/eclipse" }
-            "arm" { "https://download.bell-sw.com/java/21.0.12.1+1/bellsoft-jdk21.0.12.1+1-linux-arm32-vfp-hflt.tar.gz" }
+            "amd64" { "https://api.adoptium.net/v3/binary/latest/$JavaMajorVersion/ga/linux/x64/jre/hotspot/normal/eclipse" }
+            "arm64" { "https://api.adoptium.net/v3/binary/latest/$JavaMajorVersion/ga/linux/aarch64/jre/hotspot/normal/eclipse" }
+            "arm" { "https://download.bell-sw.com/java/$BellSoftArm32Version/bellsoft-jdk$BellSoftArm32Version-linux-arm32-vfp-hflt.tar.gz" }
             default {
-                Write-Error "Unsupported architecture for Java 21: $targetArch"
+                Write-Error "Unsupported architecture for Java ${JavaMajorVersion}: $targetArch"
                 exit 1
             }
         }
 
-        Download-CachedFile -Url $url -DestinationPath $tarPath -Description "Java 21 JRE for $targetArch"
+        Download-CachedFile -Url $url -DestinationPath $tarPath -Description "Java $JavaMajorVersion JRE for $targetArch"
     }
 }
 
@@ -166,11 +177,11 @@ function Ensure-ZigHostCache {
         default { 'x86_64' }
     }
 
-    $zigFile = "zig-$zigArch-linux-0.16.0.tar.xz"
+    $zigFile = "zig-$zigArch-linux-$ZigVersion.tar.xz"
     $tarPath = Join-Path $cacheDir $zigFile
-    $url = "https://ziglang.org/download/0.16.0/$zigFile"
+    $url = "https://ziglang.org/download/$ZigVersion/$zigFile"
 
-    Download-CachedFile -Url $url -DestinationPath $tarPath -Description "Zig 0.16.0 for $zigArch"
+    Download-CachedFile -Url $url -DestinationPath $tarPath -Description "Zig $ZigVersion for $zigArch"
 }
 
 function Push-Project {
@@ -181,8 +192,13 @@ function Push-Project {
         [bool]$RequiresJava = $false,
         [bool]$RequiresPostgresClient = $false,
         [string[]]$Architectures = @("x64", "arm64", "arm32"),
+        [string[]]$Tags = $script:Tags,
+        [string]$Version = $script:Version,
+        [string]$InformationalVersion = $script:InformationalVersion,
         [string]$Username = $script:Username,
         [string]$Registry = $script:Registry,
+        [string]$DigestOutputDir = $script:DigestOutputDir,
+        [bool]$UseGhaCache = [bool]$script:UseGhaCache,
         [int]$MaxRetries = 3,
         [int]$WaitSeconds = 10
     )
@@ -203,8 +219,10 @@ function Push-Project {
         }
     }
 
-    $imageTag = if ($Registry) { "$Registry/$Username/solace-${PackageName}:latest" } else { "$Username/solace-${PackageName}:latest" }
+    $imageOwner = $Username.ToLowerInvariant()
+    $imageBase = if ($Registry) { "$Registry/$imageOwner/solace-$PackageName" } else { "$imageOwner/solace-$PackageName" }
     $dockerfilePath = $null
+    $metadataPath = $null
 
     $platforms = ($rids | ForEach-Object {
             switch ($_) {
@@ -227,12 +245,12 @@ function Push-Project {
         $javaDownloadStage = if ($RequiresJava) {
             @"
 ARG TARGETARCH
-RUN --mount=type=bind,source=.cache/docker/java,target=/var/cache/java \
+RUN --mount=type=bind,from=java-cache,target=/var/cache/java \
     case "`$TARGETARCH" in \
-        "amd64") TAR_PATH="/var/cache/java/jre21-amd64.tar.gz" ;; \
-        "arm64") TAR_PATH="/var/cache/java/jre21-arm64.tar.gz" ;; \
-        "arm")   TAR_PATH="/var/cache/java/jre21-arm.tar.gz" ;; \
-        *)       echo "Unsupported architecture for Java 21: `$TARGETARCH" && exit 1 ;; \
+        "amd64") TAR_PATH="/var/cache/java/jre${JavaMajorVersion}-amd64.tar.gz" ;; \
+        "arm64") TAR_PATH="/var/cache/java/jre${JavaMajorVersion}-arm64.tar.gz" ;; \
+        "arm")   TAR_PATH="/var/cache/java/jre${JavaMajorVersion}-arm.tar.gz" ;; \
+        *)       echo "Unsupported architecture for Java ${JavaMajorVersion}: `$TARGETARCH" && exit 1 ;; \
     esac && \
     if [ ! -s "`$TAR_PATH" ]; then \
         echo "Error: Cached Java archive missing on host: `$TAR_PATH" && exit 1; \
@@ -265,26 +283,27 @@ RUN --mount=type=cache,id=apt-cache-`$TARGETARCH,target=/var/cache/apt,sharing=l
     . /etc/os-release && \
     echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt `$VERSION_CODENAME-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
-    apt-get install -y --no-install-recommends postgresql-client-18
+    apt-get install -y --no-install-recommends postgresql-client-$PostgresClientMajorVersion
 "@
         }
         else { "" }
 
         if ($AOT) {
             $dockerfileContent = @"
-FROM --platform=`$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-preview-aot AS build
+# syntax=docker/dockerfile:1
+FROM --platform=`$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:$DotnetChannel-aot AS build
 ARG BUILDARCH
 
 RUN --mount=type=cache,id=apt-cache-`$BUILDARCH,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=apt-lists-`$BUILDARCH,target=/var/lib/apt/lists,sharing=locked \
-    --mount=type=bind,source=.cache/docker/zig,target=/var/cache/zig \
+    --mount=type=bind,from=zig-cache,target=/var/cache/zig \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache && \
     apt-get update && apt-get install -y --no-install-recommends \
     xz-utils \
     llvm \
     && ZIG_ARCH=`$(uname -m) \
-    && ZIG_FILE="zig-`$ZIG_ARCH-linux-0.16.0.tar.xz" \
+    && ZIG_FILE="zig-`$ZIG_ARCH-linux-$ZigVersion.tar.xz" \
     && ZIG_PATH="/var/cache/zig/`$ZIG_FILE" \
     && if [ ! -s "`$ZIG_PATH" ]; then \
            echo "Error: Cached Zig archive missing on host: `$ZIG_PATH" && exit 1; \
@@ -295,6 +314,7 @@ RUN --mount=type=cache,id=apt-cache-`$BUILDARCH,target=/var/cache/apt,sharing=lo
 $javaDownloadStage
 
 ENV NUGET_PACKAGES=/root/.nuget/packages
+ENV ZIG_GLOBAL_CACHE_DIR=/root/.cache/zig
 
 WORKDIR /src
 
@@ -319,17 +339,25 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
 
 COPY . .
 
+ARG APP_VERSION=""
+ARG APP_INFO_VERSION=""
+
 RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=locked \
     --mount=type=cache,id=nuget-local-share,target=/root/.local/share/NuGet,sharing=locked \
+    --mount=type=cache,id=zig-cache-`$TARGETARCH,target=/root/.cache/zig,sharing=locked \
     case "`$TARGETARCH" in \
         "amd64") ZIG_TARGET="x86_64-linux-gnu.2.34"    RID="linux-x64" ;; \
         "arm64") ZIG_TARGET="aarch64-linux-gnu.2.34"   RID="linux-arm64" ;; \
         "arm")   ZIG_TARGET="arm-linux-gnueabihf.2.34" RID="linux-arm" ;; \
         *)       ZIG_TARGET="`$TARGETARCH-linux-gnu.2.34" RID="linux-`$TARGETARCH" ;; \
     esac && \
-    printf '#!/bin/sh\nfor arg do\n  shift\n  case "`$arg" in\n    -pie|-Wl,-pie|*-pie|-fuse-ld=*|-Wl,-fuse-ld=*|*--discard-all*|*--gc-sections*|*--icf*|--target=*)\n      ;;\n    *)\n      set -- "`$@" "`$arg"\n      ;;\n  esac\ndone\nexec zig cc -target %s "`$@"\n' "`$ZIG_TARGET" > /tmp/zig-cc && \
+    printf '#!/bin/sh\nfor arg do\n  shift\n  case "`$arg" in\n    -pie|-Wl,-pie|-fuse-ld=*|-Wl,-fuse-ld=*|*--discard-all*|*--gc-sections*|*--icf*|--target=*)\n      ;;\n    *)\n      set -- "`$@" "`$arg"\n      ;;\n  esac\ndone\nexec zig cc -target %s "`$@"\n' "`$ZIG_TARGET" > /tmp/zig-cc && \
     chmod +x /tmp/zig-cc && \
+    VERSION_ARGS="" && \
+    if [ -n "`$APP_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:Version=`$APP_VERSION"; fi && \
+    if [ -n "`$APP_INFO_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:InformationalVersion=`$APP_INFO_VERSION"; fi && \
     dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore \
+        `$VERSION_ARGS \
         /p:PublishAot=true \
         /p:CppCompilerAndLinker=/tmp/zig-cc \
         /p:LinkerFlavor=lld \
@@ -349,8 +377,7 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
         /p:EFScaffoldModelStage=None \
         -o /app/publish
 
-# todo: update to non preview when released
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-preview-resolute-chiseled AS final
+FROM mcr.microsoft.com/dotnet/runtime-deps:$DotnetChannel-resolute-chiseled AS final
 $postgresFinalStage
 $javaFinalStage
 WORKDIR /app
@@ -360,7 +387,8 @@ ENTRYPOINT ["./$executableName"]
         }
         else {
             $dockerfileContent = @"
-FROM --platform=`$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-preview AS build
+# syntax=docker/dockerfile:1
+FROM --platform=`$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:$DotnetChannel AS build
 
 $javaDownloadStage
 
@@ -386,6 +414,8 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
 COPY . .
 
 ARG TARGETARCH
+ARG APP_VERSION=""
+ARG APP_INFO_VERSION=""
 
 RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=locked \
     --mount=type=cache,id=nuget-local-share,target=/root/.local/share/NuGet,sharing=locked \
@@ -395,7 +425,11 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
         "arm")   RID="linux-arm" ;; \
         *)       RID="linux-`$TARGETARCH" ;; \
     esac && \
+    VERSION_ARGS="" && \
+    if [ -n "`$APP_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:Version=`$APP_VERSION"; fi && \
+    if [ -n "`$APP_INFO_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:InformationalVersion=`$APP_INFO_VERSION"; fi && \
     dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore -o /app/publish \
+        `$VERSION_ARGS \
         /p:DebuggerSupport=false \
         /p:EnableUnsafeBinaryFormatterSerialization=false \
         /p:EnableUnsafeUTF7Encoding=false \
@@ -407,9 +441,8 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
         /p:EFPrecompileQueriesStage=None \
         /p:EFScaffoldModelStage=None
 
-# todo: update to non preview when released
-# since all components have a health check implemented using asp, aspnet is reuqired instead of runtime
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-preview AS final
+# since all components have a health check implemented using asp, aspnet is required instead of runtime
+FROM mcr.microsoft.com/dotnet/aspnet:$DotnetChannel AS final
 $postgresFinalStage
 $javaFinalStage
 WORKDIR /app
@@ -432,10 +465,51 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
             }
 
             if ($useCustomDockerfile) {
-                docker buildx build --platform $platforms --provenance=false --sbom=false -f $dockerfilePath -t $imageTag --push .
+                if (-not $metadataPath) {
+                    $metadataPath = [System.IO.Path]::GetTempFileName()
+                }
+                $buildxArgs = @(
+                    "buildx", "build",
+                    "--platform", $platforms,
+                    "--provenance=false",
+                    "--sbom=false",
+                    "--metadata-file", $metadataPath,
+                    "-f", $dockerfilePath
+                )
+
+                if ($AOT) {
+                    $buildxArgs += @("--build-context", "zig-cache=$(Join-Path $repoRoot '.cache' 'docker' 'zig')")
+                }
+
+                if ($RequiresJava) {
+                    $buildxArgs += @("--build-context", "java-cache=$(Join-Path $repoRoot '.cache' 'docker' 'java')")
+                }
+
+                if (-not [string]::IsNullOrWhiteSpace($Version)) {
+                    $buildxArgs += @("--build-arg", "APP_VERSION=$Version")
+                }
+
+                if (-not [string]::IsNullOrWhiteSpace($InformationalVersion)) {
+                    $buildxArgs += @("--build-arg", "APP_INFO_VERSION=$InformationalVersion")
+                }
+
+                foreach ($tag in $Tags) {
+                    $buildxArgs += @("-t", "${imageBase}:${tag}")
+                }
+
+                if ($UseGhaCache) {
+                    $buildxArgs += @(
+                        "--cache-from", "type=gha,scope=solace-$PackageName",
+                        "--cache-to", "type=gha,mode=max,scope=solace-$PackageName"
+                    )
+                }
+
+                $buildxArgs += @("--push", ".")
+                & docker @buildxArgs
             }
             else {
                 $ridsJoined = $rids -join ';'
+                $tagsJoined = $Tags -join ';'
                 $arguments = @(
                     "publish", "src/$ProjectName/$ProjectName.csproj",
                     "-c", "Release",
@@ -452,16 +526,63 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                     "/p:EFScaffoldModelStage=None",
                     "/t:PublishContainer",
                     "-p:ContainerRegistry=$Registry",
-                    "-p:ContainerRepository=$Username/solace-$PackageName",
-                    "-p:ContainerImageTag=latest",
+                    "-p:ContainerRepository=$imageOwner/solace-$PackageName",
+                    "-p:ContainerImageTags=`"$tagsJoined`"",
                     "-p:ContainerRuntimeIdentifiers=`"$ridsJoined`"",
                     "-p:ContainerRepositoryInsecure=true"
                 )
+                if (-not [string]::IsNullOrWhiteSpace($Version)) {
+                    $arguments += "/p:Version=$Version"
+                }
+                if (-not [string]::IsNullOrWhiteSpace($InformationalVersion)) {
+                    $arguments += "/p:InformationalVersion=$InformationalVersion"
+                }
                 dotnet @arguments
             }
 
             if ($LASTEXITCODE -eq 0) {
                 Write-Host "Successfully published $ProjectName!" -ForegroundColor Green
+
+                if (-not [string]::IsNullOrWhiteSpace($DigestOutputDir)) {
+                    $digest = $null
+                    if ($metadataPath -and (Test-Path $metadataPath)) {
+                        try {
+                            $meta = Get-Content -Path $metadataPath -Raw | ConvertFrom-Json
+                            $digest = $meta.'containerimage.digest'
+                        }
+                        catch {
+                            Write-Warning "Could not parse buildx metadata file for ${ProjectName}: $_"
+                        }
+                    }
+
+                    if ([string]::IsNullOrWhiteSpace($digest)) {
+                        $primaryRef = "${imageBase}:$($Tags[0])"
+                        $rawDigest = (& docker buildx imagetools inspect $primaryRef --format '{{json .Manifest.Digest}}' 2>$null)
+                        if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($rawDigest)) {
+                            $digest = ($rawDigest | Out-String).Trim().Trim('"')
+                        }
+                    }
+
+                    if (-not [string]::IsNullOrWhiteSpace($digest)) {
+                        if (-not (Test-Path $DigestOutputDir)) {
+                            New-Item -ItemType Directory -Path $DigestOutputDir -Force | Out-Null
+                        }
+
+                        $digestRecord = [ordered]@{
+                            packageName = $PackageName
+                            image       = "${imageBase}@${digest}"
+                            digest      = $digest
+                        }
+                        $digestFile = Join-Path $DigestOutputDir "digest-$PackageName.json"
+                        $digestRecord | ConvertTo-Json | Set-Content -Path $digestFile -Encoding UTF8
+                        Write-Information "Wrote digest for $PackageName -> $digestFile ($digest)"
+                    }
+                    else {
+                        Write-Error "Could not determine pushed digest for $ProjectName."
+                        exit 1
+                    }
+                }
+
                 return
             }
 
@@ -478,34 +599,40 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
         if ($dockerfilePath -and (Test-Path $dockerfilePath)) {
             Remove-Item $dockerfilePath -ErrorAction SilentlyContinue
         }
+        if ($metadataPath -and (Test-Path $metadataPath)) {
+            Remove-Item $metadataPath -ErrorAction SilentlyContinue
+        }
     }
 }
 
-Write-Information "Checking existing Docker authentication for $Registry..."
-$isLoggedIn = CheckDockerRegistryLogin -Registry $Registry
+if (-not $SkipLoginCheck) {
+    Write-Information "Checking existing Docker authentication for $Registry..."
+    $isLoggedIn = CheckDockerRegistryLogin -Registry $Registry
 
-if ($isLoggedIn) {
-    Write-Host "Already authenticated to $Registry. No action needed." -ForegroundColor Cyan
-}
-else {
-    Write-Information "Active session not found or invalid."
-    DockerRegistryLogin -Registry $Registry -Username $Username
+    if ($isLoggedIn) {
+        Write-Host "Already authenticated to $Registry. No action needed." -ForegroundColor Cyan
+    }
+    else {
+        Write-Information "Active session not found or invalid."
+        DockerRegistryLogin -Registry $Registry -Username $Username
+    }
 }
 
-$projectList = @(
-    [pscustomobject]@{ProjectName = 'Solace.EventBus.Server'; PackageName = 'event-bus'; AOT = $true; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.ObjectStore.Server'; PackageName = 'object-store'; AOT = $true; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.Buildplate.ServerSetup'; PackageName = 'buildplate-server-setup'; AOT = $true; RequiresJava = $true; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.Buildplate.Updater'; PackageName = 'buildplate-updater'; AOT = $true; RequiresJava = $true; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.Buildplate.Launcher'; PackageName = 'buildplate-launcher'; AOT = $true; RequiresJava = $true; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.ApiServer'; PackageName = 'api-server'; AOT = $false; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.Cdn'; PackageName = 'cdn'; AOT = $false; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.AuthServer'; PackageName = 'auth-server'; AOT = $false; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.Locator'; PackageName = 'locator'; AOT = $true; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.TappablesGenerator'; PackageName = 'tappable-generator'; AOT = $true; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.TileRenderer'; PackageName = 'tile-renderer'; AOT = $true; RequiresJava = $false; RequiresPostgresClient = $false }
-    [pscustomobject]@{ProjectName = 'Solace.WebPortal'; PackageName = 'web-portal'; AOT = $false; RequiresJava = $false; RequiresPostgresClient = $true }
-)
+$imagesManifestPath = Join-Path $PSScriptRoot "images.json"
+if (-not (Test-Path $imagesManifestPath)) {
+    Write-Error "Image manifest not found: $imagesManifestPath"
+    exit 1
+}
+
+$projectList = (Get-Content -Path $imagesManifestPath -Raw | ConvertFrom-Json) | ForEach-Object {
+    [pscustomobject]@{
+        ProjectName = [string]$_.projectName
+        PackageName = [string]$_.packageName
+        AOT = [bool]$_.aot
+        RequiresJava = [bool]$_.requiresJava
+        RequiresPostgresClient = [bool]$_.requiresPostgresClient
+    }
+}
 
 $selectedProjects = $projectList | Where-Object {
     $item = $_
@@ -519,6 +646,10 @@ $selectedProjects = $projectList | Where-Object {
     $matched
 }
 
+if (-not [string]::IsNullOrWhiteSpace($DigestOutputDir)) {
+    $DigestOutputDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DigestOutputDir)
+}
+
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $repoRoot
 
@@ -530,11 +661,6 @@ try {
 
     $requiresJava = ($selectedProjects | Where-Object { $_.RequiresJava }).Count -gt 0
     $requiresAot = ($selectedProjects | Where-Object { $_.AOT }).Count -gt 0
-
-    $javaCacheDir = Join-Path $repoRoot ".cache" "docker" "java"
-    $zigCacheDir = Join-Path $repoRoot ".cache" "docker" "zig"
-    if (-not (Test-Path $javaCacheDir)) { New-Item -ItemType Directory -Path $javaCacheDir -Force | Out-Null }
-    if (-not (Test-Path $zigCacheDir)) { New-Item -ItemType Directory -Path $zigCacheDir -Force | Out-Null }
 
     if ($requiresJava) {
         Ensure-JavaHostCache -Architectures $Architectures -RepoRoot $repoRoot
