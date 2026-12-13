@@ -15,8 +15,6 @@ public sealed class Resourcepacks
         GenoaDirectory = Path.Combine(dir, "genoa");
         GenoaCacheDirectory = Path.Combine(dir, "genoa_cache");
 
-        Directory.CreateDirectory(GenoaCacheDirectory);
-
         if (Directory.Exists(GenoaDirectory))
         {
             var files = Directory.GetFiles(GenoaDirectory, "*", SearchOption.TopDirectoryOnly);

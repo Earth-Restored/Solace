@@ -583,6 +583,7 @@ internal static class SetupCommand
             "dataprotection-keys",
             "certs",
             "certs/web-portal",
+            "staticdata/resourcepacks/genoa_cache",
             "staticdata/server_template_dir",
             "staticdata/server_template_dir/mods",
         };
@@ -604,6 +605,7 @@ internal static class SetupCommand
             TrySetUnixMode(Path.Combine(workingDirectory, "data"), rwDir);
             TrySetUnixMode(Path.Combine(workingDirectory, "data", "object_store"), rwDir);
             TrySetUnixMode(Path.Combine(workingDirectory, "dataprotection-keys"), rwDir);
+            TrySetUnixMode(Path.Combine(workingDirectory, "staticdata", "resourcepacks", "genoa_cache"), rwDir);
             TrySetUnixMode(Path.Combine(workingDirectory, "staticdata", "server_template_dir"), rwDir);
             TrySetUnixMode(Path.Combine(workingDirectory, "staticdata", "server_template_dir", "mods"), rwDir);
             TrySetUnixMode(Path.Combine(workingDirectory, "certs"), roDir);

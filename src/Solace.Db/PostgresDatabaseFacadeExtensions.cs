@@ -1,4 +1,5 @@
 using System.Data;
+using System.Net.Sockets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -9,6 +10,7 @@ namespace Solace.Db;
 public static class PostgresDatabaseFacadeExtensions
 {
     private const long MigrationLockKey = 8127391104;
+    private const int MaxConnectRetries = 20;
 
     extension(DatabaseFacade database)
     {
@@ -20,24 +22,29 @@ public static class PostgresDatabaseFacadeExtensions
             }
 
             var databaseCreator = database.GetService<IRelationalDatabaseCreator>();
-            if (!await databaseCreator.ExistsAsync(cancellationToken))
+            await ExecuteWithConnectRetryAsync(async ct =>
             {
-                try
+                if (!await databaseCreator.ExistsAsync(ct))
                 {
-                    await databaseCreator.CreateAsync(cancellationToken);
+                    try
+                    {
+                        await databaseCreator.CreateAsync(ct);
+                    }
+                    catch (PostgresException exception) when (exception.SqlState is "42P04")
+                    {
+                        // duplicate database, ignore
+                    }
                 }
-                catch (PostgresException exception) when (exception.SqlState is "42P04")
-                {
-                    // duplicate database, ignore
-                }
-            }
+            }, cancellationToken);
 
             var connection = database.GetDbConnection();
             var wasClosed = connection.State is ConnectionState.Closed;
 
             if (wasClosed)
             {
-                await connection.OpenAsync(cancellationToken);
+                await ExecuteWithConnectRetryAsync(
+                    ct => connection.OpenAsync(ct),
+                    cancellationToken);
             }
 
             try
@@ -81,5 +88,42 @@ public static class PostgresDatabaseFacadeExtensions
                 }
             }
         }
+    }
+
+    private static async Task ExecuteWithConnectRetryAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken)
+    {
+        var delay = TimeSpan.FromMilliseconds(500);
+        var maxDelay = TimeSpan.FromSeconds(3);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await action(cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (attempt < MaxConnectRetries && IsTransientConnectException(exception))
+            {
+                await Task.Delay(delay, cancellationToken);
+                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, maxDelay.Ticks));
+            }
+        }
+    }
+
+    private static bool IsTransientConnectException(Exception exception)
+    {
+        if (exception is PostgresException pgEx)
+        {
+            // 57P03: cannot_connect_now (database system is starting up)
+            return pgEx.SqlState is "57P03" || pgEx.IsTransient;
+        }
+
+        if (exception is NpgsqlException npgsqlEx)
+        {
+            return npgsqlEx.IsTransient ||
+                   npgsqlEx.InnerException is SocketException or IOException or TimeoutException;
+        }
+
+        return exception is SocketException or TimeoutException;
     }
 }

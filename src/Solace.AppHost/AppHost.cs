@@ -16,11 +16,32 @@ builder.AddDockerComposeEnvironment("solace-prod")
     .WithProperties(env =>
     {
         env.DashboardEnabled = false;
+    })
+    .ConfigureComposeFile(composeFile =>
+    {
+        foreach (var service in composeFile.Services.Values)
+        {
+            if (service.DependsOn.TryGetValue("postgres", out var postgresDep))
+            {
+                postgresDep.Condition = "service_healthy";
+            }
+        }
     });
 
 var postgres = builder.AddPostgres("postgres")
     .WithArgs("-c", "max_connections=500")
-    .WithPgAdmin();
+    .WithPgAdmin()
+    .PublishAsDockerComposeService((resource, service) =>
+    {
+        service.Healthcheck = new Aspire.Hosting.Docker.Resources.ServiceNodes.Healthcheck
+        {
+            Test = ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"],
+            Interval = "2s",
+            Timeout = "5s",
+            Retries = 15,
+            StartPeriod = "5s",
+        };
+    });
 
 if (builder.Configuration.GetValue("UseVolumes", true))
 {
@@ -234,7 +255,7 @@ apiServer
             Type = "bind",
             Source = staticDataPath,
             Target = "/app/static-data",
-            ReadOnly = true,
+            ReadOnly = false,
         });
 
         service.Environment["StaticDataPath"] = "/app/static-data";
