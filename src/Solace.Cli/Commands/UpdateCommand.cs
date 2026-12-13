@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Solace.Cli.Models;
 using Solace.Cli.Services;
 using Spectre.Console;
 
@@ -62,19 +63,41 @@ internal static class UpdateCommand
 
         if (targetRelease is null)
         {
-            AnsiConsole.MarkupLine("[bold red]Could not find a matching release on GitHub.[/]");
+            if (!string.IsNullOrWhiteSpace(settings.Tag))
+            {
+                AnsiConsole.MarkupLine($"[bold red]Could not find release '{Markup.Escape(settings.Tag)}' on GitHub.[/]");
+            }
+            else
+            {
+                var channelLabel = includePrerelease ? "release or pre-release" : "stable release";
+                AnsiConsole.MarkupLine($"[bold yellow]No compatible {channelLabel} (>= 1.0.0) with assets for [cyan]{Markup.Escape(UpdateService.GetCurrentRid())}[/] is available yet.[/]");
+                if (!includePrerelease)
+                {
+                    AnsiConsole.MarkupLine("[grey]Tip: pass --prerelease to check pre-releases.[/]");
+                }
+            }
+
+            return 1;
+        }
+
+        if (SemVer.TryParse(targetRelease.TagName, out var targetVersion) && !targetVersion.IsCliCompatible)
+        {
+            AnsiConsole.MarkupLine($"[bold red]Release '{Markup.Escape(targetRelease.TagName)}' is a legacy pre-1.0 release and is not compatible with the Solace CLI.[/]");
             return 1;
         }
 
         var currentVersion = installed?.Version ?? "unknown";
         var isSameVersion = string.Equals(currentVersion, targetRelease.TagName, StringComparison.OrdinalIgnoreCase);
+        var isDowngrade = SemVer.TryParse(currentVersion, out var installedVersion) &&
+            SemVer.TryParse(targetRelease.TagName, out var parsedTargetVersion) &&
+            parsedTargetVersion.CompareTo(installedVersion) < 0;
 
         AnsiConsole.MarkupLine($"Installed version: [cyan]{Markup.Escape(currentVersion)}[/]");
         AnsiConsole.MarkupLine($"Target release:    [bold green]{Markup.Escape(targetRelease.TagName)}[/]{(targetRelease.Prerelease ? " [yellow](pre-release)[/]" : "")}");
 
         if (settings.CheckOnly)
         {
-            if (isSameVersion)
+            if (isSameVersion || isDowngrade)
             {
                 AnsiConsole.MarkupLine("[green]You are already up to date.[/]");
             }
@@ -90,6 +113,14 @@ internal static class UpdateCommand
         {
             AnsiConsole.MarkupLine("[green]You are already on the latest version.[/]");
             if (!settings.AutoConfirm && !AnsiConsole.Confirm("Re-install this release anyway?", defaultValue: false))
+            {
+                return 0;
+            }
+        }
+        else if (isDowngrade)
+        {
+            AnsiConsole.MarkupLine($"[bold yellow]Warning:[/] [cyan]{Markup.Escape(targetRelease.TagName)}[/] is older than your installed version [cyan]{Markup.Escape(currentVersion)}[/].");
+            if (!settings.AutoConfirm && !AnsiConsole.Confirm("Downgrade anyway?", defaultValue: false))
             {
                 return 0;
             }

@@ -182,13 +182,40 @@ internal static class UpdateService
             }
         }
 
-        if (cache?.LatestTag is not null &&
-            !string.Equals(cache.LatestTag, installed.Version, StringComparison.OrdinalIgnoreCase))
+        if (cache?.LatestTag is not null && IsNewerVersion(cache.LatestTag, installed.Version))
         {
             return cache.LatestTag;
         }
 
         return null;
+    }
+
+    public static string GetExpectedAssetName(string tagName)
+    {
+        var rid = GetCurrentRid();
+        var extension = rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase) ? "zip" : "tar.gz";
+        return $"solace-{tagName}-{rid}.{extension}";
+    }
+
+    public static bool HasMatchingPlatformAsset(GitHubRelease release)
+    {
+        var expectedAssetName = GetExpectedAssetName(release.TagName);
+        return release.Assets.Any(a => string.Equals(a.Name, expectedAssetName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool IsNewerVersion(string candidateTag, string installedVersion)
+    {
+        if (!SemVer.TryParse(candidateTag, out var candidateVer) || !candidateVer.IsCliCompatible)
+        {
+            return false;
+        }
+
+        if (SemVer.TryParse(installedVersion, out var installedVer))
+        {
+            return candidateVer.CompareTo(installedVer) > 0;
+        }
+
+        return !string.Equals(candidateTag, installedVersion, StringComparison.OrdinalIgnoreCase);
     }
 
     public static async Task<GitHubRelease?> FetchTargetReleaseAsync(bool includePrerelease, string? specificTag, CancellationToken cancellationToken = default)
@@ -208,20 +235,7 @@ internal static class UpdateService
             return await JsonSerializer.DeserializeAsync(stream, CliJsonContext.Default.GitHubRelease, cancellationToken);
         }
 
-        if (!includePrerelease)
-        {
-            var url = $"https://api.github.com/repos/{GitHubRepo}/releases/latest";
-            using var res = await http.GetAsync(url, cancellationToken);
-            if (!res.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            await using var stream = await res.Content.ReadAsStreamAsync(cancellationToken);
-            return await JsonSerializer.DeserializeAsync(stream, CliJsonContext.Default.GitHubRelease, cancellationToken);
-        }
-
-        var listUrl = $"https://api.github.com/repos/{GitHubRepo}/releases?per_page=10";
+        var listUrl = $"https://api.github.com/repos/{GitHubRepo}/releases?per_page=30";
         using var listRes = await http.GetAsync(listUrl, cancellationToken);
         if (!listRes.IsSuccessStatusCode)
         {
@@ -230,14 +244,46 @@ internal static class UpdateService
 
         await using var listStream = await listRes.Content.ReadAsStreamAsync(cancellationToken);
         var releases = await JsonSerializer.DeserializeAsync(listStream, CliJsonContext.Default.ListGitHubRelease, cancellationToken);
-        return releases?.FirstOrDefault(r => !r.Draft);
+        if (releases is null)
+        {
+            return null;
+        }
+
+        GitHubRelease? bestRelease = null;
+        SemVer bestVersion = default;
+
+        foreach (var release in releases)
+        {
+            if (release.Draft || (release.Prerelease && !includePrerelease))
+            {
+                continue;
+            }
+
+            if (!SemVer.TryParse(release.TagName, out var version) || !version.IsCliCompatible)
+            {
+                continue;
+            }
+
+            if (!HasMatchingPlatformAsset(release))
+            {
+                continue;
+            }
+
+            if (bestRelease is null || version.CompareTo(bestVersion) > 0)
+            {
+                bestRelease = release;
+                bestVersion = version;
+            }
+        }
+
+        return bestRelease;
     }
 
     public static async Task<bool> DownloadAndApplyReleaseAsync(string workingDirectory, GitHubRelease release, ReleaseManifest? installedManifest, CancellationToken cancellationToken = default)
     {
         var rid = GetCurrentRid();
         var extension = rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase) ? "zip" : "tar.gz";
-        var expectedAssetName = $"solace-{release.TagName}-{rid}.{extension}";
+        var expectedAssetName = GetExpectedAssetName(release.TagName);
 
         var asset = release.Assets.FirstOrDefault(a => string.Equals(a.Name, expectedAssetName, StringComparison.OrdinalIgnoreCase));
         if (asset is null)
