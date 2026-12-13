@@ -13,15 +13,15 @@ using Solace.Db.Earth;
 namespace Solace.Db.Earth.Migrations;
 
 [DbContext(typeof(EarthDbContext))]
-[Migration("20261111122311_AddSeasons")]
-partial class _20261111122311_AddSeasons
+[Migration("20261213182022_InitialMigration")]
+partial class _20261213182022_InitialMigration
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0-rc.1.26425.128")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -31,6 +31,18 @@ partial class _20261111122311_AddSeasons
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
+
+                b.Property<int>("Category")
+                    .HasColumnType("integer");
+
+                b.Property<string>("CategoryKey")
+                    .HasColumnType("text");
+
+                b.Property<int>("Duration")
+                    .HasColumnType("integer");
+
+                b.Property<bool>("IsEnabled")
+                    .HasColumnType("boolean");
 
                 b.Property<bool>("IsFinalSeasonChallenge")
                     .HasColumnType("boolean");
@@ -60,9 +72,14 @@ partial class _20261111122311_AddSeasons
                 b.Property<int>("TotalThreshold")
                     .HasColumnType("integer");
 
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
+
                 b.HasKey("Id");
 
                 b.HasIndex("SeasonId");
+
+                b.HasIndex("Type", "IsEnabled");
 
                 b.ToTable("Challenges");
             });
@@ -133,20 +150,16 @@ partial class _20261111122311_AddSeasons
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
-                b.Property<DateTimeOffset>("EndDate")
+                b.Property<DateTimeOffset?>("EndDate")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean");
 
-                b.Property<string>("Key")
-                    .IsRequired()
-                    .HasColumnType("text");
-
                 b.Property<int>("SeasonNumber")
                     .HasColumnType("integer");
 
-                b.Property<DateTimeOffset>("StartDate")
+                b.Property<DateTimeOffset?>("StartDate")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<int>("Version")
@@ -156,7 +169,7 @@ partial class _20261111122311_AddSeasons
 
                 b.HasIndex("IsActive");
 
-                b.HasIndex("Key")
+                b.HasIndex("SeasonNumber")
                     .IsUnique();
 
                 b.ToTable("Seasons");
@@ -607,6 +620,61 @@ partial class _20261111122311_AddSeasons
                 b.HasKey("Id");
 
                 b.ToTable("ProfileVersions");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.ResourcePacks.ResourcePackAssetEF", b =>
+            {
+                b.Property<string>("Path")
+                    .HasColumnType("text");
+
+                b.Property<byte[]>("Data")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.HasKey("Path");
+
+                b.ToTable("ResourcePackAssets");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.ResourcePacks.ResourcePackTranslationEF", b =>
+            {
+                b.Property<string>("Language")
+                    .HasColumnType("text");
+
+                b.Property<string>("Key")
+                    .HasColumnType("text");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Language", "Key");
+
+                b.ToTable("ResourcePackTranslations");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.ResourcePacks.SynthesizedResourcePackEF", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<int>("BuildNumber")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ContentHash")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("VersionString")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BuildNumber");
+
+                b.ToTable("SynthesizedResourcePacks");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.SeedingHistory", b =>
