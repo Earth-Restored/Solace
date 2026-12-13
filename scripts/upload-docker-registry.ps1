@@ -13,7 +13,7 @@ param(
     [string]$ZigVersion = "0.17.1",
     [int]$JavaMajorVersion = 21,
     [string]$BellSoftArm32Version = "21.0.13.1+5",
-    [int]$PostgresClientMajorVersion = 19,
+    [int]$PostgresClientMajorVersion = 18,
     [switch]$UseGhaCache,
     [switch]$SkipLoginCheck
 )
@@ -279,13 +279,18 @@ RUN --mount=type=cache,id=apt-cache-`$TARGETARCH,target=/var/cache/apt,sharing=l
     --mount=type=cache,id=apt-lists-`$TARGETARCH,target=/var/lib/apt/lists,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache && \
-    apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg && \
-    install -d /etc/apt/keyrings && \
-    curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg && \
-    . /etc/os-release && \
-    echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt `$VERSION_CODENAME-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
-    apt-get install -y --no-install-recommends postgresql-client-$PostgresClientMajorVersion
+    if apt-cache show postgresql-client-$PostgresClientMajorVersion >/dev/null 2>&1; then \
+        apt-get install -y --no-install-recommends postgresql-client-$PostgresClientMajorVersion; \
+    else \
+        apt-get install -y --no-install-recommends ca-certificates curl gnupg && \
+        install -d /etc/apt/keyrings && \
+        curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg && \
+        . /etc/os-release && \
+        echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt `$VERSION_CODENAME-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
+        apt-get update && \
+        apt-get install -y --no-install-recommends postgresql-client-$PostgresClientMajorVersion; \
+    fi
 "@
         }
         else { "" }
