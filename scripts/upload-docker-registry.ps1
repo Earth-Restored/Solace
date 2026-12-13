@@ -7,6 +7,7 @@ param(
     [string[]]$Tags = @("latest"),
     [string]$Version = "",
     [string]$InformationalVersion = "",
+    [string]$SourceUrl = "",
     [string]$DigestOutputDir = "",
     [string]$DotnetChannel = "11.0",
     [string]$ZigVersion = "0.17.1",
@@ -195,6 +196,7 @@ function Push-Project {
         [string[]]$Tags = $script:Tags,
         [string]$Version = $script:Version,
         [string]$InformationalVersion = $script:InformationalVersion,
+        [string]$SourceUrl = $script:SourceUrl,
         [string]$Username = $script:Username,
         [string]$Registry = $script:Registry,
         [string]$DigestOutputDir = $script:DigestOutputDir,
@@ -288,6 +290,11 @@ RUN --mount=type=cache,id=apt-cache-`$TARGETARCH,target=/var/cache/apt,sharing=l
         }
         else { "" }
 
+        $sourceLabelStage = if (-not [string]::IsNullOrWhiteSpace($SourceUrl)) {
+            "LABEL org.opencontainers.image.source=`"$SourceUrl`""
+        }
+        else { "" }
+
         if ($AOT) {
             $dockerfileContent = @"
 # syntax=docker/dockerfile:1
@@ -378,6 +385,7 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
         -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:$DotnetChannel-resolute-chiseled AS final
+$sourceLabelStage
 $postgresFinalStage
 $javaFinalStage
 WORKDIR /app
@@ -443,6 +451,7 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
 
 # since all components have a health check implemented using asp, aspnet is required instead of runtime
 FROM mcr.microsoft.com/dotnet/aspnet:$DotnetChannel AS final
+$sourceLabelStage
 $postgresFinalStage
 $javaFinalStage
 WORKDIR /app
@@ -477,7 +486,12 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                     "-f", $dockerfilePath
                 )
 
-                if ($AOT) {
+                $sourceLabelStage = if (-not [string]::IsNullOrWhiteSpace($SourceUrl)) {
+            "LABEL org.opencontainers.image.source=`"$SourceUrl`""
+        }
+        else { "" }
+
+        if ($AOT) {
                     $buildxArgs += @("--build-context", "zig-cache=$(Join-Path $repoRoot '.cache' 'docker' 'zig')")
                 }
 

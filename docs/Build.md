@@ -58,7 +58,7 @@
 4. Publish `Solace.Cli` (Native AOT) and `Solace.Db.Migrator` (self-contained trimmed) for your target RID:
    ```bash
    dotnet publish src/Solace.Cli/Solace.Cli.csproj -c Release -r linux-x64 /p:PublishAot=true -o ./aspire-output
-   dotnet publish src/Solace.Db.Migrator/Solace.Db.Migrator.csproj -c Release -r linux-x64 --self-contained true -o ./aspire-output/migrator
+   dotnet publish src/Solace.Db.Migrator/Solace.Db.Migrator.csproj -c Release -r linux-x64 --self-contained true /p:EFCoreCompileQueries=false /p:EFCorePrecompileQueries=false /p:EFPrecompileQueriesStage=None /p:EFScaffoldModelStage=None -o ./aspire-output/migrator
    ```
 5. Export clean `staticdata/` (excluding local runtime files):
    ```bash

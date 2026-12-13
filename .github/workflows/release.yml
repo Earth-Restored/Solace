@@ -42,6 +42,7 @@ jobs:
       channel: ${{ steps.meta.outputs.channel }}
       image_tags: ${{ steps.meta.outputs.image_tags }}
       architectures: ${{ steps.meta.outputs.architectures }}
+      architectures_key: ${{ steps.meta.outputs.architectures_key }}
       owner_lower: ${{ steps.meta.outputs.owner_lower }}
       images_matrix: ${{ steps.meta.outputs.images_matrix }}
       should_upload_release: ${{ steps.meta.outputs.should_upload_release }}
@@ -120,6 +121,7 @@ jobs:
           fi
 
           IMAGES_MATRIX=$(jq -c '.' scripts/images.json)
+          ARCHITECTURES_KEY=$(printf '%s' "$ARCHITECTURES" | tr ',' '-')
 
           {
             echo "tag=$TAG"
@@ -127,6 +129,7 @@ jobs:
             echo "channel=$CHANNEL"
             echo "image_tags=$IMAGE_TAGS"
             echo "architectures=$ARCHITECTURES"
+            echo "architectures_key=$ARCHITECTURES_KEY"
             echo "owner_lower=$OWNER_LOWER"
             echo "images_matrix=$IMAGES_MATRIX"
             echo "should_upload_release=$SHOULD_UPLOAD_RELEASE"
@@ -182,17 +185,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/docker/java
-          key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java21-21.0.13.1+5-${{ needs.prepare.outputs.architectures }}
+          key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java21-21.0.13.1_5-${{ needs.prepare.outputs.architectures_key }}
 
       - name: Build and push ${{ matrix.service.packageName }}
         shell: pwsh
         env:
           OWNER_LOWER: ${{ needs.prepare.outputs.owner_lower }}
+          GITHUB_REPO: ${{ github.repository }}
           PACKAGE_NAME: ${{ matrix.service.packageName }}
           ARCHITECTURES: ${{ needs.prepare.outputs.architectures }}
           IMAGE_TAGS: ${{ needs.prepare.outputs.image_tags }}
           RELEASE_SEMVER: ${{ needs.prepare.outputs.semver }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          SDK_CONTAINER_REGISTRY_UNAME: ${{ github.actor }}
+          SDK_CONTAINER_REGISTRY_PWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $archs = $env:ARCHITECTURES.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)
           $tags = $env:IMAGE_TAGS.Split(',', [System.StringSplitOptions]::RemoveEmptyEntries)
@@ -205,6 +211,7 @@ jobs:
             -Tags $tags `
             -Version $env:RELEASE_SEMVER `
             -InformationalVersion $env:RELEASE_TAG `
+            -SourceUrl "https://github.com/$($env:GITHUB_REPO)" `
             -DigestOutputDir "./digests" `
             -UseGhaCache `
             -SkipLoginCheck
@@ -348,6 +355,10 @@ jobs:
             --self-contained true `
             /p:PublishSingleFile=true `
             /p:PublishTrimmed=true `
+            /p:EFCoreCompileQueries=false `
+            /p:EFCorePrecompileQueries=false `
+            /p:EFPrecompileQueriesStage=None `
+            /p:EFScaffoldModelStage=None `
             /p:Version="$($env:RELEASE_SEMVER)" `
             /p:InformationalVersion="$($env:RELEASE_TAG)" `
             -o "out/migrator"
