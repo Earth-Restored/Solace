@@ -471,12 +471,12 @@ jobs:
             if [[ "$RID" == win-* ]]; then
               cp "${BIN_DIR}/solace.exe" "$STAGE/solace.exe"
               cp "${BIN_DIR}/migrator/solace-migrator.exe" "$STAGE/migrator/solace-migrator.exe"
-              (cd "$STAGE" && zip -r "../dist/solace-${RELEASE_TAG}-${RID}.zip" .)
+              (cd "$STAGE" && zip -9 -r "../dist/solace-${RELEASE_TAG}-${RID}.zip" .)
             else
               cp "${BIN_DIR}/solace" "$STAGE/solace"
               cp "${BIN_DIR}/migrator/solace-migrator" "$STAGE/migrator/solace-migrator"
               chmod +x "$STAGE/solace" "$STAGE/migrator/solace-migrator"
-              tar -czf "dist/solace-${RELEASE_TAG}-${RID}.tar.gz" -C "$STAGE" .
+              tar -I 'gzip -9' -cf "dist/solace-${RELEASE_TAG}-${RID}.tar.gz" -C "$STAGE" .
             fi
           done
 
