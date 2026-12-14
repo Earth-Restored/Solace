@@ -148,7 +148,7 @@ function Ensure-JavaHostCache {
         $url = switch ($targetArch) {
             "amd64" { "https://api.adoptium.net/v3/binary/latest/$JavaMajorVersion/ga/linux/x64/jre/hotspot/normal/eclipse" }
             "arm64" { "https://api.adoptium.net/v3/binary/latest/$JavaMajorVersion/ga/linux/aarch64/jre/hotspot/normal/eclipse" }
-            "arm" { "https://download.bell-sw.com/java/$BellSoftArm32Version/bellsoft-jdk$BellSoftArm32Version-linux-arm32-vfp-hflt.tar.gz" }
+            "arm" { "https://download.bell-sw.com/java/$BellSoftArm32Version/bellsoft-jre$BellSoftArm32Version-linux-arm32-vfp-hflt.tar.gz" }
             default {
                 Write-Error "Unsupported architecture for Java ${JavaMajorVersion}: $targetArch"
                 exit 1
@@ -236,6 +236,7 @@ function Push-Project {
         }) -join ","
 
     $useCustomDockerfile = $AOT -or $RequiresJava -or $RequiresPostgresClient
+    $useAlpine = (-not $AOT) -and (-not $RequiresJava)
 
     if ($useCustomDockerfile) {
         $csprojCopyCommands = (Get-ChildItem -Path (Join-Path $repoRoot "src") -Filter "*.csproj" -Recurse |
@@ -257,8 +258,10 @@ RUN --mount=type=bind,from=java-cache,target=/var/cache/java \
     if [ ! -s "`$TAR_PATH" ]; then \
         echo "Error: Cached Java archive missing on host: `$TAR_PATH" && exit 1; \
     fi && \
-    mkdir -p /opt/java/openjdk && \
-    tar -xzf "`$TAR_PATH" -C /opt/java/openjdk --strip-components=1
+    mkdir -p /java-root/opt/java/openjdk && \
+    tar -xzf "`$TAR_PATH" -C /java-root/opt/java/openjdk --strip-components=1 && \
+    chown -Rh 0:0 /java-root/opt && \
+    find /java-root/opt -exec touch -h -d '@1700000000' {} +
 "@
         }
         else { "" }
@@ -267,13 +270,19 @@ RUN --mount=type=bind,from=java-cache,target=/var/cache/java \
             @"
 ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH="/opt/java/openjdk/bin:`${PATH}"
-COPY --from=build /opt/java/openjdk /opt/java/openjdk
+COPY --from=build /java-root/opt /opt
 "@
         }
         else { "" }
 
         $postgresFinalStage = if ($RequiresPostgresClient) {
-            @"
+            if ($useAlpine) {
+                @"
+RUN apk add --no-cache postgresql$PostgresClientMajorVersion-client
+"@
+            }
+            else {
+                @"
 ARG TARGETARCH
 RUN --mount=type=cache,id=apt-cache-`$TARGETARCH,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=apt-lists-`$TARGETARCH,target=/var/lib/apt/lists,sharing=locked \
@@ -292,6 +301,7 @@ RUN --mount=type=cache,id=apt-cache-`$TARGETARCH,target=/var/cache/apt,sharing=l
         apt-get install -y --no-install-recommends postgresql-client-$PostgresClientMajorVersion; \
     fi
 "@
+            }
         }
         else { "" }
 
@@ -371,6 +381,7 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
     dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore \
         `$VERSION_ARGS \
         /p:PublishAot=true \
+        /p:NativeDebugSymbols=false \
         /p:CppCompilerAndLinker=/tmp/zig-cc \
         /p:LinkerFlavor=lld \
         /p:ObjCopyName=llvm-objcopy \
@@ -387,7 +398,8 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
         /p:EFCorePrecompileQueries=false \
         /p:EFPrecompileQueriesStage=None \
         /p:EFScaffoldModelStage=None \
-        -o /app/publish
+        -o /app/publish && \
+    rm -f /app/publish/*.dbg /app/publish/*.pdb
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:$DotnetChannel-resolute-chiseled AS final
 $sourceLabelStage
@@ -399,6 +411,8 @@ ENTRYPOINT ["./$executableName"]
 "@
         }
         else {
+            $ridPrefix = if ($useAlpine) { "linux-musl" } else { "linux" }
+            $aspnetBaseTag = if ($useAlpine) { "$DotnetChannel-alpine" } else { "$DotnetChannel" }
             $dockerfileContent = @"
 # syntax=docker/dockerfile:1
 FROM --platform=`$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:$DotnetChannel AS build
@@ -417,10 +431,10 @@ ARG TARGETARCH
 RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=locked \
     --mount=type=cache,id=nuget-local-share,target=/root/.local/share/NuGet,sharing=locked \
     case "`$TARGETARCH" in \
-        "amd64") RID="linux-x64" ;; \
-        "arm64") RID="linux-arm64" ;; \
-        "arm")   RID="linux-arm" ;; \
-        *)       RID="linux-`$TARGETARCH" ;; \
+        "amd64") RID="$ridPrefix-x64" ;; \
+        "arm64") RID="$ridPrefix-arm64" ;; \
+        "arm")   RID="$ridPrefix-arm" ;; \
+        *)       RID="$ridPrefix-`$TARGETARCH" ;; \
     esac && \
     dotnet restore "src/$ProjectName/$ProjectName.csproj" -p:Configuration=Release -r `$RID
 
@@ -433,15 +447,15 @@ ARG APP_INFO_VERSION=""
 RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=locked \
     --mount=type=cache,id=nuget-local-share,target=/root/.local/share/NuGet,sharing=locked \
     case "`$TARGETARCH" in \
-        "amd64") RID="linux-x64" ;; \
-        "arm64") RID="linux-arm64" ;; \
-        "arm")   RID="linux-arm" ;; \
-        *)       RID="linux-`$TARGETARCH" ;; \
+        "amd64") RID="$ridPrefix-x64" ;; \
+        "arm64") RID="$ridPrefix-arm64" ;; \
+        "arm")   RID="$ridPrefix-arm" ;; \
+        *)       RID="$ridPrefix-`$TARGETARCH" ;; \
     esac && \
     VERSION_ARGS="" && \
     if [ -n "`$APP_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:Version=`$APP_VERSION"; fi && \
     if [ -n "`$APP_INFO_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:InformationalVersion=`$APP_INFO_VERSION"; fi && \
-    dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore -o /app/publish \
+    dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore --no-self-contained -o /app/publish \
         `$VERSION_ARGS \
         /p:DebuggerSupport=false \
         /p:EnableUnsafeBinaryFormatterSerialization=false \
@@ -452,10 +466,11 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
         /p:EFCoreCompileQueries=false \
         /p:EFCorePrecompileQueries=false \
         /p:EFPrecompileQueriesStage=None \
-        /p:EFScaffoldModelStage=None
+        /p:EFScaffoldModelStage=None && \
+    rm -rf /app/publish/BlazorDebugProxy
 
 # since all components have a health check implemented using asp, aspnet is required instead of runtime
-FROM mcr.microsoft.com/dotnet/aspnet:$DotnetChannel AS final
+FROM mcr.microsoft.com/dotnet/aspnet:$aspnetBaseTag AS final
 $sourceLabelStage
 $postgresFinalStage
 $javaFinalStage
@@ -491,12 +506,7 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                     "-f", $dockerfilePath
                 )
 
-                $sourceLabelStage = if (-not [string]::IsNullOrWhiteSpace($SourceUrl)) {
-            "LABEL org.opencontainers.image.source=`"$SourceUrl`""
-        }
-        else { "" }
-
-        if ($AOT) {
+                if ($AOT) {
                     $buildxArgs += @("--build-context", "zig-cache=$(Join-Path $repoRoot '.cache' 'docker' 'zig')")
                 }
 
@@ -527,7 +537,13 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                 & docker @buildxArgs
             }
             else {
-                $ridsJoined = $rids -join ';'
+                $containerRids = if ($useAlpine) {
+                    $rids | ForEach-Object { $_ -replace '^linux-', 'linux-musl-' }
+                }
+                else {
+                    $rids
+                }
+                $ridsJoined = $containerRids -join ';'
                 $tagsJoined = $Tags -join ';'
                 $arguments = @(
                     "publish", "src/$ProjectName/$ProjectName.csproj",
@@ -550,6 +566,9 @@ ENTRYPOINT ["dotnet", "$executableName.dll"]
                     "-p:ContainerRuntimeIdentifiers=`"$ridsJoined`"",
                     "-p:ContainerRepositoryInsecure=true"
                 )
+                if ($useAlpine) {
+                    $arguments += "-p:ContainerFamily=alpine"
+                }
                 if (-not [string]::IsNullOrWhiteSpace($Version)) {
                     $arguments += "/p:Version=$Version"
                 }

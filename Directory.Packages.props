@@ -15,7 +15,6 @@
     <PackageVersion Include="BitcoderCZ.Minecraft.MeshGenerator" Version="1.7.0" />
     <PackageVersion Include="BitcoderCZ.Minecraft.MeshGenerator.Gltf" Version="1.3.0" />
     <PackageVersion Include="BitcoderCZ.Utils" Version="1.4.1" />
-    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageVersion Include="Cyotek.Data.Nbt" Version="4.0.0" />
     <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
