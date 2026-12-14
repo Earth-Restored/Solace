@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Solace.Mobile.Android.Services;
 
 public sealed class MobileSettings
@@ -10,4 +12,7 @@ public sealed class MobileSettings
     public bool AcceptMinecraftEula { get; set; }
     public bool EnableBuildplates { get; set; }
     public bool OnboardingCompleted { get; set; }
+
+    [JsonConverter(typeof(JsonStringEnumConverter<UpdateChannel>))]
+    public UpdateChannel UpdateChannel { get; set; } = UpdateChannel.Stable;
 }

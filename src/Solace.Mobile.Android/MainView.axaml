@@ -69,6 +69,18 @@
 
       <ScrollViewer Grid.Row="1" Padding="16,4,16,16">
         <StackPanel Spacing="14">
+          <Border x:Name="UpdateBanner" IsVisible="False" BorderBrush="#2563EB" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock x:Name="UpdateBannerTitle" Text="Update available" FontWeight="SemiBold" />
+              <TextBlock x:Name="UpdateProgressText" IsVisible="False" FontSize="12" Opacity="0.85" TextWrapping="Wrap" />
+              <ProgressBar x:Name="UpdateProgressBar" IsVisible="False" Minimum="0" Maximum="100" Height="8" />
+              <WrapPanel Orientation="Horizontal">
+                <Button x:Name="DownloadUpdateButton" Content="Download &amp; Install" Click="OnDownloadUpdateClick" Margin="0,0,8,0" />
+                <Button x:Name="CancelUpdateButton" Content="Cancel" Click="OnCancelUpdateClick" IsVisible="False" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
           <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
             <StackPanel Spacing="12">
               <TextBlock x:Name="StatusText" Text="Status: Stopped" FontSize="15" TextWrapping="Wrap" />
@@ -124,6 +136,22 @@
               <TextBlock Text="Background Execution" FontWeight="SemiBold" />
               <TextBlock Text="Grant notification and unrestricted battery permissions so Android does not suspend the server." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
               <Button Content="Allow Background" Click="OnPermissionsClick" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Updates" FontWeight="SemiBold" />
+              <TextBlock x:Name="CurrentVersionText" Text="Installed version: 1.0.0" FontSize="12" Opacity="0.75" />
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <TextBlock Text="Channel" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" x:Name="UpdateChannelComboBox" SelectionChanged="OnUpdateChannelChanged" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="Stable" Tag="stable" />
+                  <ComboBoxItem Content="Prerelease" Tag="prerelease" />
+                </ComboBox>
+              </Grid>
+              <Button x:Name="CheckUpdatesButton" Content="Check for Updates" Click="OnCheckUpdatesClick" HorizontalAlignment="Left" />
+              <TextBlock x:Name="UpdateCheckStatusText" IsVisible="False" FontSize="12" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
 

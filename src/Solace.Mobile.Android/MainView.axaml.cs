@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,8 @@ public sealed partial class MainView : UserControl
     private string? _filesDir;
     private bool _suppressSettingsSave;
     private bool _logsDirty;
+    private AvailableUpdateInfo? _availableUpdate;
+    private Action? _cancelUpdateDownload;
 
     public MainView()
     {
@@ -67,6 +70,12 @@ public sealed partial class MainView : UserControl
         ApplyState(controller.State, controller.StatusMessage);
         _logsDirty = true;
         _logRefreshTimer.Start();
+
+        if (activity is not null)
+        {
+            CurrentVersionText.Text = $"Installed version: {AndroidUpdateService.GetInstalledVersion(activity)} ({AndroidUpdateService.GetDeviceAbi()})";
+            _ = CheckForUpdatesAsync(forceRefresh: false);
+        }
     }
 
     private void OnUnloaded(object? sender, RoutedEventArgs e)
@@ -89,6 +98,7 @@ public sealed partial class MainView : UserControl
         BuildplatesCheckBox.IsChecked = _settings.EnableBuildplates;
         SetupEulaCheckBox.IsChecked = _settings.AcceptMinecraftEula;
         SetupBuildplatesCheckBox.IsChecked = _settings.EnableBuildplates;
+        UpdateChannelComboBox.SelectedIndex = _settings.UpdateChannel is UpdateChannel.Prerelease ? 1 : 0;
     }
 
     private void ShowPanel(Control activePanel)
@@ -131,8 +141,8 @@ public sealed partial class MainView : UserControl
         StatusText.Text = $"Status: {message}";
         StartButton.IsEnabled = state is MobileServerState.Stopped or MobileServerState.Faulted;
         StopButton.IsEnabled = state is not MobileServerState.Stopped and not MobileServerState.Stopping and not MobileServerState.Faulted;
-        OpenPortalButton.IsEnabled = state == MobileServerState.Running;
-        ImportV0Button.IsEnabled = state == MobileServerState.Running;
+        OpenPortalButton.IsEnabled = state is MobileServerState.Running;
+        ImportV0Button.IsEnabled = state is MobileServerState.Running;
     }
 
     private void OnGenerateSetupPasswordClick(object? sender, RoutedEventArgs e)
@@ -165,8 +175,8 @@ public sealed partial class MainView : UserControl
                 _settings.InitialAdminPassword = enteredPassword;
             }
 
-            _settings.AcceptMinecraftEula = SetupEulaCheckBox.IsChecked == true;
-            _settings.EnableBuildplates = SetupBuildplatesCheckBox.IsChecked == true;
+            _settings.AcceptMinecraftEula = SetupEulaCheckBox.IsChecked is true;
+            _settings.EnableBuildplates = SetupBuildplatesCheckBox.IsChecked is true;
             _settings.OnboardingCompleted = true;
             MobileSettingsStore.Save(_filesDir, _settings);
 
@@ -249,10 +259,172 @@ public sealed partial class MainView : UserControl
             return;
         }
 
-        _settings.AcceptMinecraftEula = EulaCheckBox.IsChecked == true;
-        _settings.EnableBuildplates = BuildplatesCheckBox.IsChecked == true;
+        _settings.AcceptMinecraftEula = EulaCheckBox.IsChecked is true;
+        _settings.EnableBuildplates = BuildplatesCheckBox.IsChecked is true;
         MobileSettingsStore.Save(_filesDir, _settings);
     }
+
+    private void OnUpdateChannelChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSettingsSave || _settings is null || string.IsNullOrEmpty(_filesDir))
+        {
+            return;
+        }
+
+        _settings.UpdateChannel = UpdateChannelComboBox.SelectedIndex is 1
+            ? UpdateChannel.Prerelease
+            : UpdateChannel.Stable;
+        MobileSettingsStore.Save(_filesDir, _settings);
+    }
+
+    private async void OnCheckUpdatesClick(object? sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateCheckStatusText.IsVisible = true;
+        UpdateCheckStatusText.Text = "Checking GitHub Releases...";
+        try
+        {
+            await CheckForUpdatesAsync(forceRefresh: true);
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async Task CheckForUpdatesAsync(bool forceRefresh)
+    {
+        var activity = MainActivity.Current;
+        if (activity is null || _settings is null || string.IsNullOrEmpty(_filesDir))
+        {
+            return;
+        }
+
+        try
+        {
+            var update = await AndroidUpdateService.CheckForUpdateAsync(
+                activity,
+                _filesDir,
+                _settings.UpdateChannel,
+                forceRefresh,
+                CancellationToken.None);
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                _availableUpdate = update;
+                if (update is not null)
+                {
+                    UpdateBannerTitle.Text = $"Update available: {update.TagName}";
+                    UpdateBanner.IsVisible = true;
+                    if (forceRefresh)
+                    {
+                        UpdateCheckStatusText.IsVisible = true;
+                        UpdateCheckStatusText.Text = $"Found {update.TagName} ({update.ApkAssetName}). Return to Dashboard to download & install.";
+                    }
+                }
+                else
+                {
+                    UpdateBanner.IsVisible = false;
+                    if (forceRefresh)
+                    {
+                        UpdateCheckStatusText.IsVisible = true;
+                        UpdateCheckStatusText.Text = "You are up to date.";
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            if (forceRefresh)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    UpdateCheckStatusText.IsVisible = true;
+                    UpdateCheckStatusText.Text = $"Update check failed: {ex.Message}";
+                });
+            }
+        }
+    }
+
+    private async void OnDownloadUpdateClick(object? sender, RoutedEventArgs e)
+    {
+        var activity = MainActivity.Current;
+        if (activity is null || _availableUpdate is null)
+        {
+            return;
+        }
+
+        if (!activity.CanInstallPackages())
+        {
+            UpdateProgressText.IsVisible = true;
+            UpdateProgressText.Text = "Allow 'Install unknown apps' for Solace Server, then tap Download & Install again.";
+            activity.RequestInstallPackagesPermission();
+            return;
+        }
+
+        var cacheDir = activity.CacheDir?.AbsolutePath ?? _filesDir ?? Path.GetTempPath();
+        _cancelUpdateDownload?.Invoke();
+
+        using var cts = new CancellationTokenSource();
+        _cancelUpdateDownload = cts.Cancel;
+
+        DownloadUpdateButton.IsEnabled = false;
+        CancelUpdateButton.IsVisible = true;
+        UpdateProgressBar.IsVisible = true;
+        UpdateProgressBar.IsIndeterminate = true;
+        UpdateProgressBar.Value = 0;
+        UpdateProgressText.IsVisible = true;
+        UpdateProgressText.Text = "Starting download...";
+
+        try
+        {
+            var progress = new Progress<UpdateDownloadProgress>(p =>
+            {
+                if (p.Percent is { } pct)
+                {
+                    UpdateProgressBar.IsIndeterminate = false;
+                    UpdateProgressBar.Value = pct;
+                    var downloadedMb = p.BytesDownloaded / (1024.0 * 1024.0);
+                    var totalMb = (p.TotalBytes ?? 0) / (1024.0 * 1024.0);
+                    UpdateProgressText.Text = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{p.Stage} {downloadedMb:F1} / {totalMb:F1} MB ({pct:F0}%)");
+                }
+                else
+                {
+                    UpdateProgressBar.IsIndeterminate = true;
+                    UpdateProgressText.Text = p.Stage;
+                }
+            });
+
+            var apkPath = await AndroidUpdateService.DownloadAndVerifyApkAsync(
+                _availableUpdate,
+                cacheDir,
+                progress,
+                cts.Token);
+
+            activity.InstallApk(apkPath);
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateProgressText.Text = "Download cancelled.";
+        }
+        catch (Exception ex)
+        {
+            SolaceServerController.Instance.AppendLog($"[ERR] Auto-update failed: {ex.Message}");
+            UpdateProgressText.Text = $"Update failed: {ex.Message}";
+        }
+        finally
+        {
+            _cancelUpdateDownload = null;
+            DownloadUpdateButton.IsEnabled = true;
+            CancelUpdateButton.IsVisible = false;
+            UpdateProgressBar.IsIndeterminate = false;
+        }
+    }
+
+    private void OnCancelUpdateClick(object? sender, RoutedEventArgs e)
+        => _cancelUpdateDownload?.Invoke();
 
     private void OnCopyEndpointClick(object? sender, RoutedEventArgs e)
     {
@@ -341,10 +513,16 @@ public sealed partial class MainView : UserControl
         {
             if (!string.IsNullOrEmpty(pickedZip))
             {
-                try { File.Delete(pickedZip); } catch { }
+                try
+                {
+                    File.Delete(pickedZip);
+                }
+                catch
+                {
+                }
             }
 
-            ImportV0Button.IsEnabled = SolaceServerController.Instance.State == MobileServerState.Running;
+            ImportV0Button.IsEnabled = SolaceServerController.Instance.State is MobileServerState.Running;
         }
     }
 }

@@ -63,10 +63,10 @@ public sealed class MainActivity : AvaloniaMainActivity
     public bool IsBackgroundAllowed()
     {
         var notificationsGranted = !OperatingSystem.IsAndroidVersionAtLeast(33)
-            || CheckSelfPermission(Manifest.Permission.PostNotifications) == Permission.Granted;
+            || CheckSelfPermission(Manifest.Permission.PostNotifications) is Permission.Granted;
 
         var pm = GetSystemService(PowerService) as PowerManager;
-        var batteryIgnored = pm?.IsIgnoringBatteryOptimizations(PackageName) == true;
+        var batteryIgnored = pm?.IsIgnoringBatteryOptimizations(PackageName) is true;
 
         return notificationsGranted && batteryIgnored;
     }
@@ -121,6 +121,28 @@ public sealed class MainActivity : AvaloniaMainActivity
     {
         var clipboard = GetSystemService(ClipboardService) as ClipboardManager;
         clipboard?.PrimaryClip = ClipData.NewPlainText(label, text);
+    }
+
+    public bool CanInstallPackages()
+        => PackageManager?.CanRequestPackageInstalls() is true;
+
+    public void RequestInstallPackagesPermission()
+    {
+        var intent = new Intent(Settings.ActionManageUnknownAppSources);
+        intent.SetData(AndroidNetUri.Parse($"package:{PackageName}"));
+        StartActivity(intent);
+    }
+
+    public void InstallApk(string apkPath)
+    {
+        var file = new Java.IO.File(apkPath);
+        var authority = $"{PackageName}.fileprovider";
+        var contentUri = AndroidX.Core.Content.FileProvider.GetUriForFile(this, authority, file);
+
+        var intent = new Intent(Intent.ActionView);
+        intent.SetDataAndType(contentUri, "application/vnd.android.package-archive");
+        intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);
+        StartActivity(intent);
     }
 
     public Task<string?> PickBackupZipAsync()
