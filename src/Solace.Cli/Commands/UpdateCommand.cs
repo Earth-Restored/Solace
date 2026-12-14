@@ -158,7 +158,7 @@ internal static class UpdateCommand
         }
 
         AnsiConsole.MarkupLine("[cyan]Pulling updated container images...[/]");
-        var pullCode = await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["pull"], cancellationToken: cancellationToken);
+        var pullCode = await DockerComposeService.PullImagesWithRetryAsync(workingDirectory, cancellationToken);
         if (pullCode is not 0)
         {
             AnsiConsole.MarkupLine("[bold yellow]Warning:[/] `docker compose pull` exited with errors. You can retry with `solace start`.");

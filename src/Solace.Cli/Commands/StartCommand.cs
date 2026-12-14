@@ -52,6 +52,17 @@ internal static class StartCommand
             }
         }
 
+        if (await DockerComposeService.AreAnyComposeImagesMissingAsync(workingDirectory, cancellationToken))
+        {
+            AnsiConsole.MarkupLine("[cyan]Pulling missing container images...[/]");
+            var pullCode = await DockerComposeService.PullImagesWithRetryAsync(workingDirectory, cancellationToken);
+            if (pullCode is not 0)
+            {
+                AnsiConsole.MarkupLine("[bold red]Failed to pull Solace container images.[/]");
+                return pullCode;
+            }
+        }
+
         AnsiConsole.MarkupLine("[cyan]Starting Solace containers...[/]");
         var exitCode = await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["up", "-d"], cancellationToken: cancellationToken);
         if (exitCode != 0)

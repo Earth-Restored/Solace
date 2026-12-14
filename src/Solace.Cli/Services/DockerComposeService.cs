@@ -92,6 +92,159 @@ internal static partial class DockerComposeService
         return true;
     }
 
+    public static async Task<int> PullImagesWithRetryAsync(string workingDirectory, CancellationToken cancellationToken = default)
+    {
+        var exitCode = await RunComposeStreamingAsync(workingDirectory, ["pull"], cancellationToken: cancellationToken);
+        if (exitCode is 0)
+        {
+            return 0;
+        }
+
+        AnsiConsole.MarkupLine("[bold yellow]Image pull failed. Retrying with reduced concurrency (COMPOSE_PARALLEL_LIMIT=1)...[/]");
+
+        var retryEnv = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["COMPOSE_PARALLEL_LIMIT"] = "1",
+        };
+
+        var (retryCode, sawIPv6Reset) = await RunComposeStreamingAndDetectIPv6ErrorAsync(
+            workingDirectory,
+            ["--progress", "plain", "pull"],
+            extraEnvironment: retryEnv,
+            cancellationToken: cancellationToken);
+
+        if (retryCode is not 0 && sawIPv6Reset)
+        {
+            ShowIPv6PullHintPanel();
+        }
+
+        return retryCode;
+    }
+
+    public static async Task<bool> AreAnyComposeImagesMissingAsync(string workingDirectory, CancellationToken cancellationToken = default)
+    {
+        var (configCode, stdout, _) = await RunComposeCaptureAsync(workingDirectory, ["config", "--images"], cancellationToken: cancellationToken);
+        if (configCode is not 0 || string.IsNullOrWhiteSpace(stdout))
+        {
+            return false;
+        }
+
+        var images = stdout
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (images.Count is 0)
+        {
+            return false;
+        }
+
+        List<string> inspectArgs = ["image", "inspect", "--format", "{{.Id}}", .. images];
+        var (inspectCode, _, _) = await RunProcessCaptureAsync("docker", inspectArgs, workingDirectory, cancellationToken: cancellationToken);
+        return inspectCode is not 0;
+    }
+
+    private static async Task<(int ExitCode, bool SawIPv6Reset)> RunComposeStreamingAndDetectIPv6ErrorAsync(
+        string workingDirectory,
+        IEnumerable<string> composeArgs,
+        Dictionary<string, string>? extraEnvironment = null,
+        string? extraComposeFile = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = BuildDockerComposeArguments(workingDirectory, composeArgs, extraComposeFile);
+        var startInfo = new ProcessStartInfo("docker")
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+
+        foreach (var argument in args)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        if (extraEnvironment is not null)
+        {
+            foreach (var (key, value) in extraEnvironment)
+            {
+                startInfo.Environment[key] = value;
+            }
+        }
+
+        using var process = TryStartProcess(startInfo);
+        if (process is null)
+        {
+            return (-1, false);
+        }
+
+        using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
+
+        var sawIPv6Reset = 0;
+
+        async Task PumpAsync(StreamReader reader, TextWriter writer)
+        {
+            while (await reader.ReadLineAsync(cancellationToken) is { } line)
+            {
+                await writer.WriteLineAsync(line.AsMemory(), cancellationToken);
+                if (IsIPv6NetworkErrorLine(line))
+                {
+                    Volatile.Write(ref sawIPv6Reset, 1);
+                }
+            }
+        }
+
+        var stdoutTask = PumpAsync(process.StandardOutput, Console.Out);
+        var stderrTask = PumpAsync(process.StandardError, Console.Error);
+
+        await Task.WhenAll(stdoutTask, stderrTask);
+        await process.WaitForExitAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return (process.ExitCode, Volatile.Read(ref sawIPv6Reset) is not 0);
+    }
+
+    private static bool IsIPv6NetworkErrorLine(string line)
+        => IPv6NetworkErrorRegex().IsMatch(line);
+
+    private static void ShowIPv6PullHintPanel()
+    {
+        string hint;
+        if (OperatingSystem.IsLinux())
+        {
+            hint = """
+                Docker's image pull was reset over [yellow]IPv6[/].
+
+                [bold]Fix (prefer IPv4 over IPv6):[/]
+                1. Edit [cyan]/etc/gai.conf[/] and uncomment or add:
+                   [bold white]precedence ::ffff:0:0/96  100[/]
+                2. Restart Docker:
+                   [bold white]sudo systemctl restart docker[/]
+                3. Retry [bold green]solace start[/].
+                """;
+        }
+        else
+        {
+            hint = """
+                "Docker's image pull was reset over [yellow]IPv6[/].
+                
+                "[bold]Suggestions:[/]
+                "- Disable IPv6 in your network adapter or router, or switch to a network/VPN with working IPv6.
+                "- Retry [bold green]solace start[/] (already-downloaded layers are cached and will resume).
+                """;
+        }
+
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(new Panel(hint)
+        {
+            Header = new PanelHeader("[bold yellow] IPv6 Connection Reset Detected [/]"),
+            Border = BoxBorder.Rounded,
+        });
+    }
+
     public static async Task<int> RunComposeStreamingAsync(
         string workingDirectory,
         IEnumerable<string> composeArgs,
@@ -479,6 +632,9 @@ internal static partial class DockerComposeService
 
     [GeneratedRegex(@"\x1b\[[0-9;?]*[ABCDEFGHJKSTf]", RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
     private static partial Regex CursorControlSequenceRegex();
+
+    [GeneratedRegex(@"\[[0-9a-fA-F:]+:[0-9a-fA-F:]+\]:\d+.*(?:connection reset by peer|i/o timeout|unexpected EOF|TLS handshake timeout)", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex IPv6NetworkErrorRegex();
 
     public static async Task<(int ExitCode, string StdOut, string StdError)> RunProcessCaptureAsync(
         string fileName,

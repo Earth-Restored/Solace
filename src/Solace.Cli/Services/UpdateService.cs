@@ -1,7 +1,9 @@
 using System.Buffers;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -221,8 +223,20 @@ internal static class UpdateService
 
     public static async Task<GitHubRelease?> FetchTargetReleaseAsync(bool includePrerelease, string? specificTag, CancellationToken cancellationToken = default)
     {
-        using var http = CreateGitHubHttpClient();
+        try
+        {
+            using var http = CreateGitHubHttpClient();
+            return await FetchTargetReleaseCoreAsync(http, includePrerelease, specificTag, cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException && !cancellationToken.IsCancellationRequested)
+        {
+            using var ipv4Http = CreateGitHubHttpClient(forceIPv4: true);
+            return await FetchTargetReleaseCoreAsync(ipv4Http, includePrerelease, specificTag, cancellationToken);
+        }
+    }
 
+    private static async Task<GitHubRelease?> FetchTargetReleaseCoreAsync(HttpClient http, bool includePrerelease, string? specificTag, CancellationToken cancellationToken)
+    {
         if (!string.IsNullOrWhiteSpace(specificTag))
         {
             var url = $"https://api.github.com/repos/{GitHubRepo}/releases/tags/{Uri.EscapeDataString(specificTag)}";
@@ -301,41 +315,75 @@ internal static class UpdateService
         try
         {
             var archivePath = Path.Combine(tempDir, asset.Name);
-            using var http = CreateGitHubHttpClient();
+            var http = CreateGitHubHttpClient();
+            var usingIPv4 = false;
 
-            await ConsoleProgress.CreateDownloadProgress()
-                .StartAsync(async ctx =>
-                {
-                    var downloadTask = ctx.AddTask($"Downloading [cyan]{Markup.Escape(asset.Name)}[/]");
-                    if (asset.Size > 0)
+            try
+            {
+                await ConsoleProgress.CreateDownloadProgress()
+                    .StartAsync(async ctx =>
                     {
-                        downloadTask.MaxValue = asset.Size;
-                    }
-                    else
-                    {
-                        downloadTask.IsIndeterminate = true;
-                    }
+                        var downloadTask = ctx.AddTask($"Downloading [cyan]{Markup.Escape(asset.Name)}[/]");
+                        if (asset.Size > 0)
+                        {
+                            downloadTask.MaxValue = asset.Size;
+                        }
+                        else
+                        {
+                            downloadTask.IsIndeterminate = true;
+                        }
 
-                    await DownloadFileAsync(http, asset.BrowserDownloadUrl, archivePath, asset.Size, downloadTask, cancellationToken);
-                    downloadTask.IsIndeterminate = false;
-                    downloadTask.Value = downloadTask.MaxValue;
-                    downloadTask.Description = $"[green]Downloaded[/] [cyan]{Markup.Escape(asset.Name)}[/]";
-                    downloadTask.StopTask();
+                        try
+                        {
+                            await DownloadFileAsync(http, asset.BrowserDownloadUrl, archivePath, asset.Size, downloadTask, cancellationToken);
+                        }
+                        catch (Exception exception) when (exception is HttpRequestException or IOException && !cancellationToken.IsCancellationRequested)
+                        {
+                            http.Dispose();
+                            http = CreateGitHubHttpClient(forceIPv4: true);
+                            usingIPv4 = true;
 
-                    if (checksumsAsset is not null)
-                    {
-                        var verifyTask = ctx.AddTask("Verifying SHA-256 checksum");
-                        verifyTask.IsIndeterminate = true;
+                            downloadTask.Value = 0;
+                            downloadTask.Description = $"Retrying [cyan]{Markup.Escape(asset.Name)}[/] over IPv4";
+                            await DownloadFileAsync(http, asset.BrowserDownloadUrl, archivePath, asset.Size, downloadTask, cancellationToken);
+                        }
 
-                        var checksumsText = await http.GetStringAsync(checksumsAsset.BrowserDownloadUrl, cancellationToken);
-                        await VerifyChecksumAsync(archivePath, asset.Name, checksumsText, verifyTask, cancellationToken);
+                        downloadTask.IsIndeterminate = false;
+                        downloadTask.Value = downloadTask.MaxValue;
+                        downloadTask.Description = $"[green]Downloaded[/] [cyan]{Markup.Escape(asset.Name)}[/]";
+                        downloadTask.StopTask();
 
-                        verifyTask.IsIndeterminate = false;
-                        verifyTask.Value = verifyTask.MaxValue;
-                        verifyTask.Description = "[green]Verified SHA-256 checksum[/]";
-                        verifyTask.StopTask();
-                    }
-                });
+                        if (checksumsAsset is not null)
+                        {
+                            var verifyTask = ctx.AddTask("Verifying SHA-256 checksum");
+                            verifyTask.IsIndeterminate = true;
+
+                            string checksumsText;
+                            try
+                            {
+                                checksumsText = await http.GetStringAsync(checksumsAsset.BrowserDownloadUrl, cancellationToken);
+                            }
+                            catch (Exception exception) when (!usingIPv4 && exception is HttpRequestException or IOException && !cancellationToken.IsCancellationRequested)
+                            {
+                                http.Dispose();
+                                http = CreateGitHubHttpClient(forceIPv4: true);
+                                usingIPv4 = true;
+                                checksumsText = await http.GetStringAsync(checksumsAsset.BrowserDownloadUrl, cancellationToken);
+                            }
+
+                            await VerifyChecksumAsync(archivePath, asset.Name, checksumsText, verifyTask, cancellationToken);
+
+                            verifyTask.IsIndeterminate = false;
+                            verifyTask.Value = verifyTask.MaxValue;
+                            verifyTask.Description = "[green]Verified SHA-256 checksum[/]";
+                            verifyTask.StopTask();
+                        }
+                    });
+            }
+            finally
+            {
+                http.Dispose();
+            }
 
             var extractDir = Path.Combine(tempDir, "extracted");
             Directory.CreateDirectory(extractDir);
@@ -687,12 +735,50 @@ internal static class UpdateService
         await TarFile.ExtractToDirectoryAsync(gzipStream, destinationDir, overwriteFiles: true, cancellationToken);
     }
 
-    private static HttpClient CreateGitHubHttpClient()
+    private static HttpClient CreateGitHubHttpClient(bool forceIPv4 = false)
     {
-        var client = new HttpClient();
+        HttpClient client;
+        if (forceIPv4)
+        {
+            var handler = new SocketsHttpHandler
+            {
+                ConnectCallback = ConnectIPv4Async,
+            };
+            client = new HttpClient(handler, disposeHandler: true);
+        }
+        else
+        {
+            client = new HttpClient();
+        }
+
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Solace-Cli", "1.0"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
+    }
+
+    private static async ValueTask<Stream> ConnectIPv4Async(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    {
+        var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, AddressFamily.InterNetwork, cancellationToken);
+        if (addresses.Length is 0)
+        {
+            throw new HttpRequestException($"No IPv4 addresses found for {context.DnsEndPoint.Host}.");
+        }
+
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+        {
+            NoDelay = true,
+        };
+
+        try
+        {
+            await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, cancellationToken);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     private static string GetUpdateCachePath(string workingDirectory)
