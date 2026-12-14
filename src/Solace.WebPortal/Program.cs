@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -56,6 +58,32 @@ internal static class Program
 public static partial class WebPortalHost
 #pragma warning restore MA0048 // File name must match type name
 {
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> LocalAutoLoginTokens = new(StringComparer.Ordinal);
+
+    public static string CreateLocalAdminAutoLoginToken(TimeSpan? lifetime = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var entry in LocalAutoLoginTokens)
+        {
+            if (entry.Value <= now)
+            {
+                LocalAutoLoginTokens.TryRemove(entry.Key, out _);
+            }
+        }
+
+        var tokenBytes = RandomNumberGenerator.GetBytes(32);
+        var token = Convert.ToBase64String(tokenBytes)
+            .Replace('+', '-')
+            .Replace('/', '_')
+            .TrimEnd('=');
+
+        LocalAutoLoginTokens[token] = now.Add(lifetime ?? TimeSpan.FromSeconds(60));
+        return token;
+    }
+
+    internal static bool TryConsumeLocalAdminAutoLoginToken(string token)
+        => LocalAutoLoginTokens.TryRemove(token, out var expiresAt) && expiresAt > DateTimeOffset.UtcNow;
+
     public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -375,6 +403,36 @@ internal sealed partial class Program2
 
         // Add additional endpoints required by the Identity /Account Razor components.
         app.MapAdditionalIdentityEndpoints();
+
+        if (hostOptions is not null)
+        {
+            app.MapGet("/Account/LocalAutoLogin", async (
+                HttpContext httpContext,
+                string? token,
+                UserManager<ApplicationUser> userManager,
+                SignInManager<ApplicationUser> signInManager) =>
+            {
+                var remoteIp = httpContext.Connection.RemoteIpAddress;
+                if (remoteIp is null || !IPAddress.IsLoopback(remoteIp))
+                {
+                    return Results.NotFound();
+                }
+
+                if (string.IsNullOrWhiteSpace(token) || !WebPortalHost.TryConsumeLocalAdminAutoLoginToken(token))
+                {
+                    return Results.Redirect("/Account/Login");
+                }
+
+                var adminUser = await userManager.FindByEmailAsync("admin@solace.com");
+                if (adminUser is null)
+                {
+                    return Results.Redirect("/Account/Login");
+                }
+
+                await signInManager.SignInAsync(adminUser, isPersistent: true);
+                return Results.Redirect("/");
+            });
+        }
 
         app.MapOidcEndpoints();
 

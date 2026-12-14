@@ -6,6 +6,12 @@
     <RequiresAspNetWebAssets>false</RequiresAspNetWebAssets>
   </PropertyGroup>
 
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <GlobalPropertiesToRemove>RuntimeIdentifier;RuntimeIdentifiers;SelfContained;AppendRuntimeIdentifierToOutputPath</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Solace.ApiServer/Solace.ApiServer.csproj" />
     <ProjectReference Include="../Solace.AuthServer/Solace.AuthServer.csproj" />

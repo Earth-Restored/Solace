@@ -1,0 +1,206 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Solace.Mobile.Android.MainView">
+  <Grid>
+    <!-- 1. Initial First-Run Setup Screen -->
+    <ScrollViewer x:Name="SetupPanel" IsVisible="False" Padding="20">
+      <StackPanel Spacing="16">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Welcome to Solace Server" FontSize="26" FontWeight="Bold" />
+          <TextBlock Text="Complete initial setup to start hosting locally on your device." Opacity="0.8" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Admin Password" FontWeight="SemiBold" />
+            <TextBlock Text="Used to sign in as admin@solace.com in the WebPortal. Leave blank to auto-generate." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox x:Name="SetupAdminPasswordBox" PlaceholderText="Leave blank to auto-generate" />
+              <Button Grid.Column="1" Content="Generate" Click="OnGenerateSetupPasswordClick" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Buildplates" FontWeight="SemiBold" />
+            <CheckBox x:Name="SetupEulaCheckBox" Content="Accept Minecraft EULA" />
+            <CheckBox x:Name="SetupBuildplatesCheckBox" Content="Enable Buildplates (requires JRE 21)" />
+          </StackPanel>
+        </Border>
+
+        <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Background Execution" FontWeight="SemiBold" />
+            <TextBlock Text="Allow notifications and unrestricted battery so the server stays running while you play." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+            <Button Content="Allow Background" Click="OnPermissionsClick" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="BackgroundWarningBanner" IsVisible="False" BorderBrush="#D97706" BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Background execution is not allowed yet" FontWeight="SemiBold" Foreground="#F59E0B" />
+            <TextBlock Text="Without notification and unrestricted battery permissions, Android may stop the server while you play. Do you really want to continue without it?" FontSize="12" TextWrapping="Wrap" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Allow Background" Click="OnPermissionsClick" Margin="0,0,8,0" />
+              <Button Content="Continue Anyway" Click="OnContinueWithoutBackgroundClick" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <Button Content="Finish Setup" Click="OnFinishSetupClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="14,12" FontWeight="SemiBold" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 2. Main Dashboard -->
+    <Grid x:Name="DashboardPanel" RowDefinitions="Auto,*" IsVisible="False">
+      <!-- Top App Bar -->
+      <Grid ColumnDefinitions="*,Auto" Margin="16,12,12,8">
+        <TextBlock Text="Solace Server" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="&#x22EE;" FontSize="22" Padding="12,4" Background="Transparent" BorderThickness="0">
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="Settings" Click="OnOpenSettingsClick" />
+              <MenuItem Header="Info" Click="OnOpenInfoClick" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" Padding="16,4,16,16">
+        <StackPanel Spacing="14">
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="12">
+              <TextBlock x:Name="StatusText" Text="Status: Stopped" FontSize="15" TextWrapping="Wrap" />
+              <WrapPanel Orientation="Horizontal">
+                <Button x:Name="StartButton" Content="Start Server" Click="OnStartClick" Margin="0,0,8,8" />
+                <Button x:Name="StopButton" Content="Stop Server" Click="OnStopClick" IsEnabled="False" Margin="0,0,8,8" />
+                <Button x:Name="OpenPortalButton" Content="Open WebPortal" Click="OnOpenPortalClick" IsEnabled="False" Margin="0,0,8,8" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Collapsible Server Logs (hidden by default) -->
+          <Expander x:Name="LogsExpander" Header="Server Logs" IsExpanded="False" HorizontalAlignment="Stretch" Expanded="OnLogsExpandedChanged" Collapsed="OnLogsExpandedChanged">
+            <StackPanel Spacing="8" Margin="0,8,0,0">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Copy Logs" Click="OnCopyLogsClick" Padding="10,4" />
+                <Button Content="Clear Logs" Click="OnClearLogsClick" Padding="10,4" />
+              </StackPanel>
+              <Border BorderBrush="#333" BorderThickness="1" CornerRadius="8" Padding="8" Height="300">
+                <TextBox x:Name="LogsBox"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         FontFamily="monospace"
+                         FontSize="11"
+                         BorderThickness="0" />
+              </Border>
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- 3. Settings Screen (⋮ > Settings) -->
+    <Grid x:Name="SettingsPanel" RowDefinitions="Auto,*" IsVisible="False">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="12,12,16,8">
+        <Button Content="&#x2190;" FontSize="18" Padding="10,4" Click="OnBackToDashboardClick" />
+        <TextBlock Grid.Column="1" Text="Settings" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" Padding="16,4,16,16">
+        <StackPanel Spacing="14">
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Buildplates" FontWeight="SemiBold" />
+              <CheckBox x:Name="EulaCheckBox" Content="Accept Minecraft EULA" IsCheckedChanged="OnSettingsChanged" />
+              <CheckBox x:Name="BuildplatesCheckBox" Content="Enable Buildplates (requires JRE 21)" IsCheckedChanged="OnSettingsChanged" />
+            </StackPanel>
+          </Border>
+
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Background Execution" FontWeight="SemiBold" />
+              <TextBlock Text="Grant notification and unrestricted battery permissions so Android does not suspend the server." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+              <Button Content="Allow Background" Click="OnPermissionsClick" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Data Migration" FontWeight="SemiBold" />
+              <TextBlock Text="Import a solace-v0-backup.zip exported from Solace &lt; 1.0.0 while the server is running." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+              <Button x:Name="ImportV0Button" Content="Import &lt; 1.0.0 Backup (.zip)" Click="OnImportV0BackupClick" HorizontalAlignment="Left" />
+              <TextBlock x:Name="MigrationStatusText" IsVisible="False" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- 4. Info Screen (⋮ > Info) -->
+    <Grid x:Name="InfoPanel" RowDefinitions="Auto,*" IsVisible="False">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="12,12,16,8">
+        <Button Content="&#x2190;" FontSize="18" Padding="10,4" Click="OnBackToDashboardClick" />
+        <TextBlock Grid.Column="1" Text="Info" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" Padding="16,4,16,16">
+        <StackPanel Spacing="14">
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Admin Account" FontWeight="SemiBold" />
+              <TextBlock Text="admin@solace.com" FontSize="12" Opacity="0.75" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <SelectableTextBlock x:Name="AdminPasswordText" Text="(loading...)" VerticalAlignment="Center" FontFamily="monospace" FontSize="13" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Content="Copy" Click="OnCopyAdminPasswordClick" Padding="10,4" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Server Endpoints" FontWeight="SemiBold" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel>
+                  <TextBlock Text="WebPortal" FontSize="12" Opacity="0.7" />
+                  <SelectableTextBlock Text="http://127.0.0.1:5000" FontFamily="monospace" FontSize="13" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy" Tag="http://127.0.0.1:5000" Click="OnCopyEndpointClick" VerticalAlignment="Center" Padding="10,4" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel>
+                  <TextBlock Text="Locator" FontSize="12" Opacity="0.7" />
+                  <SelectableTextBlock Text="http://127.0.0.1:8080" FontFamily="monospace" FontSize="13" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy" Tag="http://127.0.0.1:8080" Click="OnCopyEndpointClick" VerticalAlignment="Center" Padding="10,4" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel>
+                  <TextBlock Text="AuthServer" FontSize="12" Opacity="0.7" />
+                  <SelectableTextBlock Text="http://127.0.0.1:8088" FontFamily="monospace" FontSize="13" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy" Tag="http://127.0.0.1:8088" Click="OnCopyEndpointClick" VerticalAlignment="Center" Padding="10,4" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel>
+                  <TextBlock Text="ApiServer" FontSize="12" Opacity="0.7" />
+                  <SelectableTextBlock Text="http://127.0.0.1:8089" FontFamily="monospace" FontSize="13" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy" Tag="http://127.0.0.1:8089" Click="OnCopyEndpointClick" VerticalAlignment="Center" Padding="10,4" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel>
+                  <TextBlock Text="Cdn" FontSize="12" Opacity="0.7" />
+                  <SelectableTextBlock Text="http://127.0.0.1:8090" FontFamily="monospace" FontSize="13" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy" Tag="http://127.0.0.1:8090" Click="OnCopyEndpointClick" VerticalAlignment="Center" Padding="10,4" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

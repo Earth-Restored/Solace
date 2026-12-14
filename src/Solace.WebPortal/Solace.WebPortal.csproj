@@ -25,7 +25,8 @@
     <ProjectReference Include="../Solace.ObjectStore.Client/Solace.ObjectStore.Client.csproj" />
     <ProjectReference Include="../Solace.ServiceDefaults/Solace.ServiceDefaults.csproj" />
     <ProjectReference Include="../Solace.StaticData/Solace.StaticData.csproj" />
-    <ProjectReference Include="../Solace.WebPortal.Client/Solace.WebPortal.Client.csproj" />
+    <ProjectReference Include="../Solace.WebPortal.Client/Solace.WebPortal.Client.csproj"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;AppendRuntimeIdentifierToOutputPath" />
     <ProjectReference Include="../Solace.WebPortal.Common/Solace.WebPortal.Common.csproj" />
   </ItemGroup>
 

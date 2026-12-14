@@ -1,0 +1,25 @@
+<Project>
+
+    <!-- Microsoft.AspNetCore.App assemblies are 100% managed IL. Clearing RuntimePackExcludedRuntimeIdentifiers
+        on Android builds lets android-arm64 / android-x64 fall back to linux-arm64 / linux-x64 via the RID graph
+        so Kestrel and ASP.NET Core services can run in-process on CoreCLR Android. -->
+    <Target Name="EnableAspNetCoreOnAndroid"
+        BeforeTargets="ProcessFrameworkReferences"
+        Condition="'$(RuntimeIdentifier)' != '' and ($(RuntimeIdentifier.StartsWith('android')) or $(TargetFramework.Contains('-android')))">
+        <ItemGroup>
+            <KnownFrameworkReference Update="Microsoft.AspNetCore.App"
+                RuntimePackExcludedRuntimeIdentifiers="" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="RetargetAspNetCoreAssembliesForAndroid"
+          AfterTargets="ComputeFilesToPublish"
+          Condition="'$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('android'))">
+        <ItemGroup>
+        <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
+            Condition="$([System.String]::Copy('%(ResolvedFileToPublish.NuGetPackageId)').StartsWith('Microsoft.AspNetCore.App.Runtime.', StringComparison.OrdinalIgnoreCase))"
+            RuntimeIdentifier="$(RuntimeIdentifier)" />
+        </ItemGroup>
+    </Target>
+
+</Project>

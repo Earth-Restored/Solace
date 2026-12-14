@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>29.0</SupportedOSPlatformVersion>
+    <ApplicationId>com.github.earth_restored.solace_server</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <AndroidStoreUncompressedFileExtensions>.gz</AndroidStoreUncompressedFileExtensions>
+    <RuntimeIdentifier Condition="'$(AndroidTargetRid)' != ''">$(AndroidTargetRid)</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConserveMemory>9</ConserveMemory>
+    <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Android" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Android" />
+  </ItemGroup>
+
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <GlobalPropertiesToRemove>RuntimeIdentifier;RuntimeIdentifiers;SelfContained;AppendRuntimeIdentifierToOutputPath</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Solace.Host.AllInOne/Solace.Host.AllInOne.csproj" />
+    <ProjectReference Include="../Solace.Db.Migrator.Core/Solace.Db.Migrator.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Native PostgreSQL 18 + libandroid-shmem binaries built by scripts/build-android-deps.sh
+       (.NET Android auto-includes **/*.so under ABI folders; keep explicit Remove+Include to avoid XA4301) -->
+  <ItemGroup>
+    <AndroidNativeLibrary Remove="NativeDeps/jniLibs/**/*.so" />
+    <AndroidNativeLibrary Include="NativeDeps/jniLibs/arm64-v8a/*.so" Abi="arm64-v8a" Condition="Exists('NativeDeps/jniLibs/arm64-v8a')" />
+    <AndroidNativeLibrary Include="NativeDeps/jniLibs/x86_64/*.so" Abi="x86_64" Condition="Exists('NativeDeps/jniLibs/x86_64')" />
+  </ItemGroup>
+
+  <!-- Bundled assets (postgres-share, postgres-lib, staticdata, webportal/auth wwwroot) -->
+  <ItemGroup>
+    <AndroidAsset Include="NativeDeps/assets/**/*" Link="%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('NativeDeps/assets')" />
+  </ItemGroup>
+
+</Project>

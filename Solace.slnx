@@ -27,6 +27,7 @@
   <Project Path="src/Solace.Host.AllInOne/Solace.Host.AllInOne.csproj" />
   <Project Path="src/Solace.KillHelper/Solace.KillHelper.csproj" />
   <Project Path="src/Solace.Locator/Solace.Locator.csproj" />
+  <Project Path="src/Solace.Mobile.Android/Solace.Mobile.Android.csproj" />
   <Project Path="src/Solace.ObjectStore.Client/Solace.ObjectStore.Client.csproj" />
   <Project Path="src/Solace.ObjectStore.Server/Solace.ObjectStore.Server.csproj" />
   <Project Path="src/Solace.ServiceDefaults/Solace.ServiceDefaults.csproj" />
