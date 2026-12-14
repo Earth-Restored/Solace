@@ -94,20 +94,28 @@ internal static class StartCommand
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(90);
 
-        await AnsiConsole.Status()
-            .Spinner(Spinner.Known.Dots)
-            .StartAsync("Waiting for services to start...", async ctx =>
+        await ConsoleProgress.CreateTaskProgress()
+            .StartAsync(async ctx =>
             {
+                var startTask = ctx.AddTask("Waiting for services to start...");
+                startTask.IsIndeterminate = true;
+
+                var lastRunning = 0;
+                var lastTotal = 0;
+
                 while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
                 {
                     var entries = await DockerComposeService.GetPsAsync(workingDirectory, cancellationToken);
                     var running = entries.Count(e => string.Equals(e.State, "running", StringComparison.OrdinalIgnoreCase));
+                    var ready = entries.Count(e =>
+                        string.Equals(e.State, "running", StringComparison.OrdinalIgnoreCase) &&
+                        (string.IsNullOrEmpty(e.Health) || string.Equals(e.Health, "healthy", StringComparison.OrdinalIgnoreCase)));
                     var total = entries.Count;
+                    lastRunning = running;
+                    lastTotal = total;
 
                     var webPortal = entries.FirstOrDefault(e => string.Equals(e.Service, "web-portal", StringComparison.OrdinalIgnoreCase));
                     var caddy = entries.FirstOrDefault(e => string.Equals(e.Service, "caddy", StringComparison.OrdinalIgnoreCase));
-
-                    ctx.Status($"Starting services ({running}/{total} running)...");
 
                     var webReady = webPortal is not null &&
                         string.Equals(webPortal.State, "running", StringComparison.OrdinalIgnoreCase) &&
@@ -118,11 +126,33 @@ internal static class StartCommand
 
                     if (webReady && caddyReady)
                     {
+                        startTask.IsIndeterminate = false;
+                        if (total > 0)
+                        {
+                            startTask.MaxValue = total;
+                        }
+
+                        startTask.Value = startTask.MaxValue;
+                        startTask.Description = $"[green]Services started[/] ({running}/{total} running)";
+                        startTask.StopTask();
                         return;
                     }
 
+                    if (total > 0)
+                    {
+                        startTask.IsIndeterminate = false;
+                        startTask.MaxValue = total;
+                        // Keep below MaxValue until core services pass readiness checks so the task isn't prematurely marked finished
+                        startTask.Value = Math.Min(ready, total - 1);
+                    }
+
+                    startTask.Description = $"Starting services ({running}/{total} running)...";
+
                     await Task.Delay(1500, cancellationToken);
                 }
+
+                startTask.Description = $"[yellow]Timed out waiting for services[/] ({lastRunning}/{lastTotal} running)";
+                startTask.StopTask();
             });
     }
 }

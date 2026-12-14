@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net.Http.Headers;
@@ -302,66 +303,96 @@ internal static class UpdateService
             var archivePath = Path.Combine(tempDir, asset.Name);
             using var http = CreateGitHubHttpClient();
 
-            await AnsiConsole.Status()
-                .Spinner(Spinner.Known.Dots)
-                .StartAsync($"Downloading [cyan]{Markup.Escape(asset.Name)}[/]...", async ctx =>
+            await ConsoleProgress.CreateDownloadProgress()
+                .StartAsync(async ctx =>
                 {
-                    await DownloadFileAsync(http, asset.BrowserDownloadUrl, archivePath, cancellationToken);
+                    var downloadTask = ctx.AddTask($"Downloading [cyan]{Markup.Escape(asset.Name)}[/]");
+                    if (asset.Size > 0)
+                    {
+                        downloadTask.MaxValue = asset.Size;
+                    }
+                    else
+                    {
+                        downloadTask.IsIndeterminate = true;
+                    }
+
+                    await DownloadFileAsync(http, asset.BrowserDownloadUrl, archivePath, asset.Size, downloadTask, cancellationToken);
+                    downloadTask.IsIndeterminate = false;
+                    downloadTask.Value = downloadTask.MaxValue;
+                    downloadTask.Description = $"[green]Downloaded[/] [cyan]{Markup.Escape(asset.Name)}[/]";
+                    downloadTask.StopTask();
 
                     if (checksumsAsset is not null)
                     {
-                        ctx.Status("Verifying SHA-256 checksum...");
+                        var verifyTask = ctx.AddTask("Verifying SHA-256 checksum");
+                        verifyTask.IsIndeterminate = true;
+
                         var checksumsText = await http.GetStringAsync(checksumsAsset.BrowserDownloadUrl, cancellationToken);
-                        VerifyChecksum(archivePath, asset.Name, checksumsText);
+                        await VerifyChecksumAsync(archivePath, asset.Name, checksumsText, verifyTask, cancellationToken);
+
+                        verifyTask.IsIndeterminate = false;
+                        verifyTask.Value = verifyTask.MaxValue;
+                        verifyTask.Description = "[green]Verified SHA-256 checksum[/]";
+                        verifyTask.StopTask();
                     }
                 });
 
             var extractDir = Path.Combine(tempDir, "extracted");
             Directory.CreateDirectory(extractDir);
 
-            await AnsiConsole.Status()
-                .Spinner(Spinner.Known.Dots)
-                .StartAsync("Extracting release archive...", async _ =>
+            ReleaseManifest? newManifest = null;
+            var newManifestPath = Path.Combine(extractDir, ReleaseManifestFileName);
+
+            await ConsoleProgress.CreateTaskProgress()
+                .StartAsync(async ctx =>
                 {
+                    var extractTask = ctx.AddTask("Extracting release archive");
                     if (extension is "zip")
                     {
-                        ZipFile.ExtractToDirectory(archivePath, extractDir, overwriteFiles: true);
+                        ExtractZipWithProgress(archivePath, extractDir, extractTask, cancellationToken);
                     }
                     else
                     {
-                        await ExtractTarGzAsync(archivePath, extractDir, cancellationToken);
+                        await ExtractTarGzAsync(archivePath, extractDir, extractTask, cancellationToken);
+                    }
+
+                    extractTask.IsIndeterminate = false;
+                    extractTask.Value = extractTask.MaxValue;
+                    extractTask.Description = "[green]Extracted release archive[/]";
+                    extractTask.StopTask();
+
+                    // load new release manifest
+                    if (File.Exists(newManifestPath))
+                    {
+                        await using var ms = File.OpenRead(newManifestPath);
+                        newManifest = await JsonSerializer.DeserializeAsync(ms, CliJsonContext.Default.ReleaseManifest, cancellationToken);
+                    }
+
+                    // update docker-compose.yaml
+                    var stagedCompose = Path.Combine(extractDir, DockerComposeService.MainComposeFile);
+                    if (File.Exists(stagedCompose))
+                    {
+                        File.Copy(stagedCompose, Path.Combine(workingDirectory, DockerComposeService.MainComposeFile), overwrite: true);
+                    }
+
+                    // merge staticdata/
+                    var stagedStaticData = Path.Combine(extractDir, "staticdata");
+                    if (Directory.Exists(stagedStaticData) && newManifest is not null)
+                    {
+                        var syncTask = ctx.AddTask("Syncing staticdata");
+                        var mergeResult = StaticDataMerger.Merge(
+                            stagedStaticData,
+                            Path.Combine(workingDirectory, "staticdata"),
+                            installedManifest,
+                            newManifest,
+                            onTotalKnown: total => syncTask.MaxValue = Math.Max(1, total),
+                            onItemProcessed: () => syncTask.Increment(1));
+
+                        syncTask.Value = syncTask.MaxValue;
+                        syncTask.Description = $"[green]Synced staticdata[/] ({mergeResult.Copied} updated, {mergeResult.Deleted} removed, {mergeResult.Preserved} preserved)";
+                        syncTask.StopTask();
                     }
                 });
-
-            // load new release manifest
-            var newManifestPath = Path.Combine(extractDir, ReleaseManifestFileName);
-            ReleaseManifest? newManifest = null;
-            if (File.Exists(newManifestPath))
-            {
-                await using var ms = File.OpenRead(newManifestPath);
-                newManifest = await JsonSerializer.DeserializeAsync(ms, CliJsonContext.Default.ReleaseManifest, cancellationToken);
-            }
-
-            // update docker-compose.yaml
-            var stagedCompose = Path.Combine(extractDir, DockerComposeService.MainComposeFile);
-            if (File.Exists(stagedCompose))
-            {
-                File.Copy(stagedCompose, Path.Combine(workingDirectory, DockerComposeService.MainComposeFile), overwrite: true);
-            }
-
-            // merge staticdata/
-            var stagedStaticData = Path.Combine(extractDir, "staticdata");
-            if (Directory.Exists(stagedStaticData) && newManifest is not null)
-            {
-                var mergeResult = StaticDataMerger.Merge(
-                    stagedStaticData,
-                    Path.Combine(workingDirectory, "staticdata"),
-                    installedManifest,
-                    newManifest);
-
-                AnsiConsole.MarkupLine(
-                    $"[green]Synced staticdata:[/] {mergeResult.Copied} updated, {mergeResult.Deleted} obsolete removed, {mergeResult.Preserved} user files preserved.");
-            }
 
             // update migrator binary
             var migratorExeName = OperatingSystem.IsWindows() ? "solace-migrator.exe" : "solace-migrator";
@@ -468,17 +499,71 @@ internal static class UpdateService
         File.Move(sameFsTemp, targetFile, overwrite: true);
     }
 
-    private static async Task DownloadFileAsync(HttpClient http, string url, string destinationPath, CancellationToken cancellationToken)
+    private static async Task DownloadFileAsync(
+        HttpClient http,
+        string url,
+        string destinationPath,
+        long expectedSize,
+        ProgressTask progressTask,
+        CancellationToken cancellationToken)
     {
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
 
+        var totalBytes = response.Content.Headers.ContentLength ?? (expectedSize > 0 ? expectedSize : null);
+        var hasKnownLength = totalBytes is > 0;
+        if (hasKnownLength)
+        {
+            progressTask.MaxValue = totalBytes!.Value;
+            progressTask.IsIndeterminate = false;
+        }
+        else
+        {
+            progressTask.IsIndeterminate = true;
+        }
+
         await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
         await using var output = File.Create(destinationPath);
-        await input.CopyToAsync(output, cancellationToken);
+
+        long totalBytesRead = 0;
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            int bytesRead;
+            while ((bytesRead = await input.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                totalBytesRead += bytesRead;
+
+                if (hasKnownLength)
+                {
+                    if (totalBytesRead > progressTask.MaxValue)
+                    {
+                        progressTask.MaxValue = totalBytesRead;
+                    }
+
+                    progressTask.Increment(bytesRead);
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        if (!hasKnownLength)
+        {
+            progressTask.MaxValue = Math.Max(1, totalBytesRead);
+            progressTask.Value = progressTask.MaxValue;
+        }
     }
 
-    private static void VerifyChecksum(string filePath, string assetName, string checksumsText)
+    private static async Task VerifyChecksumAsync(
+        string filePath,
+        string assetName,
+        string checksumsText,
+        ProgressTask progressTask,
+        CancellationToken cancellationToken)
     {
         string? expectedHash = null;
         foreach (var rawLine in checksumsText.Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -500,18 +585,105 @@ internal static class UpdateService
             throw new InvalidOperationException($"Checksum entry for '{assetName}' was not found in checksums.txt.");
         }
 
-        using var stream = File.OpenRead(filePath);
-        var actualHash = Convert.ToHexStringLower(SHA256.HashData(stream));
+        await using var stream = File.OpenRead(filePath);
+        if (stream.Length > 0)
+        {
+            progressTask.MaxValue = stream.Length;
+            progressTask.IsIndeterminate = false;
+        }
+
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            int bytesRead;
+            while ((bytesRead = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                hasher.AppendData(buffer, 0, bytesRead);
+                progressTask.Increment(bytesRead);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        var actualHash = Convert.ToHexStringLower(hasher.GetHashAndReset());
         if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException($"SHA-256 mismatch for {assetName}: expected {expectedHash}, got {actualHash}.");
         }
     }
 
-    private static async Task ExtractTarGzAsync(string archivePath, string destinationDir, CancellationToken cancellationToken)
+    private static void ExtractZipWithProgress(
+        string archivePath,
+        string destinationDir,
+        ProgressTask progressTask,
+        CancellationToken cancellationToken)
+    {
+        var extractRootWithoutSeparator = Path.GetFullPath(destinationDir)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var extractRoot = extractRootWithoutSeparator + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        using var archive = ZipFile.OpenRead(archivePath);
+        var totalBytes = archive.Entries.Sum(entry => entry.Length);
+        var useBytes = totalBytes > 0;
+        progressTask.MaxValue = useBytes ? totalBytes : Math.Max(1, archive.Entries.Count);
+
+        foreach (var entry in archive.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var isDirectory = entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
+            var destinationPath = Path.GetFullPath(Path.Combine(extractRoot, entry.FullName));
+            var isRootDirectory = isDirectory && string.Equals(
+                destinationPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                extractRootWithoutSeparator,
+                comparison);
+
+            if (!isRootDirectory && !destinationPath.StartsWith(extractRoot, comparison))
+            {
+                throw new IOException($"Archive entry '{entry.FullName}' resolves outside target directory.");
+            }
+
+            if (isDirectory)
+            {
+                Directory.CreateDirectory(destinationPath);
+            }
+            else
+            {
+                var parentDir = Path.GetDirectoryName(destinationPath);
+                if (!string.IsNullOrEmpty(parentDir))
+                {
+                    Directory.CreateDirectory(parentDir);
+                }
+
+                entry.ExtractToFile(destinationPath, overwrite: true);
+            }
+
+            progressTask.Increment(useBytes ? entry.Length : 1);
+        }
+    }
+
+    private static async Task ExtractTarGzAsync(
+        string archivePath,
+        string destinationDir,
+        ProgressTask progressTask,
+        CancellationToken cancellationToken)
     {
         await using var fileStream = File.OpenRead(archivePath);
-        await using var gzipStream = new GZipStream(fileStream, CompressionMode.Decompress);
+        if (fileStream.Length > 0)
+        {
+            progressTask.MaxValue = fileStream.Length;
+        }
+        else
+        {
+            progressTask.IsIndeterminate = true;
+        }
+
+        using var progressStream = new ProgressReadStream(fileStream, bytes => progressTask.Increment(bytes));
+        await using var gzipStream = new GZipStream(progressStream, CompressionMode.Decompress);
         await TarFile.ExtractToDirectoryAsync(gzipStream, destinationDir, overwriteFiles: true, cancellationToken);
     }
 

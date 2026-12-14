@@ -182,10 +182,11 @@ internal static class MigrateCommand
         var postgresReady = false;
         var objectStoreReady = false;
 
-        await AnsiConsole.Status()
-            .Spinner(Spinner.Known.Dots)
-            .StartAsync("Waiting for postgres and object-store to become ready...", async ctx =>
+        await ConsoleProgress.CreateTaskProgress()
+            .StartAsync(async ctx =>
             {
+                var waitTask = ctx.AddTask("Waiting for migration services (postgres: [yellow]starting[/], object-store: [yellow]starting[/])...", maxValue: 2);
+
                 while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
                 {
                     if (!postgresReady)
@@ -203,17 +204,23 @@ internal static class MigrateCommand
                         objectStoreReady = await CheckObjectStoreHealthAsync(objectStorePort, cancellationToken);
                     }
 
+                    waitTask.Value = (postgresReady ? 1 : 0) + (objectStoreReady ? 1 : 0);
+
                     if (postgresReady && objectStoreReady)
                     {
+                        waitTask.Description = "[green]Migration services ready[/] (postgres, object-store)";
+                        waitTask.StopTask();
                         return;
                     }
 
                     var pgStatus = postgresReady ? "[green]ready[/]" : "[yellow]starting[/]";
                     var objStatus = objectStoreReady ? "[green]ready[/]" : "[yellow]starting[/]";
-                    ctx.Status($"Waiting for migration services (postgres: {pgStatus}, object-store: {objStatus})...");
+                    waitTask.Description = $"Waiting for migration services (postgres: {pgStatus}, object-store: {objStatus})...";
 
                     await Task.Delay(1000, cancellationToken);
                 }
+
+                waitTask.StopTask();
             });
 
         return postgresReady && objectStoreReady;

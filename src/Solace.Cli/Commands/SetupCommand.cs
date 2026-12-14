@@ -431,52 +431,64 @@ internal static class SetupCommand
         var generatedNewOidcCerts = false;
         var baseBuildplatePort = endpoints.First(endpoint => endpoint.Name is "buildplate-launcher").Port;
 
-        await AnsiConsole.Status()
-            .Spinner(Spinner.Known.Dots)
-            .StartAsync("Applying setup...", async ctx =>
+        var copyCustomCerts = httpsMode is HttpsMode.CustomCertificate &&
+            !string.IsNullOrWhiteSpace(certPath) &&
+            !string.IsNullOrWhiteSpace(keyPath);
+        var webPortalCertDir = Path.Combine(workingDirectory, "certs", "web-portal");
+        var encCertPath = Path.Combine(webPortalCertDir, "oidc-encryption-cert.pfx");
+        var signCertPath = Path.Combine(webPortalCertDir, "oidc-signing-cert.pfx");
+        var needOidcCerts = settings.RegenerateCerts || !File.Exists(encCertPath) || !File.Exists(signCertPath);
+
+        var setupSteps = 4 + (copyCustomCerts ? 1 : 0) + (needOidcCerts ? 1 : 0);
+
+        await ConsoleProgress.CreateTaskProgress()
+            .StartAsync(async ctx =>
             {
-                ctx.Status("Creating directories...");
+                var setupTask = ctx.AddTask("Creating directories...", maxValue: setupSteps);
                 CreateDirectories(workingDirectory);
+                setupTask.Increment(1);
 
                 string? copiedCertName = null;
                 string? copiedKeyName = null;
-                if (httpsMode is HttpsMode.CustomCertificate && !string.IsNullOrWhiteSpace(certPath) && !string.IsNullOrWhiteSpace(keyPath))
+                if (copyCustomCerts)
                 {
-                    ctx.Status("Copying HTTPS certificates...");
+                    setupTask.Description = "Copying HTTPS certificates...";
                     var targetCertDir = Path.Combine(workingDirectory, "certs");
                     Directory.CreateDirectory(targetCertDir);
 
-                    copiedCertName = Path.GetFileName(certPath);
-                    copiedKeyName = Path.GetFileName(keyPath);
+                    copiedCertName = Path.GetFileName(certPath!);
+                    copiedKeyName = Path.GetFileName(keyPath!);
 
                     var destCert = Path.Combine(targetCertDir, copiedCertName);
                     var destKey = Path.Combine(targetCertDir, copiedKeyName);
                     var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-                    if (!string.Equals(Path.GetFullPath(certPath), Path.GetFullPath(destCert), pathComparison))
+                    if (!string.Equals(Path.GetFullPath(certPath!), Path.GetFullPath(destCert), pathComparison))
                     {
-                        File.Copy(certPath, destCert, overwrite: true);
+                        File.Copy(certPath!, destCert, overwrite: true);
                     }
 
-                    if (!string.Equals(Path.GetFullPath(keyPath), Path.GetFullPath(destKey), pathComparison))
+                    if (!string.Equals(Path.GetFullPath(keyPath!), Path.GetFullPath(destKey), pathComparison))
                     {
-                        File.Copy(keyPath, destKey, overwrite: true);
+                        File.Copy(keyPath!, destKey, overwrite: true);
                     }
+
+                    setupTask.Increment(1);
                 }
 
                 if (!string.IsNullOrWhiteSpace(jarPath))
                 {
-                    ctx.Status("Extracting Minecraft 1.20.5 assets...");
-                    ExtractMinecraftJarAssets(workingDirectory, jarPath);
+                    setupTask.Description = "Applying setup configuration...";
+                    var assetsTask = ctx.AddTask("Extracting Minecraft 1.20.5 assets...");
+                    ExtractMinecraftJarAssets(workingDirectory, jarPath, assetsTask, cancellationToken);
+                    assetsTask.Value = assetsTask.MaxValue;
+                    assetsTask.Description = "[green]Extracted Minecraft 1.20.5 assets[/]";
+                    assetsTask.StopTask();
                 }
 
-                var webPortalCertDir = Path.Combine(workingDirectory, "certs", "web-portal");
-                var encCertPath = Path.Combine(webPortalCertDir, "oidc-encryption-cert.pfx");
-                var signCertPath = Path.Combine(webPortalCertDir, "oidc-signing-cert.pfx");
-
-                if (settings.RegenerateCerts || !File.Exists(encCertPath) || !File.Exists(signCertPath))
+                if (needOidcCerts)
                 {
-                    ctx.Status("Generating OIDC certificates...");
+                    setupTask.Description = "Generating OIDC certificates...";
                     var encPassword = CryptoHelper.GenerateAlphanumericPassword(24);
                     var signPassword = CryptoHelper.GenerateAlphanumericPassword(24);
 
@@ -486,9 +498,10 @@ internal static class SetupCommand
                     env.Set("SHARED_OIDC_WEBPORTAL_ENCRYPTIONCERTPASSWORD", encPassword);
                     env.Set("SHARED_OIDC_WEBPORTAL_SIGNINGCERTPASSWORD", signPassword);
                     generatedNewOidcCerts = true;
+                    setupTask.Increment(1);
                 }
 
-                ctx.Status("Generating Caddyfile...");
+                setupTask.Description = "Generating Caddyfile...";
                 var caddyfile = CaddyConfigGenerator.GenerateCaddyfile(
                     endpoints,
                     domain,
@@ -497,8 +510,9 @@ internal static class SetupCommand
                     copiedCertName,
                     copiedKeyName);
                 await File.WriteAllTextAsync(Path.Combine(workingDirectory, "Caddyfile"), caddyfile, new UTF8Encoding(false), cancellationToken);
+                setupTask.Increment(1);
 
-                ctx.Status("Generating docker-compose.solace.yaml...");
+                setupTask.Description = "Generating docker-compose.solace.yaml...";
                 var solaceOverride = CaddyConfigGenerator.GenerateSolaceComposeOverride(
                     endpoints,
                     httpsMode,
@@ -510,8 +524,9 @@ internal static class SetupCommand
                     solaceOverride,
                     new UTF8Encoding(false),
                     cancellationToken);
+                setupTask.Increment(1);
 
-                ctx.Status("Updating .env...");
+                setupTask.Description = "Updating .env...";
                 var composeFiles = DockerComposeService.GetComposeFiles(workingDirectory);
                 if (composeFiles.Count > 0)
                 {
@@ -535,6 +550,9 @@ internal static class SetupCommand
                 }
 
                 await env.SaveAsync(envPath, cancellationToken);
+                setupTask.Value = setupTask.MaxValue;
+                setupTask.Description = "[green]Applied setup configuration[/]";
+                setupTask.StopTask();
             });
 
         AnsiConsole.WriteLine();
@@ -629,25 +647,50 @@ internal static class SetupCommand
         }
     }
 
-    private static void ExtractMinecraftJarAssets(string workingDirectory, string jarPath)
+    private static void ExtractMinecraftJarAssets(
+        string workingDirectory,
+        string jarPath,
+        ProgressTask progressTask,
+        CancellationToken cancellationToken)
     {
         var assetsDest = Path.Combine(workingDirectory, "staticdata", "resourcepacks", "java", "1. minecraft", "assets");
         Directory.CreateDirectory(assetsDest);
 
-        using var archive = ZipFile.OpenRead(jarPath);
-        foreach (var entry in archive.Entries)
+        var assetsRoot = Path.GetFullPath(assetsDest);
+        if (!assetsRoot.EndsWith(Path.DirectorySeparatorChar))
         {
-            if (entry.FullName.StartsWith("assets/", StringComparison.Ordinal) && !entry.FullName.EndsWith('/'))
-            {
-                var destinationFile = Path.Combine(assetsDest, entry.FullName["assets/".Length..]);
-                var destinationDirectory = Path.GetDirectoryName(destinationFile);
-                if (!string.IsNullOrEmpty(destinationDirectory))
-                {
-                    Directory.CreateDirectory(destinationDirectory);
-                }
+            assetsRoot += Path.DirectorySeparatorChar;
+        }
 
-                entry.ExtractToFile(destinationFile, overwrite: true);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        using var archive = ZipFile.OpenRead(jarPath);
+        var assetEntries = archive.Entries
+            .Where(entry => entry.FullName.StartsWith("assets/", StringComparison.Ordinal) &&
+                !entry.FullName.EndsWith('/') &&
+                !entry.FullName.EndsWith('\\'))
+            .ToList();
+
+        progressTask.MaxValue = Math.Max(1, assetEntries.Count);
+
+        foreach (var entry in assetEntries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var destinationFile = Path.GetFullPath(Path.Combine(assetsRoot, entry.FullName["assets/".Length..]));
+            if (!destinationFile.StartsWith(assetsRoot, comparison))
+            {
+                throw new IOException($"Archive entry '{entry.FullName}' resolves outside assets directory.");
             }
+
+            var destinationDirectory = Path.GetDirectoryName(destinationFile);
+            if (!string.IsNullOrEmpty(destinationDirectory))
+            {
+                Directory.CreateDirectory(destinationDirectory);
+            }
+
+            entry.ExtractToFile(destinationFile, overwrite: true);
+            progressTask.Increment(1);
         }
     }
 

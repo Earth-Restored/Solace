@@ -4,7 +4,13 @@ namespace Solace.Cli.Services;
 
 internal static class StaticDataMerger
 {
-    public static StaticDataMergeResult Merge(string sourceStaticDataDir, string targetStaticDataDir, ReleaseManifest? oldManifest, ReleaseManifest newManifest)
+    public static StaticDataMergeResult Merge(
+        string sourceStaticDataDir,
+        string targetStaticDataDir,
+        ReleaseManifest? oldManifest,
+        ReleaseManifest newManifest,
+        Action<int>? onTotalKnown = null,
+        Action? onItemProcessed = null)
     {
         Directory.CreateDirectory(targetStaticDataDir);
 
@@ -22,53 +28,70 @@ internal static class StaticDataMerger
                 .Select(file => Path.GetRelativePath(sourceStaticDataDir, file).Replace('\\', '/'))
                 .ToHashSet(StringComparer.Ordinal);
 
+        var oldFileCount = oldManifest?.StaticDataFiles.Count ?? 0;
+        onTotalKnown?.Invoke(newFiles.Count + oldFileCount);
+
         foreach (var relPath in newFiles)
         {
-            var normalized = relPath.Replace('\\', '/').TrimStart('/');
-            if (IsUnsafeRelativePath(normalized))
+            try
             {
-                continue;
-            }
+                var normalized = relPath.Replace('\\', '/').TrimStart('/');
+                if (IsUnsafeRelativePath(normalized))
+                {
+                    continue;
+                }
 
-            if (IsNeverOverwritePath(normalized, genoaAlreadyPopulated))
+                if (IsNeverOverwritePath(normalized, genoaAlreadyPopulated))
+                {
+                    preserved++;
+                    continue;
+                }
+
+                var source = Path.Combine(sourceStaticDataDir, normalized);
+                if (!File.Exists(source))
+                {
+                    continue;
+                }
+
+                var destination = Path.Combine(targetStaticDataDir, normalized);
+                var destinationDirectory = Path.GetDirectoryName(destination);
+                if (!string.IsNullOrEmpty(destinationDirectory))
+                {
+                    Directory.CreateDirectory(destinationDirectory);
+                }
+
+                File.Copy(source, destination, overwrite: true);
+                copied++;
+            }
+            finally
             {
-                preserved++;
-                continue;
+                onItemProcessed?.Invoke();
             }
-
-            var source = Path.Combine(sourceStaticDataDir, normalized);
-            if (!File.Exists(source))
-            {
-                continue;
-            }
-
-            var destination = Path.Combine(targetStaticDataDir, normalized);
-            var destinationDirectory = Path.GetDirectoryName(destination);
-            if (!string.IsNullOrEmpty(destinationDirectory))
-            {
-                Directory.CreateDirectory(destinationDirectory);
-            }
-
-            File.Copy(source, destination, overwrite: true);
-            copied++;
         }
 
         if (oldManifest is not null && oldManifest.StaticDataFiles.Count > 0)
         {
             foreach (var oldRelativePath in oldManifest.StaticDataFiles.Keys)
             {
-                var normalized = oldRelativePath.Replace('\\', '/').TrimStart('/');
-                if (IsUnsafeRelativePath(normalized) || newFiles.Contains(normalized) || IsNeverDeletePath(normalized))
+                try
                 {
-                    continue;
-                }
+                    var normalized = oldRelativePath.Replace('\\', '/').TrimStart('/');
+                    if (IsUnsafeRelativePath(normalized) || newFiles.Contains(normalized) || IsNeverDeletePath(normalized))
+                    {
+                        continue;
+                    }
 
-                var targetFile = Path.Combine(targetStaticDataDir, normalized);
-                if (File.Exists(targetFile))
+                    var targetFile = Path.Combine(targetStaticDataDir, normalized);
+                    if (File.Exists(targetFile))
+                    {
+                        File.Delete(targetFile);
+                        deleted++;
+                        PruneEmptyParentDirectories(Path.GetDirectoryName(targetFile), targetStaticDataDir);
+                    }
+                }
+                finally
                 {
-                    File.Delete(targetFile);
-                    deleted++;
-                    PruneEmptyParentDirectories(Path.GetDirectoryName(targetFile), targetStaticDataDir);
+                    onItemProcessed?.Invoke();
                 }
             }
         }
