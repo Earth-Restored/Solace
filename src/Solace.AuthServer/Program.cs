@@ -6,6 +6,7 @@ using Immediate.Validations.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 
 #if USE_SHARED_LIBS
@@ -20,6 +21,7 @@ using Solace.Db;
 using Solace.Db.Earth;
 using Solace.Db.Playfab;
 using Solace.EventBus.Client;
+using Solace.ServiceDefaults;
 
 [assembly: Behaviors(
     typeof(ValidationBehavior<,>)
@@ -50,13 +52,64 @@ internal static class Program
 }
 
 #pragma warning disable MA0048 // File name must match type name
+public static partial class AuthServerHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (app, eventBus, exitCode) = await Program2.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        if (app is null || eventBus is null)
+        {
+            throw new InvalidOperationException($"AuthServer failed to initialize (exit code {exitCode}).");
+        }
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle("AuthServer", app, onDisposed: () => eventBus.DisposeAsync());
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
 internal sealed partial class Program2
 #pragma warning restore MA0048 // File name must match type name
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static async Task<int> Run(string[] args)
     {
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var (app, eventBus, exitCode) = await BuildAndInitializeAsync(args, hostOptions: null);
+        if (app is null || eventBus is null)
+        {
+            return exitCode;
+        }
+
+        await using (app)
+        await using (eventBus)
+        {
+            await app.RunAsync();
+        }
+
+        return 0;
+    }
+
+    internal static async Task<(WebApplication? App, EventBusClient? EventBus, int ExitCode)> BuildAndInitializeAsync(
+        string[]? args,
+        SolaceServiceHostOptions? hostOptions,
+        CancellationToken cancellationToken = default)
+    {
+        var builder = hostOptions is null
+            ? WebApplication.CreateSlimBuilder(args ?? [])
+            : WebApplication.CreateSlimBuilder(hostOptions.CreateWebApplicationOptions(typeof(AuthServerHost).Assembly.GetName().Name!, args));
+
+        hostOptions?.ApplyTo(builder);
+
+        if (!string.IsNullOrWhiteSpace(hostOptions?.DataProtectionKeysDirectory))
+        {
+            var keysDir = new DirectoryInfo(hostOptions.DataProtectionKeysDirectory);
+            keysDir.Create();
+            builder.Services.AddDataProtection()
+                .PersistKeysToFileSystem(keysDir);
+        }
 
         var earthDbConnectionString = builder.Configuration.GetConnectionString("EarthDb");
 
@@ -181,10 +234,13 @@ internal sealed partial class Program2
 
         builder.Services.AddHostedService<PlayfabDataReloader>();
 
-        using var app = builder.Build();
+        var app = builder.Build();
 
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-        GlobalLoggerFactory.Initialize(loggerFactory);
+        if (hostOptions?.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
 
         var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
@@ -194,11 +250,11 @@ internal sealed partial class Program2
         {
             var earthDb = scope.ServiceProvider.GetRequiredService<EarthDbContext>();
 
-            await earthDb.Database.MigrateAsyncWithLock();
+            await earthDb.Database.MigrateAsyncWithLock(cancellationToken);
 
             var playfabDb = scope.ServiceProvider.GetRequiredService<PlayfabDbContext>();
 
-            await playfabDb.Database.MigrateAsyncWithLock();
+            await playfabDb.Database.MigrateAsyncWithLock(cancellationToken);
 
             startupDeps.Secrets = await earthDb.GetOrInitializeSecretsAsync();
         }
@@ -215,8 +271,8 @@ internal sealed partial class Program2
         catch (Exception exception)
         {
             LogConnectToEventBusError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 3;
+            await app.DisposeAsync();
+            return (null, null, 3);
         }
 
         LogConnectedToEventBus(programLogger);
@@ -230,8 +286,9 @@ internal sealed partial class Program2
         catch (StaticData.StaticDataException exception)
         {
             LogLoadStaticDataError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 5;
+            await eventBus.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, 5);
         }
 
         LogLoadedStaticData(programLogger);
@@ -334,9 +391,7 @@ internal sealed partial class Program2
 
         app.MapDefaultEndpoints();
 
-        await app.RunAsync();
-
-        return 0;
+        return (app, eventBus, 0);
     }
 
     internal sealed class StartupDependencies

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ using Solace.Db.Earth;
 using Solace.Db.Playfab;
 using Solace.EventBus.Client;
 using Solace.ObjectStore.Client;
+using Solace.ServiceDefaults;
 using Solace.WebPortal.Common;
 using Solace.WebPortal.Common.Features.Roles;
 using Solace.WebPortal.Components;
@@ -51,6 +53,29 @@ internal static class Program
 }
 
 #pragma warning disable MA0048 // File name must match type name
+public static partial class WebPortalHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (app, eventBus, objectStore) = await Program2.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        if (app is null || eventBus is null || objectStore is null)
+        {
+            throw new InvalidOperationException("WebPortal failed to initialize.");
+        }
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle("WebPortal", app, onDisposed: async () =>
+        {
+            await eventBus.DisposeAsync();
+            await objectStore.DisposeAsync();
+        });
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
 internal sealed partial class Program2
 #pragma warning restore MA0048 // File name must match type name
 {
@@ -79,7 +104,43 @@ internal sealed partial class Program2
             };
         }
 
-        var builder = WebApplication.CreateBuilder(args);
+        var (app, eventBus, objectStore) = await BuildAndInitializeAsync(args, hostOptions: null);
+        if (app is null || eventBus is null || objectStore is null)
+        {
+            return;
+        }
+
+        await using (app)
+        await using (eventBus)
+        await using (objectStore)
+        {
+            await app.RunAsync();
+        }
+    }
+
+    internal static async Task<(WebApplication? App, EventBusClient? EventBus, ObjectStoreClient? ObjectStore)> BuildAndInitializeAsync(
+        string[]? args,
+        SolaceServiceHostOptions? hostOptions,
+        CancellationToken cancellationToken = default)
+    {
+        var builder = hostOptions is null
+            ? WebApplication.CreateBuilder(args ?? [])
+            : WebApplication.CreateBuilder(hostOptions.CreateWebApplicationOptions(typeof(WebPortalHost).Assembly.GetName().Name!, args));
+
+        if (hostOptions is not null)
+        {
+            builder.WebHost.UseStaticWebAssets();
+        }
+
+        hostOptions?.ApplyTo(builder);
+
+        if (!string.IsNullOrWhiteSpace(hostOptions?.DataProtectionKeysDirectory))
+        {
+            var keysDir = new DirectoryInfo(hostOptions.DataProtectionKeysDirectory);
+            keysDir.Create();
+            builder.Services.AddDataProtection()
+                .PersistKeysToFileSystem(keysDir);
+        }
 
         builder.AddServiceDefaults();
 
@@ -214,12 +275,16 @@ internal sealed partial class Program2
                     var oidcConfig = builder.Configuration.GetSection("Oidc").Get<OidcServerConfiguration>();
                     Debug.Assert(oidcConfig is not null);
 
+                    var certKeyStorageFlags = OperatingSystem.IsWindows()
+                        ? X509KeyStorageFlags.MachineKeySet
+                        : X509KeyStorageFlags.EphemeralKeySet;
+
                     if (!string.IsNullOrEmpty(oidcConfig.EncryptionCertPath) && File.Exists(oidcConfig.EncryptionCertPath))
                     {
                         var encryptionCert = X509CertificateLoader.LoadPkcs12FromFile(
                             oidcConfig.EncryptionCertPath,
                             password: oidcConfig.EncryptionCertPassword,
-                            keyStorageFlags: X509KeyStorageFlags.MachineKeySet
+                            keyStorageFlags: certKeyStorageFlags
                         );
 
                         options.AddEncryptionCertificate(encryptionCert);
@@ -235,7 +300,7 @@ internal sealed partial class Program2
                         var signingCert = X509CertificateLoader.LoadPkcs12FromFile(
                             oidcConfig.SigningCertPath,
                             password: oidcConfig.SigningCertPassword,
-                            keyStorageFlags: X509KeyStorageFlags.MachineKeySet
+                            keyStorageFlags: certKeyStorageFlags
                         );
 
                         options.AddSigningCertificate(signingCert);
@@ -255,10 +320,13 @@ internal sealed partial class Program2
 
         builder.Services.AddHostedService<SeedClientWorker>();
 
-        await using var app = builder.Build();
+        var app = builder.Build();
 
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-        GlobalLoggerFactory.Initialize(loggerFactory);
+        if (hostOptions?.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
 
         var programLogger = loggerFactory.CreateLogger(nameof(App));
 
@@ -325,8 +393,8 @@ internal sealed partial class Program2
         catch (Exception exception)
         {
             LogConnectToEventBusError(programLogger, exception);
-            loggerFactory.Dispose();
-            return;
+            await app.DisposeAsync();
+            return (null, null, null);
         }
 
         LogConnectedToEventBus(programLogger);
@@ -343,8 +411,9 @@ internal sealed partial class Program2
         catch (Exception exception)
         {
             LogConnectToObjectStoreError(programLogger, exception);
-            loggerFactory.Dispose();
-            return;
+            await eventBus.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null);
         }
 
         LogConnectedToObjectStore(programLogger);
@@ -358,8 +427,10 @@ internal sealed partial class Program2
         catch (StaticData.StaticDataException exception)
         {
             LogLoadStaticDataError(programLogger, exception);
-            loggerFactory.Dispose();
-            return;
+            await eventBus.DisposeAsync();
+            await objectStore.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null);
         }
 
         LogLoadedStaticData(programLogger);
@@ -374,7 +445,7 @@ internal sealed partial class Program2
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-            await db.Database.MigrateAsyncWithLock();
+            await db.Database.MigrateAsyncWithLock(cancellationToken);
 
             var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -387,7 +458,7 @@ internal sealed partial class Program2
                 programLogger);
         }
 
-        app.Run();
+        return (app, eventBus, objectStore);
     }
 
     private static async Task EnsureBuiltInRolesAsync(RoleManager<ApplicationRole> roleManager, UserManager<ApplicationUser> userManager)

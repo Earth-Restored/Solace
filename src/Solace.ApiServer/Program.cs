@@ -12,10 +12,12 @@ using Microsoft.AspNetCore.Authentication;
 using Asp.Versioning;
 using Solace.ApiServer.Authentication;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Solace.Common.Asp;
 using Solace.Db;
 using Solace.Db.Playfab;
+using Solace.ServiceDefaults;
 #if USE_SHARED_LIBS
 using System.Runtime.Loader;
 #endif
@@ -42,6 +44,29 @@ internal static class Program
 #endif
 
         return App.RunAsync(args);
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
+public static partial class ApiServerHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (app, eventBus, objectStore, exitCode) = await App.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        if (app is null || eventBus is null || objectStore is null)
+        {
+            throw new InvalidOperationException($"ApiServer failed to initialize (exit code {exitCode}).");
+        }
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle("ApiServer", app, onDisposed: async () =>
+        {
+            await eventBus.DisposeAsync();
+            await objectStore.DisposeAsync();
+        });
     }
 }
 
@@ -76,7 +101,40 @@ internal static partial class App
             };
         }
 
-        var builder = WebApplication.CreateBuilder(args);
+        var (app, eventBus, objectStore, exitCode) = await BuildAndInitializeAsync(args, hostOptions: null);
+        if (app is null || eventBus is null || objectStore is null)
+        {
+            return exitCode;
+        }
+
+        await using (app)
+        await using (eventBus)
+        await using (objectStore)
+        {
+            await app.RunAsync();
+        }
+
+        return 0;
+    }
+
+    internal static async Task<(WebApplication? App, EventBusClient? EventBus, ObjectStoreClient? ObjectStore, int ExitCode)> BuildAndInitializeAsync(
+        string[]? args,
+        SolaceServiceHostOptions? hostOptions,
+        CancellationToken cancellationToken = default)
+    {
+        var builder = hostOptions is null
+            ? WebApplication.CreateBuilder(args ?? [])
+            : WebApplication.CreateBuilder(hostOptions.CreateWebApplicationOptions(typeof(ApiServerHost).Assembly.GetName().Name!, args));
+
+        hostOptions?.ApplyTo(builder);
+
+        if (!string.IsNullOrWhiteSpace(hostOptions?.DataProtectionKeysDirectory))
+        {
+            var keysDir = new DirectoryInfo(hostOptions.DataProtectionKeysDirectory);
+            keysDir.Create();
+            builder.Services.AddDataProtection()
+                .PersistKeysToFileSystem(keysDir);
+        }
 
         builder.AddServiceDefaults();
 
@@ -117,10 +175,11 @@ internal static partial class App
         builder.Services.AddSingleton<CatalogResponseCacheService>();
 
         builder.Services.AddControllers()
-           .ConfigureApplicationPartManager(manager =>
-           {
-               manager.FeatureProviders.Add(new InternalControllerFeatureProvider());
-           });
+            .AddApplicationPart(typeof(ApiServerHost).Assembly)
+            .ConfigureApplicationPartManager(manager =>
+            {
+                manager.FeatureProviders.Add(new InternalControllerFeatureProvider());
+            });
 
         builder.Services.AddResponseCompression(options =>
         {
@@ -151,10 +210,13 @@ internal static partial class App
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
         });
 
-        await using var app = builder.Build();
+        var app = builder.Build();
 
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-        GlobalLoggerFactory.Initialize(loggerFactory);
+        if (hostOptions?.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
 
         var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
@@ -213,8 +275,8 @@ internal static partial class App
         catch (Exception exception)
         {
             LogConnectToEventBusError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 3;
+            await app.DisposeAsync();
+            return (null, null, null, 3);
         }
 
         LogConnectedToEventBus(programLogger);
@@ -231,8 +293,9 @@ internal static partial class App
         catch (Exception exception)
         {
             LogConnectToObjectStoreError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 4;
+            await eventBus.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null, 4);
         }
 
         LogConnectedToObjectStore(programLogger);
@@ -246,8 +309,10 @@ internal static partial class App
         catch (StaticDataException exception)
         {
             LogLoadStaticDataError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 5;
+            await eventBus.DisposeAsync();
+            await objectStore.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null, 5);
         }
 
         LogLoadedStaticData(programLogger);
@@ -260,19 +325,19 @@ internal static partial class App
         {
             var earthDb = scope.ServiceProvider.GetRequiredService<EarthDbContext>();
 
-            await earthDb.Database.MigrateAsyncWithLock();
+            await earthDb.Database.MigrateAsyncWithLock(cancellationToken);
 
             var playfabDb = scope.ServiceProvider.GetRequiredService<PlayfabDbContext>();
 
-            await playfabDb.Database.MigrateAsyncWithLock();
+            await playfabDb.Database.MigrateAsyncWithLock(cancellationToken);
 
             startupDeps.Secrets = await earthDb.GetOrInitializeSecretsAsync();
 
             var fixUpBuildplates = builder.Configuration.GetValue<bool>("FixUpBuildplatesOnImport", false);
             var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
 
-            await ImportStoreBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger);
-            await ImportLevelBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger);
+            await ImportStoreBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
+            await ImportLevelBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
         }
 
         // init stuff that needs async initialization
@@ -283,9 +348,7 @@ internal static partial class App
         await app.Services.GetRequiredService<ChallengeService>().InitializeAsync(eventBus);
         await app.Services.GetRequiredService<ResourcePackService>().InitializeAsync(eventBus);
 
-        await app.RunAsync();
-
-        return 0;
+        return (app, eventBus, objectStore, 0);
     }
 
     private static async Task ImportStoreBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)

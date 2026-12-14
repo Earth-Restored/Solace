@@ -37,6 +37,7 @@ internal sealed partial class SetupService : IDisposable
     private readonly HttpClient _httpClient;
     private readonly AbsoluteDirectory _serverDirectory;
     private readonly AbsoluteDirectory _modsDirectory;
+    private readonly string? _configuredJavaExe;
     private readonly ILogger<SetupService> _logger;
 
     public SetupService(IConfiguration configuration, ILogger<SetupService> logger)
@@ -48,6 +49,7 @@ internal sealed partial class SetupService : IDisposable
 
         _serverDirectory = new AbsoluteDirectory(Path.Combine(staticDataPath, "server_template_dir"));
         _modsDirectory = _serverDirectory.CreateSubdirectory("mods");
+        _configuredJavaExe = configuration["JavaExecutable"];
 
         _logger = logger;
     }
@@ -134,7 +136,7 @@ internal sealed partial class SetupService : IDisposable
                     solaceModFile.MoveTo(_serverDirectory, true);
                 }
 
-                var javaExe = JavaLocator.Locate(_logger);
+                var javaExe = JavaLocator.Locate(_logger, _configuredJavaExe);
 
                 serverProcess = new Process()
                 {

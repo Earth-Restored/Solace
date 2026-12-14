@@ -143,7 +143,7 @@ public static partial class ProcessExtensions
 
         private async Task<string> UnixGetSignalAsync(CancellationToken cancellationToken)
         {
-            if (OperatingSystem.IsLinux())
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
             {
                 try
                 {

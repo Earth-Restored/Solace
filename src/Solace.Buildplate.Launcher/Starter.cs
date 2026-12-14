@@ -31,6 +31,9 @@ internal sealed partial class Starter : IAsyncDisposable
     public const string FABRIC_QUEUE_NAME = "fabric_server";
     public const string BUILDPLATES_QUEUE_NAME = "buildplates";
 
+    private readonly IReadOnlyList<string> _fabricJavaOptions;
+    private readonly IReadOnlyList<string> _bridgeJavaOptions;
+
     private readonly AbsoluteDirectory _baseDir;
     private AbsoluteDirectory _serverWorkDir = null!;
     private AbsoluteDirectory _bridgeWorkDir = null!;
@@ -45,7 +48,7 @@ internal sealed partial class Starter : IAsyncDisposable
 
     public string PublicAddress => _publicAddress;
 
-    public Starter(EventBusClient eventBusClient, string eventBusConnectionString, string publicAddress, ushort publicPort, string javaCmd, string bridgeJar, AbsoluteDirectory serverTemplateDir, string fabricJarName, string connectorPluginJar, ILoggerFactory loggerFactory, ILogger<Starter> logger)
+    public Starter(EventBusClient eventBusClient, string eventBusConnectionString, string publicAddress, ushort publicPort, string javaCmd, string bridgeJar, AbsoluteDirectory serverTemplateDir, string fabricJarName, string connectorPluginJar, ILoggerFactory loggerFactory, ILogger<Starter> logger, string? runtimeDirectory = null, IReadOnlyList<string>? fabricJavaOptions = null, IReadOnlyList<string>? bridgeJavaOptions = null)
     {
         _eventBusClient = eventBusClient;
         _eventBusConnectionString = eventBusConnectionString;
@@ -60,8 +63,12 @@ internal sealed partial class Starter : IAsyncDisposable
         _logger = logger;
         _serverLogger = new SubprocessLogger(loggerFactory.CreateLogger("FabricServer"));
         _bridgeLogger = new SubprocessLogger(loggerFactory.CreateLogger("FountainBridge"));
+        _fabricJavaOptions = fabricJavaOptions ?? [];
+        _bridgeJavaOptions = bridgeJavaOptions ?? [];
 
-        _baseDir = new AbsoluteDirectory(Path.Combine(Path.GetTempPath(), "solace-server-runtime"));
+        _baseDir = new AbsoluteDirectory(string.IsNullOrWhiteSpace(runtimeDirectory)
+            ? Path.Combine(Path.GetTempPath(), "solace-server-runtime")
+            : Path.GetFullPath(runtimeDirectory));
     }
 
     [SupportedOSPlatform("android")]
@@ -132,6 +139,7 @@ internal sealed partial class Starter : IAsyncDisposable
                 var serverLogLevel = GetEffectiveLogLevel(_serverLogger).ToLowerInvariant();
                 List<string> serverArgs =
                 [
+                    .. _fabricJavaOptions,
                     $"-Dfabric.log.level={serverLogLevel}",
                     "-jar", fabricJarName,
                     "-nogui"
@@ -200,6 +208,7 @@ internal sealed partial class Starter : IAsyncDisposable
                 var bridgeLogLevel = GetEffectiveLogLevel(_bridgeLogger);
 
                 List<string> bridgeArgs = [
+                    .. _bridgeJavaOptions,
                     $"-Dfountain.logLevel={bridgeLogLevel}",
                     "-jar", _fountainBridgeJar.Value,
                     "-port", PublicPort.ToString(CultureInfo.InvariantCulture),

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using BitcoderCZ.IO;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Solace.ServiceDefaults;
 #if USE_SHARED_LIBS
 using System.Runtime.Loader;
 #endif
@@ -35,6 +36,29 @@ internal static class Program
 #endif
 
         return App.RunAsync(args);
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
+public static partial class BuildplateLauncherHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (app, instanceManager, eventBusClient, exitCode) = await App.BuildAndInitializeAsync(args: null, options);
+        if (app is null || instanceManager is null || eventBusClient is null)
+        {
+            throw new InvalidOperationException($"BuildplateLauncher failed to initialize (exit code {exitCode}).");
+        }
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle(
+            "BuildplateLauncher",
+            app,
+            onStopping: async () => await instanceManager.ShutdownAsync(),
+            onDisposed: () => eventBusClient.DisposeAsync());
     }
 }
 
@@ -72,19 +96,55 @@ internal static partial class App
             };
         }
 
+        var (app, instanceManager, _, exitCode) = await BuildAndInitializeAsync(args, hostOptions: null);
+        if (app is null || instanceManager is null)
+        {
+            return exitCode;
+        }
+
+        var programLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(Program));
+
+        Console.CancelKeyPress += (sender, e) =>
+        {
+            LogCtrlCReceived(programLogger);
+            instanceManager.ShutdownAsync().Forget();
+            e.Cancel = true;
+        };
+
+        AppDomain.CurrentDomain.ProcessExit += (sender, e) =>
+        {
+            instanceManager.ShutdownAsync().Wait();
+        };
+
+        await using (app)
+        {
+            await app.RunAsync();
+        }
+
+        return 0;
+    }
+
+    internal static async Task<(WebApplication? App, InstanceManager? InstanceManager, EventBusClient? EventBus, int ExitCode)> BuildAndInitializeAsync(
+        string[]? args,
+        SolaceServiceHostOptions? hostOptions)
+    {
         // ProcessStartInfo.KillOnParentExit currently only supported on these
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid())
         {
             Console.WriteLine("Unsupported OS, supported: windows, linux, android");
-            return 8;
+            return (null, null, null, 8);
         }
 
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var builder = hostOptions is null
+            ? WebApplication.CreateSlimBuilder(args ?? [])
+            : WebApplication.CreateSlimBuilder(hostOptions.CreateWebApplicationOptions(typeof(BuildplateLauncherHost).Assembly.GetName().Name!, args));
+
+        hostOptions?.ApplyTo(builder);
 
         if (!builder.Configuration.GetValue<bool>("AcceptMinecraftEula"))
         {
             Console.Write("Error: you must accept the minecraft eula, change AcceptMinecraftEula to true");
-            return 3;
+            return (null, null, null, 3);
         }
 
         builder.AddServiceDefaults();
@@ -95,10 +155,13 @@ internal static partial class App
         builder.Services.AddSingleton(sp => sp.GetRequiredService<StartupDependencies>().Starter);
         builder.Services.AddSingleton<InstanceManager>();
 
-        await using var app = builder.Build();
+        var app = builder.Build();
 
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-        GlobalLoggerFactory.Initialize(loggerFactory);
+        if (hostOptions?.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
 
         var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
@@ -125,13 +188,13 @@ internal static partial class App
         catch (Exception exception)
         {
             LogConnectToEventBusError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 4;
+            await app.DisposeAsync();
+            return (null, null, null, 4);
         }
 
         LogConnectedToEventBus(programLogger);
 
-        var javaCmd = JavaLocator.Locate(GlobalLoggerFactory.CreateLogger(nameof(JavaLocator)));
+        var javaCmd = JavaLocator.Locate(GlobalLoggerFactory.CreateLogger(nameof(JavaLocator)), builder.Configuration["JavaExecutable"]);
 
         var publicEndPoint = builder.Configuration["PublicEndpoint"];
         Debug.Assert(publicEndPoint is not null);
@@ -152,7 +215,9 @@ internal static partial class App
 
         if ((fountainBridgeJarName = ResolveVersionedFile(fountainBridgeJarName, MinimumFountainBridgeVersion, programLogger)) is null)
         {
-            return 6;
+            await eventBusClient.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null, 6);
         }
 
         var connectorPluginJarName = builder.Configuration["ConnectorPluginJarName"];
@@ -165,10 +230,30 @@ internal static partial class App
 
         if ((connectorPluginJarName = ResolveVersionedFile(connectorPluginJarName, MinimumBuildplateConnectorPluginVersion, programLogger)) is null)
         {
-            return 7;
+            await eventBusClient.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null, 7);
         }
 
-        var starter = new Starter(eventBusClient, eventBusConnectionString, publicEndPoint, baseInstancePublicPort, javaCmd, fountainBridgeJarName, StaticDataPath / "server_template_dir", fabricJarName, connectorPluginJarName, loggerFactory, GlobalLoggerFactory.CreateLogger<Starter>());
+        var runtimeDirectory = builder.Configuration["RuntimeDirectory"];
+        var fabricJavaOptions = ParseSpaceSeparatedOptions(builder.Configuration["FabricJavaOptions"]);
+        var bridgeJavaOptions = ParseSpaceSeparatedOptions(builder.Configuration["BridgeJavaOptions"]);
+
+        var starter = new Starter(
+            eventBusClient,
+            eventBusConnectionString,
+            publicEndPoint,
+            baseInstancePublicPort,
+            javaCmd,
+            fountainBridgeJarName,
+            StaticDataPath / "server_template_dir",
+            fabricJarName,
+            connectorPluginJarName,
+            loggerFactory,
+            GlobalLoggerFactory.CreateLogger<Starter>(),
+            runtimeDirectory,
+            fabricJavaOptions,
+            bridgeJavaOptions);
 
         startupDeps.EventBus = eventBusClient;
         startupDeps.Starter = starter;
@@ -177,24 +262,15 @@ internal static partial class App
         var instanceManager = app.Services.GetRequiredService<InstanceManager>();
         await instanceManager.InitializeAsync(eventBusClient);
 
-        Console.CancelKeyPress += (sender, e) =>
-        {
-            LogCtrlCReceived(programLogger);
-            instanceManager.ShutdownAsync().Forget();
-            e.Cancel = true;
-        };
-
-        AppDomain.CurrentDomain.ProcessExit += (sender, e) =>
-        {
-            instanceManager.ShutdownAsync().Wait();
-        };
-
         LogStarted(programLogger, publicEndPoint, baseInstancePublicPort);
 
-        await app.RunAsync();
-
-        return 0;
+        return (app, instanceManager, eventBusClient, 0);
     }
+
+    private static string[] ParseSpaceSeparatedOptions(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? []
+            : value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public static string? ResolveVersionedFile(string? path, Version minimumVersion, ILogger logger)
     {

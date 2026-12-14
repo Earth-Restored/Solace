@@ -13,6 +13,7 @@ using Solace.Common;
 using Solace.Db.Earth;
 using Solace.EventBus.Client;
 using Solace.ObjectStore.Client;
+using Solace.ServiceDefaults;
 using Solace.StaticData;
 
 namespace Solace.Cdn;
@@ -41,13 +42,60 @@ internal static class Program
 }
 
 #pragma warning disable MA0048 // File name must match type name
+public static partial class CdnHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (app, eventBus, objectStore, exitCode) = await App.BuildAndInitializeAsync(args: null, options);
+        if (app is null || eventBus is null || objectStore is null)
+        {
+            throw new InvalidOperationException($"Cdn failed to initialize (exit code {exitCode}).");
+        }
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle("Cdn", app, onDisposed: async () =>
+        {
+            await eventBus.DisposeAsync();
+            await objectStore.DisposeAsync();
+        });
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
 internal sealed partial class App
 #pragma warning restore MA0048 // File name must match type name
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static async Task<int> Run(string[] args)
     {
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var (app, eventBus, objectStore, exitCode) = await BuildAndInitializeAsync(args, hostOptions: null);
+        if (app is null || eventBus is null || objectStore is null)
+        {
+            return exitCode;
+        }
+
+        await using (app)
+        await using (eventBus)
+        await using (objectStore)
+        {
+            await app.RunAsync();
+        }
+
+        return 0;
+    }
+
+    internal static async Task<(WebApplication? App, EventBusClient? EventBus, ObjectStoreClient? ObjectStore, int ExitCode)> BuildAndInitializeAsync(
+        string[]? args,
+        SolaceServiceHostOptions? hostOptions)
+    {
+        var builder = hostOptions is null
+            ? WebApplication.CreateSlimBuilder(args ?? [])
+            : WebApplication.CreateSlimBuilder(hostOptions.CreateWebApplicationOptions(typeof(CdnHost).Assembly.GetName().Name!, args));
+
+        hostOptions?.ApplyTo(builder);
 
         var isEFDesignTime = EF.IsDesignTime;
 
@@ -72,10 +120,13 @@ internal sealed partial class App
         builder.AddServiceDefaults();
         builder.WebHost.UseKestrelHttpsConfiguration();
 
-        using var app = builder.Build();
+        var app = builder.Build();
 
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-        GlobalLoggerFactory.Initialize(loggerFactory);
+        if (hostOptions?.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
 
         var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
@@ -93,8 +144,8 @@ internal sealed partial class App
         catch (Exception exception)
         {
             LogConnectToEventBusError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 3;
+            await app.DisposeAsync();
+            return (null, null, null, 3);
         }
 
         LogConnectedToEventBus(programLogger);
@@ -111,8 +162,9 @@ internal sealed partial class App
         catch (Exception exception)
         {
             LogConnectToObjectStoreError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 4;
+            await eventBus.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null, 4);
         }
 
         LogConnectedToObjectStore(programLogger);
@@ -121,13 +173,15 @@ internal sealed partial class App
         StaticDataProvider staticData;
         try
         {
-            staticData = new StaticDataProvider(builder.Configuration["StaticDataPath"]!);
+            staticData = new StaticDataProvider(staticDataPath);
         }
         catch (StaticDataException exception)
         {
             LogLoadStaticDataError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 5;
+            await eventBus.DisposeAsync();
+            await objectStore.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null, 5);
         }
 
         LogLoadedStaticData(programLogger);
@@ -139,7 +193,10 @@ internal sealed partial class App
         if (!isEFDesignTime && staticData.Resourcepacks.GenoaResourcepackPath is null)
         {
             Console.Error.WriteLine("Resource pack file does not exist");
-            return 1;
+            await eventBus.DisposeAsync();
+            await objectStore.DisposeAsync();
+            await app.DisposeAsync();
+            return (null, null, null, 1);
         }
 
         var forwardedHeadersOptions = new ForwardedHeadersOptions
@@ -159,9 +216,7 @@ internal sealed partial class App
 
         app.MapDefaultEndpoints();
 
-        app.Run();
-
-        return 0;
+        return (app, eventBus, objectStore, 0);
     }
 
     private static async Task<Results<EmptyHttpResult, NotFound, BadRequest>> HandleGetTile([FromRoute] int _0, [FromRoute] int _1, [FromRoute] int tilePos1, [FromRoute] int tilePos2, [FromRoute] int zoom, HttpContext context, [FromServices] IDbContextFactory<EarthDbContext> earthDbFactory, [FromServices] EventBusClient eventBus, [FromServices] ObjectStoreClient objectStore, ILogger<App> logger, CancellationToken cancellationToken)

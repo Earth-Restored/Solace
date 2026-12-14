@@ -33,6 +33,8 @@ internal sealed partial class BuildplateUpdater : IDisposable
     private readonly SemaphoreSlim _convertLock = new(1, 1);
 
     private readonly AbsoluteDirectory _staticDataPath;
+    private readonly string? _configuredTempDirectory;
+    private readonly string? _configuredJavaExe;
 
     private readonly ILogger<BuildplateUpdater> _logger;
 
@@ -51,6 +53,8 @@ internal sealed partial class BuildplateUpdater : IDisposable
     public BuildplateUpdater(IConfiguration configuration, ILogger<BuildplateUpdater> logger)
     {
         _staticDataPath = new AbsoluteDirectory(Path.GetFullPath(configuration["StaticDataPath"]!));
+        _configuredTempDirectory = configuration["TempDirectory"];
+        _configuredJavaExe = configuration["JavaExecutable"];
         _logger = logger;
     }
 
@@ -63,7 +67,9 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
         await ServerUtils.WaitForSetup(_staticDataPath, _logger, cancellationToken);
 
-        var tempDirectory = new RelativeDirectory("tmp").ToAbsolute();
+        var tempDirectory = string.IsNullOrWhiteSpace(_configuredTempDirectory)
+            ? new RelativeDirectory("tmp").ToAbsolute()
+            : new AbsoluteDirectory(Path.GetFullPath(_configuredTempDirectory));
         if (tempDirectory.Exists)
         {
             tempDirectory.Delete(recursive: true);
@@ -128,7 +134,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
         await serverProperties.SaveAsync(serverPropertiesFile, cancellationToken);
 
-        _javaExe = JavaLocator.Locate(_logger);
+        _javaExe = JavaLocator.Locate(_logger, _configuredJavaExe);
 
         CopyFolder(Path.Combine(".fabric", "server"));
         CopyFolder("libraries");

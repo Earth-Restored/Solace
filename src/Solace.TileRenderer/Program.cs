@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Solace.ServiceDefaults;
 #if USE_SHARED_LIBS
 using System.Runtime.Loader;
 #endif
@@ -36,6 +37,25 @@ internal static class Program
 #endif
 
         return App.RunAsync(args);
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
+public static partial class TileRendererHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (app, eventBusClient, exitCode) = await App.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        if (app is null || eventBusClient is null)
+        {
+            throw new InvalidOperationException($"TileRenderer failed to initialize (exit code {exitCode}).");
+        }
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle("TileRenderer", app, onDisposed: () => eventBusClient.DisposeAsync());
     }
 }
 
@@ -68,7 +88,31 @@ internal static partial class App
             };
         }
 
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var (app, eventBusClient, exitCode) = await BuildAndInitializeAsync(args, hostOptions: null);
+        if (app is null || eventBusClient is null)
+        {
+            return exitCode;
+        }
+
+        await using (app)
+        await using (eventBusClient)
+        {
+            await app.RunAsync();
+        }
+
+        return 0;
+    }
+
+    internal static async Task<(WebApplication? App, EventBusClient? EventBus, int ExitCode)> BuildAndInitializeAsync(
+        string[]? args,
+        SolaceServiceHostOptions? hostOptions,
+        CancellationToken cancellationToken = default)
+    {
+        var builder = hostOptions is null
+            ? WebApplication.CreateSlimBuilder(args ?? [])
+            : WebApplication.CreateSlimBuilder(hostOptions.CreateWebApplicationOptions(typeof(TileRendererHost).Assembly.GetName().Name!, args));
+
+        hostOptions?.ApplyTo(builder);
 
         builder.AddServiceDefaults();
         builder.WebHost.UseKestrelHttpsConfiguration();
@@ -79,10 +123,13 @@ internal static partial class App
         builder.Services.AddSingleton(sp => sp.GetRequiredService<StartupDependencies>().TileDataSource);
         builder.Services.AddHostedService<EventBusTileRenderer>();
 
-        using var app = builder.Build();
+        var app = builder.Build();
 
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-        GlobalLoggerFactory.Initialize(loggerFactory);
+        if (hostOptions?.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
 
         var programLogger = loggerFactory.CreateLogger(nameof(App));
 
@@ -100,23 +147,23 @@ internal static partial class App
             HttpResponseMessage response;
             try
             {
-                response = await httpClient.GetAsync(infoUrl);
+                response = await httpClient.GetAsync(infoUrl, cancellationToken);
             }
             catch (HttpRequestException exception)
             {
                 LogCouldNotConnectToTileSource(programLogger, exception);
-                loggerFactory.Dispose();
-                return 3;
+                await app.DisposeAsync();
+                return (null, null, 3);
             }
 
             if (!response.IsSuccessStatusCode)
             {
                 LogCouldNotGetTileSourceInfo(programLogger, response.StatusCode);
-                loggerFactory.Dispose();
-                return 4;
+                await app.DisposeAsync();
+                return (null, null, 4);
             }
 
-            var tilesResponse = await JsonSerializer.DeserializeAsync(response.Content.ReadAsStream(), AppJsonContext.Default.TilesResponse);
+            var tilesResponse = await JsonSerializer.DeserializeAsync(await response.Content.ReadAsStreamAsync(cancellationToken), AppJsonContext.Default.TilesResponse, cancellationToken);
 
             int maxZoom;
             if (tilesResponse is null or { MaxZoom: null, })
@@ -132,7 +179,8 @@ internal static partial class App
             if (tilesResponse is null or { TileUrls.IsDefaultOrEmpty: true, })
             {
                 LogNoTileUrl(programLogger);
-                return 5;
+                await app.DisposeAsync();
+                return (null, null, 5);
             }
 
             var tileSourceUrl = tilesResponse.TileUrls.First();
@@ -164,8 +212,8 @@ internal static partial class App
                     LogTileDatabaseConnectionStringFormatInvalid(programLogger, tileDatabaseConnectionString);
                 }
 
-                loggerFactory.Dispose();
-                return 6;
+                await app.DisposeAsync();
+                return (null, null, 6);
             }
 
             LogConnectedToTileDatabase(programLogger);
@@ -173,8 +221,8 @@ internal static partial class App
         else
         {
             LogNoTileDataSourceProvided(programLogger);
-            loggerFactory.Dispose();
-            return 7;
+            await app.DisposeAsync();
+            return (null, null, 7);
         }
 
         LogLoadingStaticData(programLogger);
@@ -186,8 +234,8 @@ internal static partial class App
         catch (StaticDataException exception)
         {
             LogLoadStaticDataError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 8;
+            await app.DisposeAsync();
+            return (null, null, 8);
         }
 
         LogLoadedStaticData(programLogger);
@@ -204,8 +252,8 @@ internal static partial class App
         catch (Exception exception)
         {
             LogConnectToEventBusError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 9;
+            await app.DisposeAsync();
+            return (null, null, 9);
         }
 
         LogConnectedToEventBus(programLogger);
@@ -216,9 +264,7 @@ internal static partial class App
         startupDeps.StaticData = staticData;
         startupDeps.EventBus = eventBusClient;
 
-        await app.RunAsync();
-
-        return 0;
+        return (app, eventBusClient, 0);
     }
 
     internal sealed class StartupDependencies

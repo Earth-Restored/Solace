@@ -6,9 +6,31 @@ namespace Solace.Common;
 
 public static partial class JavaLocator
 {
-    public static string Locate(ILogger logger)
+    public static string Locate(ILogger logger, string? configuredJavaExe = null)
     {
         LogLocateBegin(logger);
+
+        var explicitJavaExe = !string.IsNullOrWhiteSpace(configuredJavaExe)
+            ? configuredJavaExe
+            : Environment.GetEnvironmentVariable("JAVA_EXE");
+
+        if (!string.IsNullOrWhiteSpace(explicitJavaExe))
+        {
+            var explicitFullPath = Path.GetFullPath(explicitJavaExe);
+            try
+            {
+                var explicitFile = new AbsoluteFile(explicitFullPath);
+                if (explicitFile.CanExecute())
+                {
+                    LogUseJavaHome(logger, explicitFile.Value);
+                    return explicitFile.Value;
+                }
+            }
+            catch (IOException)
+            {
+                // empty
+            }
+        }
 
         string? javaHome;
         if (OperatingSystem.IsWindows())

@@ -24,7 +24,10 @@ public static class AspireExtensions
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
-        builder.ConfigureOpenTelemetry();
+        if (!bool.TryParse(builder.Configuration["Solace:DisableOpenTelemetry"], out var disableOtel) || !disableOtel)
+        {
+            builder.ConfigureOpenTelemetry();
+        }
 
         builder.AddDefaultHealthChecks();
 
