@@ -36,6 +36,26 @@
 
 <body>
     <Routes @rendermode="PageRenderMode" />
+    @* TODO: Remove sha256.min.js and this polyfill once https://github.com/dotnet/runtime/issues/133695 is fixed. *@
+    <script src="@Assets["js/sha256.min.js"]"></script>
+    <script>
+        // TODO: Remove once https://github.com/dotnet/runtime/issues/133695 is fixed.
+        // .NET 11's dotnet.js unconditionally asserts crypto.subtle on startup, which browsers omit on non-HTTPS, non-localhost origins (e.g. LAN IPs or HTTP-only domains).
+        if (globalThis.crypto && !globalThis.crypto.subtle) {
+            Object.defineProperty(globalThis.crypto, 'subtle', {
+                configurable: true,
+                value: {
+                    async digest(algorithm, data) {
+                        const name = typeof algorithm === 'string' ? algorithm : algorithm && algorithm.name;
+                        if (!name || name.toUpperCase() !== 'SHA-256') {
+                            throw new DOMException(`Unsupported algorithm: ${name}`, 'NotSupportedError');
+                        }
+                        return globalThis.sha256.arrayBuffer(data);
+                    }
+                }
+            });
+        }
+    </script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["Components/Account/Shared/PasskeySubmit.razor.js"]" type="module"></script>
     <script>
