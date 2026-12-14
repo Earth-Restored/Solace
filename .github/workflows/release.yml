@@ -161,13 +161,13 @@ jobs:
 
       - name: Set up QEMU
         if: ${{ contains(needs.prepare.outputs.architectures, 'arm') }}
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -175,14 +175,14 @@ jobs:
 
       - name: Cache Zig host archive
         if: ${{ matrix.service.aot }}
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/docker/zig
           key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.17.1
 
       - name: Cache Java host archives
         if: ${{ matrix.service.requiresJava }}
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/docker/java
           key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java21-jre-21.0.13.1_5-${{ needs.prepare.outputs.architectures_key }}
@@ -275,7 +275,7 @@ jobs:
 
       - name: Cache Zig host archive
         if: matrix.zig_target != ''
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/docker/zig
           key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.17.1
