@@ -22,17 +22,16 @@ public static class PostgresDatabaseFacadeExtensions
             }
 
             var databaseCreator = database.GetService<IRelationalDatabaseCreator>();
-            await ExecuteWithConnectRetryAsync(async ct =>
+            await ExecuteWithConnectRetryAsync(async cancellationToken =>
             {
-                if (!await databaseCreator.ExistsAsync(ct))
+                if (!await databaseCreator.ExistsAsync(cancellationToken))
                 {
                     try
                     {
-                        await databaseCreator.CreateAsync(ct);
+                        await databaseCreator.CreateAsync(cancellationToken);
                     }
                     catch (PostgresException exception) when (exception.SqlState is "42P04")
                     {
-                        // duplicate database, ignore
                     }
                 }
             }, cancellationToken);
@@ -42,9 +41,7 @@ public static class PostgresDatabaseFacadeExtensions
 
             if (wasClosed)
             {
-                await ExecuteWithConnectRetryAsync(
-                    ct => connection.OpenAsync(ct),
-                    cancellationToken);
+                await ExecuteWithConnectRetryAsync(connection.OpenAsync, cancellationToken);
             }
 
             try

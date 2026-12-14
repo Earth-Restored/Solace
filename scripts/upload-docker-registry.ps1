@@ -455,7 +455,7 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
     VERSION_ARGS="" && \
     if [ -n "`$APP_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:Version=`$APP_VERSION"; fi && \
     if [ -n "`$APP_INFO_VERSION" ]; then VERSION_ARGS="`$VERSION_ARGS /p:InformationalVersion=`$APP_INFO_VERSION"; fi && \
-    dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore --no-self-contained -o /app/publish \
+    dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-self-contained -o /app/publish \
         `$VERSION_ARGS \
         /p:DebuggerSupport=false \
         /p:EnableUnsafeBinaryFormatterSerialization=false \
