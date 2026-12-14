@@ -81,9 +81,9 @@ public static partial class ProcessExtensions
             {
                 await process.WaitForExitAsync(timeoutCts.Token);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new TimeoutException($"Process '{process.ProcessName}' failed to exit within {timeout.TotalSeconds} seconds.");
+                throw new TimeoutException($"Process '{process.ProcessName}' failed to exit within {timeout.TotalSeconds} seconds.", exception);
             }
         }
 

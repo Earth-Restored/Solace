@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using Solace.Db.Migrator.Old.Earth.Models.Global;
 using Solace.Db.Migrator.Old.Earth.Models.Player;
 using Solace.Db.Migrator.Old.Earth.Models.Player.Workshop;
@@ -21,10 +20,8 @@ public sealed class Account : IEntityWithId<Guid>, IVersionedEntity
 
     public string? LastName { get; set; }
 
-    [MaxLength(16)]
     public required byte[] PasswordSalt { get; set; }
 
-    [MaxLength(64)]
     public required byte[] PasswordHash { get; set; }
 
     public ProfileEF? Profile { get; set; }

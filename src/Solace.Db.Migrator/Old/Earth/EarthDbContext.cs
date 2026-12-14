@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -13,6 +14,8 @@ namespace Solace.Db.Migrator.Old.Earth;
 
 public sealed class EarthDbContext : DbContext
 {
+    [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "EF Core DbContext is used for migration with partial trimming.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050:RequiresDynamicCode", Justification = "EF Core DbContext is used for migration with partial trimming.")]
     public EarthDbContext(DbContextOptions<EarthDbContext> options)
         : base(options)
     {
@@ -84,9 +87,17 @@ public sealed class EarthDbContext : DbContext
         }
 
         // account
-        modelBuilder.Entity<Account>()
-            .HasIndex(a => a.Username)
-            .IsUnique();
+        modelBuilder.Entity<Account>(entity =>
+        {
+            entity.HasIndex(a => a.Username)
+                .IsUnique();
+
+            entity.Property(a => a.PasswordSalt)
+                .HasMaxLength(16);
+
+            entity.Property(a => a.PasswordHash)
+                .HasMaxLength(64);
+        });
 
         modelBuilder.Entity<Account>()
             .HasOne(a => a.Profile)
@@ -178,8 +189,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<ActivityLogEF>()
             .Property(x => x.Entries)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<List<ActivityLogEF.Entry>>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.ListEntry),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.ListEntry)
                     ?? new List<ActivityLogEF.Entry>()
             )
             .Metadata.SetValueComparer(new ListValueComparer<ActivityLogEF.Entry>(ActivityLogEF.Entry.Comparer.Instance));
@@ -188,8 +199,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<BoostsEF>()
             .Property(x => x.ActiveBoosts)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<BoostsEF.ActiveBoost?[]>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.ActiveBoostArray),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.ActiveBoostArray)
                     ?? new BoostsEF.ActiveBoost?[5]
             )
             .Metadata.SetValueComparer(new ArrayValueComparer<BoostsEF.ActiveBoost>(BoostsEF.ActiveBoost.Comparer.Instance));
@@ -198,8 +209,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<HotbarEF>()
             .Property(x => x.Items)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<HotbarEF.Item?[]>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.ItemArray),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.ItemArray)
                     ?? new HotbarEF.Item?[7]
             )
             .Metadata.SetValueComparer(new ArrayValueComparer<HotbarEF.Item>(HotbarEF.Item.Comparer.Instance));
@@ -210,8 +221,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<InventoryEF>()
             .Property(x => x.StackableItemsData)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<Dictionary<string, int>>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryStringInt32),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryStringInt32)
                     ?? new Dictionary<string, int>(StringComparer.Ordinal)
             )
             .Metadata.SetValueComparer(new DictionaryStringIntValueComparer());
@@ -219,8 +230,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<InventoryEF>()
             .Property(x => x.NonStackableItemsData)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, NonStackableItemInstance>>>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryStringDictionaryStringNonStackableItemInstance),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryStringDictionaryStringNonStackableItemInstance)
                     ?? new Dictionary<string, Dictionary<string, NonStackableItemInstance>>(StringComparer.Ordinal)
             )
             .Metadata.SetValueComparer(new NestedDictionaryValueComparer());
@@ -229,8 +240,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<JournalEF>()
             .Property(x => x.Items)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<Dictionary<string, JournalEF.ItemJournalEntry>>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryStringItemJournalEntry),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryStringItemJournalEntry)
                     ?? new Dictionary<string, JournalEF.ItemJournalEntry>(StringComparer.Ordinal)
             )
             .Metadata.SetValueComparer(new DictionaryStringTValueComparer<JournalEF.ItemJournalEntry>(JournalEF.ItemJournalEntry.Comparer.Instance));
@@ -243,8 +254,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<TokensEF>()
             .Property(x => x.Tokens)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<Dictionary<string, TokensEF.Token>>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryStringToken),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryStringToken)
                     ?? new Dictionary<string, TokensEF.Token>(StringComparer.Ordinal)
             )
             .Metadata.SetValueComparer(new DictionaryStringTValueComparer<TokensEF.Token>(TokensEF.Token.Comparer.Instance));
@@ -255,8 +266,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<CraftingSlotsEF>()
             .Property(x => x.Slots)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<CraftingSlotEF[]>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.CraftingSlotEFArray),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.CraftingSlotEFArray)
                     ?? new CraftingSlotEF[3]
             )
             .Metadata.SetValueComparer(new ArrayValueComparer<CraftingSlotEF>(CraftingSlotEF.Comparer.Instance));
@@ -269,8 +280,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<SmeltingSlotsEF>()
             .Property(x => x.Slots)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<SmeltingSlot[]>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.SmeltingSlotArray),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.SmeltingSlotArray)
                     ?? new SmeltingSlot[3]
             )
             .Metadata.SetValueComparer(new ArrayValueComparer<SmeltingSlot>(SmeltingSlot.Comparer.Instance));
@@ -279,8 +290,8 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<SharedBuildplateEF>()
             .Property(x => x.Hotbar)
             .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null!),
-                v => JsonSerializer.Deserialize<SharedBuildplateEF.HotbarItem?[]>(v, (JsonSerializerOptions)null!)
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.HotbarItemArray),
+                v => JsonSerializer.Deserialize(v, DbJsonContext.Default.HotbarItemArray)
                     ?? new SharedBuildplateEF.HotbarItem?[7]
             )
             .Metadata.SetValueComparer(new ArrayValueComparer<SharedBuildplateEF.HotbarItem>(SharedBuildplateEF.HotbarItem.Comparer.Instance));

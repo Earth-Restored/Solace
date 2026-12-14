@@ -54,7 +54,7 @@ public sealed class FileLock
                 // FileOptions.DeleteOnClose does not work in docker
                 lockFileStream = new FileStream(_file.Value, FileMode.OpenOrCreate, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.None);
             }
-            catch (UnauthorizedAccessException)
+            catch (UnauthorizedAccessException exception)
             {
                 retryCount++;
 
@@ -71,7 +71,7 @@ public sealed class FileLock
 
                 if (attributes.HasFlag(FileAttributes.ReadOnly))
                 {
-                    throw new NotSupportedException("Lock file is read-only.");
+                    throw new NotSupportedException("Lock file is read-only.", exception);
                 }
 
                 if (retryCount < 50)
