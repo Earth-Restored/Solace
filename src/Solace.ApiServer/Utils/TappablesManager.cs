@@ -11,6 +11,8 @@ namespace Solace.ApiServer.Utils;
 
 internal sealed partial class TappablesManager : IAsyncDisposable
 {
+    public const int BASE_TAPPABLE_INTERACTION_RADIUS_METERS = 70;
+    public const double TAPPABLE_INTERACTION_RADIUS_MARGIN_METERS = 5.0;
     private static readonly TimeSpan GRACE_PERIOD = TimeSpan.FromSeconds(5);
 
     private Subscriber? _subscriber;
@@ -122,18 +124,35 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         return null;
     }
 
-#pragma warning disable IDE0060 // Remove unused parameter
-    public static bool IsTappableValidFor(Tappable tappable, DateTimeOffset requestTime, float lat, float lon)
-#pragma warning restore IDE0060 // Remove unused parameter
+    public static bool IsTappableValidFor(Tappable tappable, DateTimeOffset requestTime, float lat, float lon, int extraRadiusMeters = 0)
     {
         if (tappable.SpawnTime - GRACE_PERIOD > requestTime || tappable.SpawnTime + tappable.ValidFor + GRACE_PERIOD <= requestTime)
         {
             return false;
         }
 
-        // TODO: check player location is in radius, account for boosts
+        if (!float.IsFinite(lat) || !float.IsFinite(lon) || lat < -90f || lat > 90f || lon < -180f || lon > 180f)
+        {
+            return false;
+        }
 
-        return true;
+        var maxDistanceMeters = BASE_TAPPABLE_INTERACTION_RADIUS_METERS + Math.Max(0, extraRadiusMeters) + TAPPABLE_INTERACTION_RADIUS_MARGIN_METERS;
+        return CalculateDistanceMeters(tappable.Lat, tappable.Lon, lat, lon) <= maxDistanceMeters;
+    }
+
+    public static double CalculateDistanceMeters(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double earthRadiusMeters = 6_371_000.0;
+        var dLat = double.DegreesToRadians(lat2 - lat1);
+        var dLon = double.DegreesToRadians(lon2 - lon1);
+        var lat1Rad = double.DegreesToRadians(lat1);
+        var lat2Rad = double.DegreesToRadians(lat2);
+
+        var sinHalfDLat = double.Sin(dLat / 2.0);
+        var sinHalfDLon = double.Sin(dLon / 2.0);
+        var a = sinHalfDLat * sinHalfDLat + double.Cos(lat1Rad) * double.Cos(lat2Rad) * sinHalfDLon * sinHalfDLon;
+        var c = 2.0 * double.Atan2(double.Sqrt(a), double.Sqrt(double.Max(0.0, 1.0 - a)));
+        return earthRadiusMeters * c;
     }
 
     // TODO: actually use this

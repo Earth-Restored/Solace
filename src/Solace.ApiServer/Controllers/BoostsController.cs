@@ -171,7 +171,7 @@ internal sealed partial class BoostsController : SolaceControllerBase
             [.. activeEffects],
             scenarioBoosts,
             new Types.Boost.Boosts.StatusEffectsR(
-                statModiferValues.TappableInteractionRadiusExtraMeters > 0 ? statModiferValues.TappableInteractionRadiusExtraMeters + 70 : null,
+                statModiferValues.TappableInteractionRadiusExtraMeters > 0 ? statModiferValues.TappableInteractionRadiusExtraMeters + TappablesManager.BASE_TAPPABLE_INTERACTION_RADIUS_METERS : null,
                 null,
                 null,
                 statModiferValues.AttackMultiplier > 0 ? statModiferValues.AttackMultiplier + 100 : null,

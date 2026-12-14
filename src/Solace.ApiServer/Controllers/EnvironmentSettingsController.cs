@@ -269,7 +269,7 @@ internal sealed class EnvironmentSettingsController : ControllerBase
         => new(new()
         {
             EncounterInteractionRadius = 40,
-            TappableInteractionRadius = 70,
+            TappableInteractionRadius = TappablesManager.BASE_TAPPABLE_INTERACTION_RADIUS_METERS,
             TappableVisibleRadius = -5,
             TargetPossibleTappables = 100,
             Tile0 = 10537,

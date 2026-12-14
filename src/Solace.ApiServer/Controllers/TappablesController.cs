@@ -135,7 +135,7 @@ internal sealed class TappablesController : SolaceControllerBase
         }
 
         var tappable = _tappablesManager.GetTappableWithId(tappableRequest.Id, tileId);
-        if (tappable is null || !TappablesManager.IsTappableValidFor(tappable, requestStartedOn, tappableRequest.PlayerCoordinate.Latitude, tappableRequest.PlayerCoordinate.Longitude))
+        if (tappable is null)
         {
             return TypedResults.BadRequest();
         }
@@ -144,17 +144,17 @@ internal sealed class TappablesController : SolaceControllerBase
             .AsNoTracking()
             .FirstAsync(boosts => boosts.Id == accountId, cancellationToken: cancellationToken);
 
-        if (await _earthDb.RedeemedTappables.AnyAsync(rd => rd.ProfileId == accountId && rd.TappableId == tappable.Id, cancellationToken))
-        {
-            return TypedResults.BadRequest();
-        }
-
+        var tappableRadiusExtraMeters = 0;
         var experiencePointsGlobalMultiplier = 0;
 
         Dictionary<Guid, int> experiencePointsPerItemMultiplier = [];
         foreach (var effect in Common.Utils.BoostUtils.GetActiveEffects(boosts, requestStartedOn, _staticData.Catalog))
         {
-            if (effect.Type is Catalog.ItemsCatalogR.Item.BoostEffectType.ITEM_XP)
+            if (effect.Type is Catalog.ItemsCatalogR.Item.BoostEffectType.TAPPABLE_RADIUS)
+            {
+                tappableRadiusExtraMeters += effect.Value;
+            }
+            else if (effect.Type is Catalog.ItemsCatalogR.Item.BoostEffectType.ITEM_XP)
             {
                 if (effect.ApplicableItemIds is not null && effect.ApplicableItemIds.Length > 0)
                 {
@@ -168,6 +168,16 @@ internal sealed class TappablesController : SolaceControllerBase
                     experiencePointsGlobalMultiplier += effect.Value;
                 }
             }
+        }
+
+        if (!TappablesManager.IsTappableValidFor(tappable, requestStartedOn, tappableRequest.PlayerCoordinate.Latitude, tappableRequest.PlayerCoordinate.Longitude, tappableRadiusExtraMeters))
+        {
+            return TypedResults.BadRequest();
+        }
+
+        if (await _earthDb.RedeemedTappables.AnyAsync(redeemedTappable => redeemedTappable.ProfileId == accountId && redeemedTappable.TappableId == tappable.Id, cancellationToken))
+        {
+            return TypedResults.BadRequest();
         }
 
         var rewards = new Utils.Rewards();

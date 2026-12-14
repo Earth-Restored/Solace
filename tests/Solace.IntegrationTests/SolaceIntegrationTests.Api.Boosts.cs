@@ -15,9 +15,13 @@ public sealed partial class SolaceIntegrationTests
     private static readonly Guid MaxHealthPotionItemId = Guid.Parse("29d26deb-3f14-410f-af59-a492a21406bb");
     private static readonly Guid TappableRadius2PotionItemId = Guid.Parse("89726b8c-2716-44ea-b07c-ac1c319d3e18");
     private static readonly Guid TappableRadius3PotionItemId = Guid.Parse("79a0bc61-84e6-4c77-ba12-df0bad32a06f");
+    private static readonly Guid Eating1PotionItemId = Guid.Parse("75a749d3-f6a0-4f54-a785-9099403ea7e9");
+    private static readonly Guid CollectingMobXp3PotionItemId = Guid.Parse("93268ee9-699a-48e9-9bf5-06e9e7a34646");
     private const string UndyingEvokerMiniFigProductId = "1102200015";
     private const string SeekingDolphinMiniFigProductId = "1102246031";
     private const string SeekingWolfMiniFigProductId = "1102210221";
+    private const string EatingMiniFigProductId = "1102210222";
+    private const string MaxHealthMiniFigProductId = "1102245998";
 
     [Test]
     public async Task Products_GetProductInfo_ScannedBoostMini_ReturnsProductInfo(CancellationToken cancellationToken)
@@ -513,6 +517,300 @@ public sealed partial class SolaceIntegrationTests
         var boosts5 = await GetBoostsResultAsync(client, cancellationToken);
         var activeMinis5 = GetNonNullObjects(boosts5, "miniFigs", "MiniFigs");
         await Assert.That(activeMinis5.Count).IsEqualTo(0);
+    }
+
+    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    public async Task Boosts_Effects_EatingBoost_IncreasesFoodHealing(CancellationToken cancellationToken)
+    {
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+            boosts.MiniFigRecords = [with(StringComparer.Ordinal)];
+
+            await earthDb.Profiles
+                .Where(p => p.Id == _fixture.ProfileId)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Health, 10), cancellationToken);
+
+            await UpsertStackableItemAsync(earthDb, AppleItemId, 3, cancellationToken);
+            await UpsertStackableItemAsync(earthDb, Eating1PotionItemId, 1, cancellationToken);
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        try
+        {
+            // 1. Without boost: Apple heals 2 (10 -> 12)
+            using (var resp = await client.PostAsync($"/1/api/v1.1/inventory/survival/{AppleItemId}/consume", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+            {
+                var health = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Health;
+                await Assert.That(health).IsEqualTo(12);
+            }
+
+            // 2. With Eating lvl 1 potion (+50%): Apple heals 3 (12 -> 15)
+            using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/potions/{Eating1PotionItemId}/activate", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            var boostsAfterPotion = await GetBoostsResultAsync(client, cancellationToken);
+            var activePotions = GetNonNullObjects(boostsAfterPotion, "potions", "Potions");
+            await Assert.That(activePotions.Count).IsEqualTo(1);
+            var potionInstanceId = GetStringProperty(activePotions[0], "instanceId", "InstanceId");
+
+            using (var resp = await client.PostAsync($"/1/api/v1.1/inventory/survival/{AppleItemId}/consume", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+            {
+                var health = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Health;
+                await Assert.That(health).IsEqualTo(15);
+            }
+
+            // Deactivate potion and test Eating minifig (+50%): Apple heals 3 (15 -> 18)
+            using (var resp = await client.DeleteAsync($"/1/api/v1.1/boosts/{potionInstanceId}", cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            var miniTagId = "eat-" + Guid.NewGuid().ToString("N")[..8];
+            using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{EatingMiniFigProductId}/{miniTagId}/activate", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            using (var resp = await client.PostAsync($"/1/api/v1.1/inventory/survival/{AppleItemId}/consume", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+            {
+                var health = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Health;
+                await Assert.That(health).IsEqualTo(18);
+            }
+        }
+        finally
+        {
+            await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    public async Task Boosts_Effects_MaxHealthBoost_AllowsHealingAboveBaseMaxAndClampsOnDeactivate(CancellationToken cancellationToken)
+    {
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+            boosts.MiniFigRecords = [with(StringComparer.Ordinal)];
+
+            await earthDb.Profiles
+                .Where(p => p.Id == _fixture.ProfileId)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Health, 19), cancellationToken);
+
+            await UpsertStackableItemAsync(earthDb, StoreBreadItemId, 2, cancellationToken);
+            await UpsertStackableItemAsync(earthDb, MaxHealthPotionItemId, 1, cancellationToken);
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        try
+        {
+            // 1. Activate MaxHealth lvl 1 potion (+10% -> max health 22), consume Bread (+6) -> clamps to 22
+            using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/potions/{MaxHealthPotionItemId}/activate", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            var boosts1 = await GetBoostsResultAsync(client, cancellationToken);
+            var potionInstanceId = GetStringProperty(GetNonNullObjects(boosts1, "potions", "Potions")[0], "instanceId", "InstanceId");
+
+            using (var resp = await client.PostAsync($"/1/api/v1.1/inventory/survival/{StoreBreadItemId}/consume", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+            {
+                var health = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Health;
+                await Assert.That(health).IsEqualTo(22);
+            }
+
+            // Deactivate potion -> health clamps back to 20
+            using (var resp = await client.DeleteAsync($"/1/api/v1.1/boosts/{potionInstanceId}", cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+            {
+                var health = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Health;
+                await Assert.That(health).IsEqualTo(20);
+            }
+
+            // 2. Activate MaxHealth minifig (+10% -> max health 22), consume Bread (+6) -> clamps to 22
+            var miniTagId = "hp-" + Guid.NewGuid().ToString("N")[..8];
+            using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{MaxHealthMiniFigProductId}/{miniTagId}/activate", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            var boosts2 = await GetBoostsResultAsync(client, cancellationToken);
+            var miniInstanceId = GetStringProperty(GetNonNullObjects(boosts2, "miniFigs", "MiniFigs")[0], "instanceId", "InstanceId");
+
+            using (var resp = await client.PostAsync($"/1/api/v1.1/inventory/survival/{StoreBreadItemId}/consume", null, cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+            {
+                var health = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Health;
+                await Assert.That(health).IsEqualTo(22);
+            }
+
+            // Deactivate minifig -> health clamps back to 20
+            using (var resp = await client.DeleteAsync($"/1/api/v1.1/boosts/{miniInstanceId}", cancellationToken))
+            {
+                await Assert.That(resp).IsOk();
+            }
+
+            await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+            {
+                var health = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Health;
+                await Assert.That(health).IsEqualTo(20);
+            }
+        }
+        finally
+        {
+            await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    public async Task Boosts_Effects_ItemXpBoost_IncreasesTappableExperiencePoints(CancellationToken cancellationToken)
+    {
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+            await UpsertStackableItemAsync(earthDb, CollectingMobXp3PotionItemId, 1, cancellationToken);
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        // Build itemId -> base tappable XP lookup from catalogv3
+        var itemTappableXp = new Dictionary<Guid, int>();
+        using (var catalogResp = await client.GetAsync("/1/api/v1.1/inventory/catalogv3", cancellationToken))
+        {
+            await Assert.That(catalogResp).IsOk();
+            var catalogJson = await catalogResp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+            var catalogResult = (catalogJson!["result"] ?? catalogJson["Result"]) as JsonObject;
+            var catalogItems = (catalogResult!["items"] ?? catalogResult["Items"]) as JsonArray;
+            foreach (var itemNode in catalogItems!)
+            {
+                if (itemNode is JsonObject itemObj)
+                {
+                    var idStr = GetStringProperty(itemObj, "id", "Id");
+                    var xpNode = itemObj["experience"] ?? itemObj["Experience"];
+                    if (idStr is not null && Guid.TryParse(idStr, out var itemGuid) && xpNode is not null)
+                    {
+                        itemTappableXp[itemGuid] = xpNode.GetValue<int>();
+                    }
+                }
+            }
+        }
+
+        // Cow, pig, and sheep tappables only drop items covered by CollectingMobXp3PotionItemId (+100% XP)
+        var mobTappables = await FindActiveTappablesAsync(
+            client,
+            53.0,
+            17.0,
+            requiredCount: 2,
+            cancellationToken,
+            icon => icon is "genoa:cow_tappable_map" or "genoa:pig_tappable_map" or "genoa:sheep_tappable_map");
+        await Assert.That(mobTappables.Count).IsGreaterThanOrEqualTo(2);
+
+        try
+        {
+            // 1. Without boost: awarded XP equals base tappable XP
+            var (baseAwardedXp, baseExpectedXp) = await RedeemAndComputeXpAsync(client, mobTappables[0], itemTappableXp, cancellationToken);
+            await Assert.That(baseExpectedXp).IsGreaterThan(0);
+            await Assert.That(baseAwardedXp).IsEqualTo(baseExpectedXp);
+
+            // 2. With Collecting Mob XP lvl 3 potion (+100%): awarded XP is doubled
+            using (var activateResp = await client.PostAsync($"/1/api/v1.1/boosts/potions/{CollectingMobXp3PotionItemId}/activate", null, cancellationToken))
+            {
+                await Assert.That(activateResp).IsOk();
+            }
+
+            var (boostedAwardedXp, boostedBaseXp) = await RedeemAndComputeXpAsync(client, mobTappables[1], itemTappableXp, cancellationToken);
+            await Assert.That(boostedBaseXp).IsGreaterThan(0);
+            await Assert.That(boostedAwardedXp).IsEqualTo(boostedBaseXp * 2);
+        }
+        finally
+        {
+            await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private static async Task<(int AwardedXp, int ExpectedBaseXp)> RedeemAndComputeXpAsync(
+        HttpClient client,
+        TestTappableLocation tappable,
+        Dictionary<Guid, int> itemTappableXp,
+        CancellationToken cancellationToken)
+    {
+        using var resp = await PostRedeemTappableAsync(client, tappable.Id, tappable.TileId, tappable.Lat, tappable.Lon, cancellationToken);
+        await Assert.That(resp).IsOk();
+
+        var json = await resp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+        var result = (json!["result"] ?? json["Result"]) as JsonObject;
+        var token = (result!["token"] ?? result["Token"]) as JsonObject;
+        var rewards = (token!["rewards"] ?? token["Rewards"]) as JsonObject;
+        await Assert.That(rewards).IsNotNull();
+
+        var awardedXp = (rewards!["experiencePoints"] ?? rewards["ExperiencePoints"])!.GetValue<int>();
+        var inventory = (rewards["inventory"] ?? rewards["Inventory"]) as JsonArray;
+        await Assert.That(inventory).IsNotNull();
+
+        var expectedBaseXp = 0;
+        foreach (var itemNode in inventory!)
+        {
+            if (itemNode is JsonObject itemObj)
+            {
+                var itemId = Guid.Parse(GetStringProperty(itemObj, "id", "Id")!);
+                var amount = (itemObj["amount"] ?? itemObj["Amount"])!.GetValue<int>();
+                expectedBaseXp += itemTappableXp[itemId] * amount;
+            }
+        }
+
+        return (awardedXp, expectedBaseXp);
     }
 
     private async Task UpsertStackableItemAsync(EarthDbContext earthDb, Guid itemId, int countToAdd, CancellationToken cancellationToken)
