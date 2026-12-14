@@ -12,6 +12,7 @@ using Solace.ApiServer.Utils;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Global;
+using Solace.Db.Earth.Models.Player;
 using Solace.ObjectStore.Client;
 using Solace.StaticData;
 using Microsoft.EntityFrameworkCore;
@@ -319,6 +320,8 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             return TypedResults.InternalServerError();
         }
 
+        await ActivityLogUtils.AddEntryAsync(_earthDb, ResultsEF.Builder.Null, profileId, new BuildplateSharedEntryEF(profileId, requestStartedOn), cancellationToken);
+
         return TypedResults.Ok(new EarthApiResponse<string>($"minecraftearth://sharedbuildplate?id={sharedBuildplate.Id}"));
     }
 
@@ -353,6 +356,11 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             .Where(profile => profile.Id == sharedBuildplate.ProfileId)
             .Select(profile => new { profile.Username, })
             .FirstOrDefaultAsync(cancellationToken);
+
+        if (TryGetProfileId(out var viewerProfileId) && viewerProfileId != sharedBuildplate.ProfileId)
+        {
+            await ActivityLogUtils.AddEntryAsync(_earthDb, ResultsEF.Builder.Null, sharedBuildplate.ProfileId, new SharedBuildplateViewedEntryEF(sharedBuildplate.ProfileId, HttpContext.GetTimestamp()), cancellationToken);
+        }
 
         return TypedResults.Ok(new EarthApiResponse<SharedBuildplate>(new SharedBuildplate(
             ownerProfile?.Username ?? sharedBuildplate.ProfileId.ToString(),

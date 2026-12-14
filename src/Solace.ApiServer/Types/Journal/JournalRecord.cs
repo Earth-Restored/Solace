@@ -34,6 +34,13 @@ internal sealed record JournalRecord(
         [JsonStringEnumMemberName("SmeltingJobCompleted")] SMELTING_COMPLETED,
         [JsonStringEnumMemberName("BoostActivated")] BOOST_ACTIVATED,
         [JsonStringEnumMemberName("ChallengeCompleted")] CHALLENGE_COMPLETED,
+        [JsonStringEnumMemberName("AdventurePlayed")] ADVENTURE_PLAYED,
+        [JsonStringEnumMemberName("PlayerDied")] PLAYER_DIED,
+        [JsonStringEnumMemberName("CollectionGoalCompleted")] COLLECTION_GOAL_COMPLETED,
+        [JsonStringEnumMemberName("BoostMiniActivated")] BOOST_MINI_ACTIVATED,
+        [JsonStringEnumMemberName("AdventureCrystalActivated")] ADVENTURE_CRYSTAL_ACTIVATED,
+        [JsonStringEnumMemberName("BuildplateShared")] BUILDPLATE_SHARED,
+        [JsonStringEnumMemberName("SharedBuildplateViewed")] SHARED_BUILDPLATE_VIEWED,
 #pragma warning restore CA1707 // Identifiers should not contain underscores
     }
 }
@@ -54,6 +61,13 @@ internal static class ActivityLogTypeExtensions
                 Db.Earth.Models.Player.SmeltingCompletedEntryEF => ActivityLogEntryType.SMELTING_COMPLETED,
                 Db.Earth.Models.Player.BoostActivatedEntryEF => ActivityLogEntryType.BOOST_ACTIVATED,
                 Db.Earth.Models.Player.ChallengeCompletedEntryEF => ActivityLogEntryType.CHALLENGE_COMPLETED,
+                Db.Earth.Models.Player.AdventurePlayedEntryEF => ActivityLogEntryType.ADVENTURE_PLAYED,
+                Db.Earth.Models.Player.PlayerDiedEntryEF => ActivityLogEntryType.PLAYER_DIED,
+                Db.Earth.Models.Player.CollectionGoalCompletedEntryEF => ActivityLogEntryType.COLLECTION_GOAL_COMPLETED,
+                Db.Earth.Models.Player.BoostMiniActivatedEntryEF => ActivityLogEntryType.BOOST_MINI_ACTIVATED,
+                Db.Earth.Models.Player.AdventureCrystalActivatedEntryEF => ActivityLogEntryType.ADVENTURE_CRYSTAL_ACTIVATED,
+                Db.Earth.Models.Player.BuildplateSharedEntryEF => ActivityLogEntryType.BUILDPLATE_SHARED,
+                Db.Earth.Models.Player.SharedBuildplateViewedEntryEF => ActivityLogEntryType.SHARED_BUILDPLATE_VIEWED,
                 _ => throw new UnreachableException(),
             };
     }

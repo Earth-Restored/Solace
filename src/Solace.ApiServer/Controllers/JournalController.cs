@@ -71,6 +71,13 @@ internal sealed class JournalController : SolaceControllerBase
             SmeltingCompletedEntryEF smeltingCompleted => Rewards.FromDBRewardsModel(smeltingCompleted.Rewards),
             BoostActivatedEntryEF => new Rewards(),
             ChallengeCompletedEntryEF challengeCompleted => Rewards.FromDBRewardsModel(challengeCompleted.Rewards),
+            AdventurePlayedEntryEF adventurePlayed => Rewards.FromDBRewardsModel(adventurePlayed.Rewards),
+            PlayerDiedEntryEF => new Rewards(),
+            CollectionGoalCompletedEntryEF collectionGoalCompleted => Rewards.FromDBRewardsModel(collectionGoalCompleted.Rewards),
+            BoostMiniActivatedEntryEF => new Rewards(),
+            AdventureCrystalActivatedEntryEF => new Rewards(),
+            BuildplateSharedEntryEF => new Rewards(),
+            SharedBuildplateViewedEntryEF => new Rewards(),
             _ => throw new InvalidDataException($"Unknown ActivityLog.Entry '{entry?.GetType()?.ToString() ?? "null"}'"),
         };
 
@@ -80,6 +87,21 @@ internal sealed class JournalController : SolaceControllerBase
             case BoostActivatedEntryEF boostActivated:
                 {
                     properties["boostId"] = boostActivated.ItemId.ToString();
+                }
+
+                break;
+            case BoostMiniActivatedEntryEF boostMiniActivated:
+                {
+                    properties["boostId"] = boostMiniActivated.ItemId.ToString();
+                }
+
+                break;
+            case AdventurePlayedEntryEF adventurePlayed:
+                {
+                    if (!string.IsNullOrEmpty(adventurePlayed.GameplayMode))
+                    {
+                        properties["gameplayMode"] = adventurePlayed.GameplayMode;
+                    }
                 }
 
                 break;

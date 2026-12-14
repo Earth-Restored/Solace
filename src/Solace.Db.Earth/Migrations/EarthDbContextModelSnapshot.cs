@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214094341_AddMiniFigSlotsAndRecords";
+    public override string LastMigrationId => "20261214101320_AddActivityLogEntryTypes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -704,6 +704,13 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("SeedingHistory");
             });
 
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.AdventureCrystalActivatedEntryEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
+
+                b.HasDiscriminator().HasValue("adventure_crystal_activated");
+            });
+
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.BoostActivatedEntryEF", b =>
             {
                 b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
@@ -714,6 +721,25 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("ItemId");
 
                 b.HasDiscriminator().HasValue("boost_activated");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.BoostMiniActivatedEntryEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
+
+                b.Property<Guid>("ItemId")
+                    .ValueGeneratedOnUpdateSometimes()
+                    .HasColumnType("uuid")
+                    .HasColumnName("ItemId");
+
+                b.HasDiscriminator().HasValue("boost_mini_activated");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.BuildplateSharedEntryEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
+
+                b.HasDiscriminator().HasValue("buildplate_shared");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.JournalItemUnlockedEntryEF", b =>
@@ -738,11 +764,25 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.HasDiscriminator().HasValue("level_up");
             });
 
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.PlayerDiedEntryEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
+
+                b.HasDiscriminator().HasValue("player_died");
+            });
+
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF", b =>
             {
                 b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
 
                 b.HasDiscriminator().HasValue("RewardedActivityLogEntryEF");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.SharedBuildplateViewedEntryEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
+
+                b.HasDiscriminator().HasValue("shared_buildplate_viewed");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.ChallengeCompleteTokenEF", b =>
@@ -832,6 +872,17 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.HasDiscriminator().HasValue("RewardedTokenEF");
             });
 
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.AdventurePlayedEntryEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF");
+
+                b.Property<string>("GameplayMode")
+                    .HasColumnType("text")
+                    .HasColumnName("GameplayMode");
+
+                b.HasDiscriminator().HasValue("adventure_played");
+            });
+
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.ChallengeCompletedEntryEF", b =>
             {
                 b.HasBaseType("Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF");
@@ -853,6 +904,13 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("Order");
 
                 b.HasDiscriminator().HasValue("challenge_completed");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.CollectionGoalCompletedEntryEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF");
+
+                b.HasDiscriminator().HasValue("collection_goal_completed");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.CraftingCompletedEntryEF", b =>

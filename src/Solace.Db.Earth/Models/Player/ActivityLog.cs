@@ -171,4 +171,108 @@ public sealed class ChallengeCompletedEntryEF : RewardedActivityLogEntryEF
 
     public bool? IsFinalSeasonChallenge { get; init; }
 }
+
+public sealed class AdventurePlayedEntryEF : RewardedActivityLogEntryEF
+{
+    private AdventurePlayedEntryEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public AdventurePlayedEntryEF(Guid accountId, DateTimeOffset timestamp, Rewards rewards, string? gameplayMode = null)
+        : base(accountId, timestamp, rewards)
+    {
+        GameplayMode = gameplayMode;
+    }
+
+    public string? GameplayMode { get; init; }
+}
+
+public sealed class PlayerDiedEntryEF : ActivityLogEntryEF
+{
+    private PlayerDiedEntryEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public PlayerDiedEntryEF(Guid accountId, DateTimeOffset timestamp)
+        : base(accountId, timestamp)
+    {
+    }
+}
+
+public sealed class CollectionGoalCompletedEntryEF : RewardedActivityLogEntryEF
+{
+    private CollectionGoalCompletedEntryEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public CollectionGoalCompletedEntryEF(Guid accountId, DateTimeOffset timestamp, Rewards rewards)
+        : base(accountId, timestamp, rewards)
+    {
+    }
+}
+
+public sealed class BoostMiniActivatedEntryEF : ActivityLogEntryEF
+{
+    private BoostMiniActivatedEntryEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public BoostMiniActivatedEntryEF(Guid accountId, DateTimeOffset timestamp, Guid itemId)
+        : base(accountId, timestamp)
+    {
+        ItemId = itemId;
+    }
+
+    public Guid ItemId { get; init; }
+}
+
+public sealed class AdventureCrystalActivatedEntryEF : ActivityLogEntryEF
+{
+    private AdventureCrystalActivatedEntryEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public AdventureCrystalActivatedEntryEF(Guid accountId, DateTimeOffset timestamp)
+        : base(accountId, timestamp)
+    {
+    }
+}
+
+public sealed class BuildplateSharedEntryEF : ActivityLogEntryEF
+{
+    private BuildplateSharedEntryEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public BuildplateSharedEntryEF(Guid accountId, DateTimeOffset timestamp)
+        : base(accountId, timestamp)
+    {
+    }
+}
+
+public sealed class SharedBuildplateViewedEntryEF : ActivityLogEntryEF
+{
+    private SharedBuildplateViewedEntryEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public SharedBuildplateViewedEntryEF(Guid accountId, DateTimeOffset timestamp)
+        : base(accountId, timestamp)
+    {
+    }
+}
 #pragma warning restore MA0048 // File name must match type name

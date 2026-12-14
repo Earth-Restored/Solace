@@ -188,7 +188,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                                     instanceId = resolved.Value;
                                 }
 
-                                var respawn = HandlePlayerDead(instanceId, playerId, request.Timestamp);
+                                var respawn = await HandlePlayerDeadAsync(instanceId, playerId, request.Timestamp, cancellationToken);
                                 return respawn is not null ? Json.Serialize(respawn.Value) : (MessagePayload?)null;
                             }
                         case "getInitialPlayerState":
@@ -831,6 +831,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                 .FirstAsync(hotbar => hotbar.Id == playerDisconnectedRequest.PlayerId, cancellationToken: cancellationToken);
 
             LinkedList<Guid> unlockedJournalItems = [];
+            var adventureRewards = new Rewards();
             foreach (var item in backpackContents.Items)
             {
                 var catalogItem = _catalog.ItemsCatalog.GetItem(item.Id);
@@ -849,12 +850,14 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                 if (catalogItem.Stackable)
                 {
                     await InventoryUtils.AddStackableItemsAsync(earthDb, ResultsEF.Builder.Null, playerDisconnectedRequest.PlayerId, item.Id, item.Count, cancellationToken);
+                    adventureRewards.AddItem(item.Id, item.Count);
                 }
                 else
                 {
                     Debug.Assert(item.InstanceId is not null);
 
                     await InventoryUtils.AddInstanceItemsAsync(earthDb, ResultsEF.Builder.Null, [new NonStackableItemInstanceEF(playerDisconnectedRequest.PlayerId, item.Id, item.InstanceId.Value, item.Wear)], cancellationToken);
+                    adventureRewards.AddItem(item.Id, 1);
                 }
 
                 if (await JournalUtils.AddCollectedItemAsync(earthDb, ResultsEF.Builder.Null, playerDisconnectedRequest.PlayerId, item.Id, timestamp, item.Count, cancellationToken) is 0)
@@ -878,6 +881,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             await HotbarUtils.LimitToInventoryAsync(earthDb, playerDisconnectedRequest.PlayerId, hotbar, cancellationToken);
 
             await earthDb.SaveChangesAsync(cancellationToken);
+
+            await ActivityLogUtils.AddEntryAsync(earthDb, ResultsEF.Builder.Null, playerDisconnectedRequest.PlayerId, new AdventurePlayedEntryEF(playerDisconnectedRequest.PlayerId, timestamp, adventureRewards.ToDBRewardsModel()), cancellationToken);
 
             foreach (var itemId in unlockedJournalItems)
             {
@@ -909,15 +914,22 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         return new PlayerDisconnectedResponse();
     }
 
-    private bool? HandlePlayerDead(Guid instanceId, Guid playerId, DateTimeOffset currentTime)
+    private async Task<bool?> HandlePlayerDeadAsync(Guid instanceId, Guid playerId, DateTimeOffset currentTime, CancellationToken cancellationToken = default)
     {
-        _ = playerId;
-        _ = currentTime;
-
         var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(instanceId);
-        return instanceInfo is null
-            ? null
-            : instanceInfo.Type is BuildplateInstancesManager.InstanceType.BUILD or BuildplateInstancesManager.InstanceType.SHARED_BUILD;
+        if (instanceInfo is null)
+        {
+            return null;
+        }
+
+        var respawn = instanceInfo.Type is BuildplateInstancesManager.InstanceType.BUILD or BuildplateInstancesManager.InstanceType.SHARED_BUILD;
+        if (!respawn)
+        {
+            await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
+            await ActivityLogUtils.AddEntryAsync(earthDb, ResultsEF.Builder.Null, playerId, new PlayerDiedEntryEF(playerId, currentTime), cancellationToken);
+        }
+
+        return respawn;
     }
 
     private sealed record EffectInfo(

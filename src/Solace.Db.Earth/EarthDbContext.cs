@@ -265,7 +265,14 @@ public sealed class EarthDbContext : DbContext
             .HasValue<CraftingCompletedEntryEF>("crafting_completed")
             .HasValue<SmeltingCompletedEntryEF>("smelting_completed")
             .HasValue<BoostActivatedEntryEF>("boost_activated")
-            .HasValue<ChallengeCompletedEntryEF>("challenge_completed");
+            .HasValue<ChallengeCompletedEntryEF>("challenge_completed")
+            .HasValue<AdventurePlayedEntryEF>("adventure_played")
+            .HasValue<PlayerDiedEntryEF>("player_died")
+            .HasValue<CollectionGoalCompletedEntryEF>("collection_goal_completed")
+            .HasValue<BoostMiniActivatedEntryEF>("boost_mini_activated")
+            .HasValue<AdventureCrystalActivatedEntryEF>("adventure_crystal_activated")
+            .HasValue<BuildplateSharedEntryEF>("buildplate_shared")
+            .HasValue<SharedBuildplateViewedEntryEF>("shared_buildplate_viewed");
 
         modelBuilder.Entity<ActivityLogEntryEF>()
             .HasKey(e => new { e.ProfileId, e.EntryId, });
@@ -281,6 +288,14 @@ public sealed class EarthDbContext : DbContext
         modelBuilder.Entity<BoostActivatedEntryEF>()
             .Property(e => e.ItemId)
             .HasColumnName("ItemId");
+
+        modelBuilder.Entity<BoostMiniActivatedEntryEF>()
+            .Property(e => e.ItemId)
+            .HasColumnName("ItemId");
+
+        modelBuilder.Entity<AdventurePlayedEntryEF>()
+            .Property(e => e.GameplayMode)
+            .HasColumnName("GameplayMode");
 
         modelBuilder.Entity<ChallengeCompletedEntryEF>()
             .Property(e => e.ChallengeId)
