@@ -12,6 +12,7 @@ namespace Solace.Buildplate.Launcher;
 internal sealed partial class InstanceManager : IAsyncDisposable
 {
     private readonly Starter _starter;
+    private readonly TimeProvider _timeProvider;
 
     private Publisher? _publisher;
     private RequestSender? _requestSender;
@@ -92,9 +93,10 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         public CancellationTokenSource? Cts { get; set; }
     }
 
-    public InstanceManager(Starter starter, ILogger<InstanceManager> logger)
+    public InstanceManager(Starter starter, TimeProvider timeProvider, ILogger<InstanceManager> logger)
     {
         _starter = starter;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -399,7 +401,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         {
             if (activeInstance.ShutdownTime is { } shutdownTime)
             {
-                var currentTime = DateTimeOffset.UtcNow;
+                var currentTime = _timeProvider.GetUtcNow();
                 while (currentTime < shutdownTime && !cancellationToken.IsCancellationRequested)
                 {
                     var duration = shutdownTime - currentTime;
@@ -416,7 +418,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                         }
                     }
 
-                    currentTime = DateTimeOffset.UtcNow;
+                    currentTime = _timeProvider.GetUtcNow();
                 }
             }
 

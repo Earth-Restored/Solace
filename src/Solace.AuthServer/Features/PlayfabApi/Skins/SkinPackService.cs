@@ -19,9 +19,11 @@ public sealed partial class SkinPackService
     private const int ContentsJsonHeaderSize = 256;
 
     private readonly string _encryptionKey;
+    private readonly TimeProvider _timeProvider;
 
-    public SkinPackService(IConfiguration configuration)
+    public SkinPackService(IConfiguration configuration, TimeProvider timeProvider)
     {
+        _timeProvider = timeProvider;
         var configuredKey = configuration["SkinPackEncryptionKey"];
         _encryptionKey = string.IsNullOrEmpty(configuredKey) ? DefaultEncryptionKey : configuredKey;
 
@@ -106,7 +108,7 @@ public sealed partial class SkinPackService
             return null;
         }
 
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var displayProperties = CatalogItem.DisplayPropertiesR.CreatePersona(
             creatorName: "Minecraft",

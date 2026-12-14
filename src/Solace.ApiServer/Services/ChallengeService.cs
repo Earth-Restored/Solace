@@ -15,6 +15,7 @@ internal sealed partial class ChallengeService : IDisposable
     private readonly SeasonService _seasonService;
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticDataProvider _staticData;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChallengeService> _logger;
 
     private List<ChallengeDefinitionEF>? _cachedJournalChallenges;
@@ -25,11 +26,13 @@ internal sealed partial class ChallengeService : IDisposable
         SeasonService seasonService,
         ObjectStoreClient objectStore,
         StaticDataProvider staticData,
+        TimeProvider timeProvider,
         ILogger<ChallengeService> logger)
     {
         _seasonService = seasonService;
         _objectStore = objectStore;
         _staticData = staticData;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -140,7 +143,7 @@ internal sealed partial class ChallengeService : IDisposable
 
     private async Task TrackObjectiveProgressCoreAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, IReadOnlyCollection<Guid> targetIds, int amountPerTarget, ResultsEF.Builder results, CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var seasonUpdated = false;
         List<Guid> unlockedJournalItems = [];
 
@@ -200,7 +203,7 @@ internal sealed partial class ChallengeService : IDisposable
             .ToDictionaryAsync(progress => progress.ChallengeId, cancellationToken);
 
         var challengeDefs = journalChallenges.ToDictionary(challenge => challenge.Id);
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
 
         var anyUpdated = false;
         var hasIncomplete = journalChallenges.Any(challenge => !progressByChallengeId.TryGetValue(challenge.Id, out var progress) || !progress.IsComplete);

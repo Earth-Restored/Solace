@@ -27,6 +27,7 @@ public static partial class GetPlayer
         ApplicationDbContext appDb,
         StaticDataProvider staticData,
         IHttpContextAccessor httpContextAccessor,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         var httpUser = httpContextAccessor.HttpContext?.User;
@@ -37,7 +38,7 @@ public static partial class GetPlayer
 
         var userId = httpUser.GetIdLong();
 
-        var utcNow = DateTimeOffset.UtcNow;
+        var utcNow = timeProvider.GetUtcNow();
 
         var profile = await earthDb.Profiles
             .AsNoTracking()

@@ -208,4 +208,77 @@ public sealed partial class SolaceIntegrationTests
         var state = (stateEntry!["activeEncounterState"] ?? stateEntry["ActiveEncounterState"])?.GetValue<string>();
         await Assert.That(state).IsEqualTo("Pristine");
     }
+
+    [Test]
+    public async Task Tappables_Redeem_ExpiredTappable_ReturnsBadRequest(CancellationToken cancellationToken)
+    {
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        JsonObject? tappableToExpire = null;
+        DateTimeOffset? expirationTime = null;
+        var now = DateTimeOffset.UtcNow;
+
+        for (var tileAttempt = 0; tileAttempt < 10 && tappableToExpire is null; tileAttempt++)
+        {
+            var queryLat = (51.0 + tileAttempt * 0.01).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var queryLon = (15.0 + tileAttempt * 0.01).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            using var locationsResponse = await client.GetAsync($"/1/api/v1.1/locations/{queryLat}/{queryLon}", cancellationToken);
+            await Assert.That(locationsResponse).IsOk();
+
+            var locationsJson = await locationsResponse.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+            var locationsResult = (locationsJson!["result"] ?? locationsJson["Result"]) as JsonObject;
+            var activeLocations = (locationsResult!["activeLocations"] ?? locationsResult["ActiveLocations"]) as JsonArray;
+
+            foreach (var locationNode in activeLocations!)
+            {
+                if (locationNode is JsonObject locObj
+                    && string.Equals((locObj["type"] ?? locObj["Type"])?.GetValue<string>(), "TAPPABLE", StringComparison.OrdinalIgnoreCase))
+                {
+                    var expStr = (locObj["expirationTime"] ?? locObj["ExpirationTime"])?.GetValue<string>();
+                    if (expStr is not null
+                        && DateTimeOffset.TryParse(expStr, System.Globalization.CultureInfo.InvariantCulture, out var exp)
+                        && exp > now
+                        && exp - now < TimeSpan.FromMinutes(45))
+                    {
+                        tappableToExpire = locObj;
+                        expirationTime = exp;
+                        break;
+                    }
+                }
+            }
+        }
+
+        await Assert.That(tappableToExpire).IsNotNull();
+
+        var tappableId = (tappableToExpire!["id"] ?? tappableToExpire["Id"])?.GetValue<string>();
+        var tileId = (tappableToExpire["tileId"] ?? tappableToExpire["TileId"])?.GetValue<string>();
+        var coordinate = (tappableToExpire["coordinate"] ?? tappableToExpire["Coordinate"]) as JsonObject;
+        var lat = (coordinate!["latitude"] ?? coordinate["Latitude"])?.GetValue<double>() ?? 51.0;
+        var lon = (coordinate["longitude"] ?? coordinate["Longitude"])?.GetValue<double>() ?? 15.0;
+
+        var latStr = lat.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var lonStr = lon.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var redeemPayload = $$"""
+            {
+                "Id": "{{tappableId}}",
+                "PlayerCoordinate": {
+                    "Latitude": {{latStr}},
+                    "Longitude": {{lonStr}}
+                }
+            }
+            """;
+
+        // Shift time past the tappable's expiration (while staying within the 1-hour Genoa token lifetime)
+        var offsetPastExpiry = (expirationTime!.Value - DateTimeOffset.UtcNow) + TimeSpan.FromMinutes(1);
+        SetTimeOffset(client, offsetPastExpiry);
+
+        using var redeemResponse = await client.PostAsync(
+            $"/1/api/v1.1/tappables/{tileId}",
+            new StringContent(redeemPayload, Encoding.UTF8, "application/json"),
+            cancellationToken);
+
+        await Assert.That(redeemResponse.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+    }
 }

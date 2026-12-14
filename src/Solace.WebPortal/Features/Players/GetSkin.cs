@@ -32,8 +32,6 @@ public static partial class GetSkin
 
         var userId = httpUser.GetIdLong();
 
-        var utcNow = DateTimeOffset.UtcNow;
-
         var profile = await earthDb.Profiles
             .AsNoTracking()
             .Include(profile => profile.Boosts)

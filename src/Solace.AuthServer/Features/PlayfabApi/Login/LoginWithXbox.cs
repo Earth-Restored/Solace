@@ -17,6 +17,7 @@ public sealed partial class LoginWithXbox(
     CryptoSecrets cryptoSecrets,
     EarthDbContext earthDb,
     IOptions<AuthSettings> authSettingsOptions,
+    TimeProvider timeProvider,
     ILogger<LoginWithXbox> logger
 )
 {
@@ -122,7 +123,7 @@ public sealed partial class LoginWithXbox(
             return TypedResults.BadRequest("");
         }
 
-        var xboxToken = JwtUtils.Verify<PlayfabXboxToken>(authValue.TokenString, cryptoSecrets.LivePlayfabTokenSecret, logger);
+        var xboxToken = JwtUtils.Verify<PlayfabXboxToken>(authValue.TokenString, cryptoSecrets.LivePlayfabTokenSecret, logger, timeProvider);
 
         if (xboxToken is null || xboxToken.Data.UserId != authValue.UserId)
         {
@@ -142,11 +143,11 @@ public sealed partial class LoginWithXbox(
             return TypedResults.NotFound();
         }
 
-        var sessionTicketValidity = ValidityDatePair.Create(authSettings.SessionTicketValidityMinutes);
+        var sessionTicketValidity = ValidityDatePair.Create(authSettings.SessionTicketValidityMinutes, timeProvider);
         var sessionTicket = new PlayfabSessionTicket(userId);
         var sessionTicketString = JwtUtils.Sign(sessionTicket, cryptoSecrets.PlayfabSessionTicketSecret, sessionTicketValidity);
 
-        var entityTokenValidity = ValidityDatePair.Create(authSettings.EntityTokenValidityMinutes);
+        var entityTokenValidity = ValidityDatePair.Create(authSettings.EntityTokenValidityMinutes, timeProvider);
         var entityToken = new EntityToken(userId, "title_player_account");
         var entityTokenString = JwtUtils.Sign(entityToken, cryptoSecrets.PlayfabEntityTokenSecret, entityTokenValidity);
 

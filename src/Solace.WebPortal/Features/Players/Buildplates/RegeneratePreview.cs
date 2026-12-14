@@ -19,6 +19,7 @@ public sealed partial class RegeneratePreview(
     EarthDbContext earthDb,
     EventBusClient eventBus,
     ObjectStoreClient objectStore,
+    TimeProvider timeProvider,
     ILogger<RegeneratePreview> logger
 )
 {
@@ -28,7 +29,7 @@ public sealed partial class RegeneratePreview(
         Command command,
         CancellationToken cancellationToken)
     {
-        await using var importer = new Importer(earthDb, eventBus, objectStore, logger)
+        await using var importer = new Importer(earthDb, eventBus, objectStore, logger, timeProvider)
         {
             OwnsEarthDb = true,
             OwnsEventBusClient = false,

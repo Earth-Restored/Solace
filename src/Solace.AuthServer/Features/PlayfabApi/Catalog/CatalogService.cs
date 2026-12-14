@@ -17,6 +17,7 @@ public sealed class CatalogService : IDisposable
 
     private readonly IDbContextFactory<PlayfabDbContext> _playfabDbFactory;
     private readonly StaticData.Playfab _staticData;
+    private readonly TimeProvider _timeProvider;
     private readonly IEdmModel _edmModel;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -24,10 +25,11 @@ public sealed class CatalogService : IDisposable
     private FrozenDictionary<Guid, CatalogItem>? _itemById;
     private DateTimeOffset _cacheExpiration = DateTimeOffset.MinValue;
 
-    public CatalogService(IDbContextFactory<PlayfabDbContext> playfabDbFactory, StaticDataProvider staticData)
+    public CatalogService(IDbContextFactory<PlayfabDbContext> playfabDbFactory, StaticDataProvider staticData, TimeProvider timeProvider)
     {
         _playfabDbFactory = playfabDbFactory;
         _staticData = staticData.Playfab;
+        _timeProvider = timeProvider;
         _edmModel = CreateCatalogItemEdmModel();
     }
 
@@ -43,7 +45,7 @@ public sealed class CatalogService : IDisposable
 
     private async Task<(CatalogItem[] ItemData, FrozenDictionary<Guid, CatalogItem> ItemById)> GetCachedData(CancellationToken cancellationToken = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
 
         if (_itemData is not null && _itemById is not null && _cacheExpiration > now)
         {

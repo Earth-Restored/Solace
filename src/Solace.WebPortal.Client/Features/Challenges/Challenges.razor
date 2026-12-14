@@ -16,6 +16,7 @@
 @inject NavigationManager Navigation
 @inject IDialogService DialogService
 @inject INotificationService NotificationService
+@inject TimeProvider TimeProvider
 
 <PageTitle>Challenges - Solace</PageTitle>
 
@@ -623,9 +624,9 @@
             ? dateValue.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC"
             : "Not set";
 
-    private static string FormatTimeUntil(DateTimeOffset endDate)
+    private string FormatTimeUntil(DateTimeOffset endDate)
     {
-        var now = DateTime.UtcNow;
+        var now = TimeProvider.GetUtcNow().UtcDateTime;
         var end = endDate.UtcDateTime;
         if (end <= now)
         {

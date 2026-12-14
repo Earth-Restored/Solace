@@ -19,6 +19,7 @@ public sealed partial class DeleteTemplate(
     EarthDbContext earthDb,
     ApplicationDbContext appDb,
     ObjectStoreClient objectStore,
+    TimeProvider timeProvider,
     ILogger<DeleteTemplate> logger
 )
 {
@@ -28,7 +29,7 @@ public sealed partial class DeleteTemplate(
         Command command,
         CancellationToken cancellationToken)
     {
-        await using var importer = new Importer(earthDb, null, objectStore, logger)
+        await using var importer = new Importer(earthDb, null, objectStore, logger, timeProvider)
         {
             OwnsEarthDb = true,
             OwnsEventBusClient = false,

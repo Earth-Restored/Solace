@@ -14,6 +14,7 @@ namespace Solace.AuthServer.Features.XboxLive.Userpresence;
 public sealed partial class GetUserpresence(
     IHttpContextAccessor httpContextAccessor,
     CryptoSecrets cryptoSecrets,
+    TimeProvider timeProvider,
     ILogger<GetUserpresence> logger
 )
 {
@@ -80,7 +81,7 @@ public sealed partial class GetUserpresence(
                             "",
                             "Full",
                             "Active",
-                            DateTime.UtcNow.Subtract(TimeSpan.FromHours(1)).ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture)
+                            timeProvider.GetUtcNow().UtcDateTime.Subtract(TimeSpan.FromHours(1)).ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture)
                         ),
                     ]
                 ),

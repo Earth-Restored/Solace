@@ -23,12 +23,14 @@ internal sealed class InventoryController : SolaceControllerBase
     private readonly EarthDbContext _earthDb;
     private readonly Catalog _catalog;
     private readonly ChallengeService _challengeService;
+    private readonly TimeProvider _timeProvider;
 
-    public InventoryController(EarthDbContext earthDB, StaticDataProvider staticData, ChallengeService challengeService)
+    public InventoryController(EarthDbContext earthDB, StaticDataProvider staticData, ChallengeService challengeService, TimeProvider timeProvider)
     {
         _earthDb = earthDB;
         _catalog = staticData.Catalog;
         _challengeService = challengeService;
+        _timeProvider = timeProvider;
     }
 
     [HttpGet]
@@ -93,7 +95,7 @@ internal sealed class InventoryController : SolaceControllerBase
                 var count = item.Count - hotbarItemCounts.GetValueOrDefault(uuid);
                 if (!journalEntries.TryGetValue(uuid, out var itemJournalEntry))
                 {
-                    var now = DateTimeOffset.UtcNow;
+                    var now = _timeProvider.GetUtcNow();
                     itemJournalEntry = new JournalEntryDto(uuid, now, now);
                 }
 
@@ -113,7 +115,7 @@ internal sealed class InventoryController : SolaceControllerBase
                 var uuid = group.Key;
                 if (!journalEntries.TryGetValue(uuid, out var itemJournalEntry))
                 {
-                    var now =  DateTimeOffset.UtcNow;
+                    var now = _timeProvider.GetUtcNow();
                     itemJournalEntry = new JournalEntryDto(uuid, now, now);
                 }
 

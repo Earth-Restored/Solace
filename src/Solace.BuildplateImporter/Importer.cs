@@ -19,13 +19,15 @@ public sealed partial class Importer : IAsyncDisposable
     public readonly EarthDbContext EarthDb;
     public readonly EventBusClient? EventBusClient;
     public readonly ObjectStoreClient ObjectStoreClient;
+    public readonly TimeProvider TimeProvider;
     public readonly ILogger Logger;
 
-    public Importer(EarthDbContext earthDB, EventBusClient? eventBusClient, ObjectStoreClient objectStoreClient, ILogger logger)
+    public Importer(EarthDbContext earthDB, EventBusClient? eventBusClient, ObjectStoreClient objectStoreClient, ILogger logger, TimeProvider timeProvider)
     {
         EarthDb = earthDB;
         EventBusClient = eventBusClient;
         ObjectStoreClient = objectStoreClient;
+        TimeProvider = timeProvider;
         Logger = logger;
     }
 
@@ -622,7 +624,7 @@ public sealed partial class Importer : IAsyncDisposable
 
         try
         {
-            var lastModified = DateTimeOffset.UtcNow;
+            var lastModified = TimeProvider.GetUtcNow();
 
             var buildplate = new PlayerBuildplateEF()
             {

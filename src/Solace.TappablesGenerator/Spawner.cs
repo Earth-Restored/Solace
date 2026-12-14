@@ -16,6 +16,7 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
     private readonly EventBusClient _eventBus;
     private readonly TappableGenerator _tappableGenerator;
     private readonly EncounterGenerator _encounterGenerator;
+    private readonly TimeProvider _timeProvider;
     private Publisher? _publisher;
     private CancellationTokenSource _cts = new();
     private volatile Task? _task;
@@ -32,16 +33,17 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
 
     public Func<DateTimeOffset, IEnumerable<ActiveTiles.ActiveTile>>? GetActiveTiles { get; set; }
 
-    public Spawner(EventBusClient eventBus, TappableGenerator tappableGenerator, EncounterGenerator encounterGenerator, ILogger<Spawner> logger)
+    public Spawner(EventBusClient eventBus, TappableGenerator tappableGenerator, EncounterGenerator encounterGenerator, TimeProvider timeProvider, ILogger<Spawner> logger)
     {
         _eventBus = eventBus;
         _tappableGenerator = tappableGenerator;
         _encounterGenerator = encounterGenerator;
+        _timeProvider = timeProvider;
         _logger = logger;
 
         _maxTappableLifetimeIntervals = (int)(long.Max((long)_tappableGenerator.GetMaxTappableLifetime().TotalMilliseconds, (long)_encounterGenerator.GetMaxEncounterLifetime().TotalMilliseconds) / (long)SPAWN_INTERVAL.TotalMilliseconds + 1);
 
-        _spawnCycleTime = DateTimeOffset.UtcNow;
+        _spawnCycleTime = _timeProvider.GetUtcNow();
         _spawnCycleIndex = _maxTappableLifetimeIntervals;
     }
 
@@ -69,13 +71,13 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
         {
             var cancellationToken = _cts.Token;
 
-            var nextTime = DateTimeOffset.UtcNow + SPAWN_INTERVAL;
+            var nextTime = _timeProvider.GetUtcNow() + SPAWN_INTERVAL;
 
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    await Task.Delay(int.Max(0, (int)(nextTime - DateTimeOffset.UtcNow).TotalMilliseconds), cancellationToken);
+                    await Task.Delay(int.Max(0, (int)(nextTime - _timeProvider.GetUtcNow()).TotalMilliseconds), cancellationToken);
 
                     nextTime += SPAWN_INTERVAL;
 
@@ -110,7 +112,7 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
         var spawnCycleTime = _spawnCycleTime;
         var spawnCycleIndex = _spawnCycleIndex;
 
-        while (spawnCycleTime < DateTimeOffset.UtcNow)
+        while (spawnCycleTime < _timeProvider.GetUtcNow())
         {
             spawnCycleTime += SPAWN_INTERVAL;
             spawnCycleIndex++;
@@ -188,7 +190,7 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
     {
         var activeTiles = GetActiveTiles?.Invoke(_spawnCycleTime) ?? [];
 
-        while (_spawnCycleTime < DateTimeOffset.UtcNow)
+        while (_spawnCycleTime < _timeProvider.GetUtcNow())
         {
             _spawnCycleTime += SPAWN_INTERVAL;
             _spawnCycleIndex++;
@@ -222,7 +224,7 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
             var isLastCycle = index == cyclesToSpawn - 1;
             if (isNewTile && isLastCycle)
             {
-                SpawnTappablesForTile(tileX, tileY, DateTimeOffset.UtcNow, tappables, encounters, immediateSpawn: true);
+                SpawnTappablesForTile(tileX, tileY, _timeProvider.GetUtcNow(), tappables, encounters, immediateSpawn: true);
             }
             else
             {

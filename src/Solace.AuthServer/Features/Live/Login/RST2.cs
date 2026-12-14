@@ -51,6 +51,7 @@ public sealed partial class RST2
         HttpContext httpContext,
         [FromServices] IOptions<AuthSettings> authSettingsOption,
         [FromServices] CryptoSecrets cryptoSecrets,
+        [FromServices] TimeProvider timeProvider,
         ILogger<RST2> logger,
         CancellationToken cancellationToken)
     {
@@ -94,9 +95,9 @@ public sealed partial class RST2
                 return TypedResults.BadRequest();
             }
 
-            var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes);
+            var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes, timeProvider);
 
-            var deviceTokenValidity = ValidityDatePair.Create(authSettings.DeviceTokenValidityMinutes);
+            var deviceTokenValidity = ValidityDatePair.Create(authSettings.DeviceTokenValidityMinutes, timeProvider);
             var deviceToken = new DeviceToken();
             var deviceTokenString = JwtUtils.Sign(deviceToken, cryptoSecrets.LoginDeviceTokenSecret, deviceTokenValidity);
 
@@ -263,14 +264,14 @@ public sealed partial class RST2
                 return TypedResults.BadRequest();
             }
 
-            var userToken = JwtUtils.Verify<UserToken>(userTokenString, cryptoSecrets.LoginUserTokenSecret, logger, allowExpired: true);
+            var userToken = JwtUtils.Verify<UserToken>(userTokenString, cryptoSecrets.LoginUserTokenSecret, logger, timeProvider, allowExpired: true);
 #pragma warning disable IDE0059 // Unnecessary assignment of a value
-            var deviceToken = JwtUtils.Verify<DeviceToken>(deviceTokenString, cryptoSecrets.LoginDeviceTokenSecret, logger, allowExpired: true);
+            var deviceToken = JwtUtils.Verify<DeviceToken>(deviceTokenString, cryptoSecrets.LoginDeviceTokenSecret, logger, timeProvider, allowExpired: true);
 #pragma warning restore IDE0059 // Unnecessary assignment of a value
 
             if (userToken is null or { Expired: true, })
             {
-                var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes);
+                var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes, timeProvider);
                 var nonce = GenerateNonce();
 
                 var scheme = httpContext.Request.IsHttps ? "https" : "http";
@@ -419,14 +420,14 @@ public sealed partial class RST2
             }
             else
             {
-                var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes);
+                var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes, timeProvider);
                 var nonce = GenerateNonce();
 
-                var nextUserTokenValidity = ValidityDatePair.Create(authSettings.UserTokenValidityMinutes);
+                var nextUserTokenValidity = ValidityDatePair.Create(authSettings.UserTokenValidityMinutes, timeProvider);
                 var nextUserToken = userToken.Data;
                 var nextUserTokenString = JwtUtils.Sign(nextUserToken, cryptoSecrets.LoginUserTokenSecret, nextUserTokenValidity);
 
-                var xboxTokenValidity = ValidityDatePair.Create(authSettings.XboxTokenValidityMinutes);
+                var xboxTokenValidity = ValidityDatePair.Create(authSettings.XboxTokenValidityMinutes, timeProvider);
                 var xboxToken = new Common.XboxTicketToken(userToken.Data.ProfileId, userToken.Data.Username);
                 var xboxTokenString = JwtUtils.Sign(xboxToken, cryptoSecrets.LoginXboxTokenSecret, xboxTokenValidity);
 

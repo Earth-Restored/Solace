@@ -20,6 +20,7 @@ public sealed partial class ImportTemplate(
     EventBusClient eventBus,
     ObjectStoreClient objectStore,
     IConfiguration configuration,
+    TimeProvider timeProvider,
     ILogger<ImportTemplate> logger
 )
 {
@@ -34,7 +35,7 @@ public sealed partial class ImportTemplate(
     {
         try
         {
-            await using var importer = new Importer(earthDb, eventBus, objectStore, logger)
+            await using var importer = new Importer(earthDb, eventBus, objectStore, logger, timeProvider)
             {
                 OwnsEarthDb = true,
                 OwnsEventBusClient = false,

@@ -11,6 +11,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var migrationMode = builder.Configuration.GetValue<bool>("migration-mode");
 var testMode = builder.Configuration.GetValue<bool>("TestMode");
+var useFakeTime = builder.Configuration.GetValue<bool>("App:Testing:UseFakeTime");
 
 builder.AddDockerComposeEnvironment("solace-prod")
     .WithProperties(env =>
@@ -524,6 +525,15 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
     });
 
 authServer.WithReference(webPortal);
+
+if (useFakeTime)
+{
+    apiServer.WithEnvironment("Testing__UseFakeTime", "true");
+    authServer.WithEnvironment("Testing__UseFakeTime", "true");
+    webPortal.WithEnvironment("Testing__UseFakeTime", "true");
+    tappableGenerator.WithEnvironment("Testing__UseFakeTime", "true");
+    eventBus.WithEnvironment("Testing__UseFakeTime", "true");
+}
 
 builder.AddContainer("caddy", "caddy", "2-alpine")
     .WithExternalHttpEndpoints()

@@ -33,6 +33,7 @@ public sealed class TestEventBusServer : IAsyncDisposable
 
         builder.Services.AddGrpc();
         builder.Services.AddSingleton<EventBusServiceImpl.State>();
+        builder.Services.AddSingleton(TimeProvider.System);
 
         var app = builder.Build();
         app.MapGrpcService<EventBusServiceImpl>();

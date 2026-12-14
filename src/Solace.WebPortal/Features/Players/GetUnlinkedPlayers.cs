@@ -23,6 +23,7 @@ public static partial class GetUnlinkedPlayers
         EarthDbContext earthDb,
         StaticDataProvider staticData,
         IHttpContextAccessor httpContextAccessor,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         var httpUser = httpContextAccessor.HttpContext?.User;
@@ -33,7 +34,7 @@ public static partial class GetUnlinkedPlayers
 
         var userId = httpUser.GetIdLong();
 
-        var utcNow = DateTimeOffset.UtcNow;
+        var utcNow = timeProvider.GetUtcNow();
 
         var dbQuery = earthDb.Profiles
             .AsNoTracking()

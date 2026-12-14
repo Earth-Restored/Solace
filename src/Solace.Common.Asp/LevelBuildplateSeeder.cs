@@ -9,7 +9,7 @@ namespace Solace.Common.Asp;
 
 public static partial class LevelBuildplateSeeder
 {
-    public static async Task SeedLevelBuildplates(Guid profileId, EarthDbContext earthDb, EventBusClient? eventBus, ObjectStoreClient objectStore, StaticData.Buildplates buildplates, ILogger logger, CancellationToken cancellationToken = default)
+    public static async Task SeedLevelBuildplates(Guid profileId, EarthDbContext earthDb, EventBusClient? eventBus, ObjectStoreClient objectStore, StaticData.Buildplates buildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
     {
         await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
 
@@ -26,7 +26,7 @@ public static partial class LevelBuildplateSeeder
 
             var buildplateInfo = staticBuildplate.GetInfo();
 
-            importer ??= new Importer(earthDb, eventBus, objectStore, logger)
+            importer ??= new Importer(earthDb, eventBus, objectStore, logger, timeProvider)
             {
                 OwnsEarthDb = false,
                 OwnsEventBusClient = false,

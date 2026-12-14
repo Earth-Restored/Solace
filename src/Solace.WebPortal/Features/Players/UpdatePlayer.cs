@@ -27,6 +27,7 @@ public static partial class UpdatePlayer
         EarthDbContext earthDb,
         StaticDataProvider staticData,
         IHttpContextAccessor httpContextAccessor,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
@@ -103,7 +104,7 @@ public static partial class UpdatePlayer
                 return TypedResults.Forbid();
             }
 
-            var maxHealth = BoostUtils.GetMaxPlayerHealth(profile.Boosts, DateTimeOffset.UtcNow, staticData.Catalog);
+            var maxHealth = BoostUtils.GetMaxPlayerHealth(profile.Boosts, timeProvider.GetUtcNow(), staticData.Catalog);
 
             if (health > maxHealth)
             {

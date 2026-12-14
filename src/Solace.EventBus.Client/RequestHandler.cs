@@ -111,7 +111,7 @@ public sealed class RequestHandler : IAsyncDisposable
                                     ? new MessagePayload(serverMessage.BinaryData.Memory)
                                     : new MessagePayload(serverMessage.StringData);
 
-                            var timestamp = serverMessage.Timestamp?.ToDateTimeOffset() ?? DateTimeOffset.UtcNow;
+                            var timestamp = serverMessage.Timestamp?.ToDateTimeOffset() ?? TimeProvider.System.GetUtcNow();
 
                             var outData = await _onRequest(new RequestHandlerRequest(timestamp, serverMessage.Type, payload), _cts.Token);
 

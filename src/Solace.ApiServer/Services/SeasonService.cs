@@ -19,16 +19,18 @@ internal sealed partial class SeasonService : IDisposable
 
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticDataProvider _staticData;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<SeasonService> _logger;
 
     private CachedSeason? _cachedSeason;
     private readonly SemaphoreSlim _seasonLock = new(1, 1);
     private Subscriber? _subscriber;
 
-    public SeasonService(ObjectStoreClient objectStore, StaticDataProvider staticData, ILogger<SeasonService> logger)
+    public SeasonService(ObjectStoreClient objectStore, StaticDataProvider staticData, TimeProvider timeProvider, ILogger<SeasonService> logger)
     {
         _objectStore = objectStore;
         _staticData = staticData;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -59,7 +61,7 @@ internal sealed partial class SeasonService : IDisposable
 
     private async Task<CachedSeason?> GetActiveSeasonAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var cached = _cachedSeason;
         if (cached is not null)
         {
@@ -181,7 +183,7 @@ internal sealed partial class SeasonService : IDisposable
             {
                 ProfileId = profileId,
                 SeasonId = activeSeasonId,
-                StartedAt = DateTimeOffset.UtcNow,
+                StartedAt = _timeProvider.GetUtcNow(),
                 ActiveSeasonChallengeId = null,
                 IsCompleted = false,
             };
@@ -252,7 +254,7 @@ internal sealed partial class SeasonService : IDisposable
 
         var challengeDefs = activeSeason.Challenges.ToDictionary(challenge => challenge.Id);
 
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var capstoneCompleted = await CompleteCapstoneIfEligibleAsync(
             earthDb,
             activeSeason,
@@ -475,7 +477,7 @@ internal sealed partial class SeasonService : IDisposable
             {
                 ProfileId = profileId,
                 SeasonId = activeSeason.Season.Id,
-                StartedAt = DateTimeOffset.UtcNow,
+                StartedAt = _timeProvider.GetUtcNow(),
                 ActiveSeasonChallengeId = challengeId == Guid.Empty ? null : challengeId,
                 IsCompleted = false,
             };
@@ -511,7 +513,7 @@ internal sealed partial class SeasonService : IDisposable
             .ToDictionaryAsync(p => p.ChallengeId, cancellationToken);
 
         var challengeDefinitions = activeSeason.Challenges.ToDictionary(challenge => challenge.Id);
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
 
         var capstoneCompleted = await CompleteCapstoneIfEligibleAsync(
             earthDb,

@@ -179,7 +179,8 @@ internal static partial class App
 
         app.Use(async (context, next) =>
         {
-            context.Items.Add(RequestExtensions.TimestampKey, DateTimeOffset.UtcNow);
+            var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
+            context.Items.Add(RequestExtensions.TimestampKey, timeProvider.GetUtcNow());
             await next();
         });
 
@@ -268,9 +269,10 @@ internal static partial class App
             startupDeps.Secrets = await earthDb.GetOrInitializeSecretsAsync();
 
             var fixUpBuildplates = builder.Configuration.GetValue<bool>("FixUpBuildplatesOnImport", false);
+            var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
 
-            await ImportStoreBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, programLogger);
-            await ImportLevelBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, programLogger);
+            await ImportStoreBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger);
+            await ImportLevelBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger);
         }
 
         // init stuff that needs async initialization
@@ -286,11 +288,11 @@ internal static partial class App
         return 0;
     }
 
-    private static async Task ImportStoreBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, ILogger logger, CancellationToken cancellationToken = default)
+    private static async Task ImportStoreBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
     {
         LogImportingTemplates(logger, "store");
 
-        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger)
+        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger, timeProvider)
         {
             OwnsEarthDb = false,
             OwnsEventBusClient = false,
@@ -342,11 +344,11 @@ internal static partial class App
         LogImportedTemplates(logger, "store");
     }
 
-    private static async Task ImportLevelBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, ILogger logger, CancellationToken cancellationToken = default)
+    private static async Task ImportLevelBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
     {
         LogImportingTemplates(logger, "level");
 
-        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger)
+        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger, timeProvider)
         {
             OwnsEarthDb = false,
             OwnsEventBusClient = false,

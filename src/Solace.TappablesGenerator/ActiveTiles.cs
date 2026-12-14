@@ -13,13 +13,15 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
 
     private readonly ConcurrentDictionary<int, ActiveTile> _activeTiles = [];
     private readonly Spawner _spawner;
+    private readonly TimeProvider _timeProvider;
     private RequestHandler? _requestHandler;
 
     private readonly ILogger<ActiveTiles> _logger;
 
-    public ActiveTiles(Spawner spawner, ILogger<ActiveTiles> logger)
+    public ActiveTiles(Spawner spawner, TimeProvider timeProvider, ILogger<ActiveTiles> logger)
     {
         _spawner = spawner;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -40,7 +42,7 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
                     return null;
                 }
 
-                var currentTime = DateTimeOffset.UtcNow;
+                var currentTime = _timeProvider.GetUtcNow();
                 PruneActiveTiles(currentTime);
 
                 var sideLength = (ACTIVE_TILE_RADIUS * 2) + 1;

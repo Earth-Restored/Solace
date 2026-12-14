@@ -31,9 +31,10 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
     private readonly BuildplateInstancesManager _buildplateInstancesManager;
     private readonly StaticDataProvider _staticData;
     private readonly TappablesManager _tappablesManager;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<BuildplatesController> _logger;
 
-    public BuildplatesController(EarthDbContext earthDB, EventBusClient eventBus, ObjectStoreClient objectStore, BuildplateInstancesManager buildplateInstancesManager, StaticDataProvider staticData, TappablesManager tappablesManager, ILogger<BuildplatesController> logger)
+    public BuildplatesController(EarthDbContext earthDB, EventBusClient eventBus, ObjectStoreClient objectStore, BuildplateInstancesManager buildplateInstancesManager, StaticDataProvider staticData, TappablesManager tappablesManager, TimeProvider timeProvider, ILogger<BuildplatesController> logger)
     {
         _earthDb = earthDB;
         _eventBus = eventBus;
@@ -41,6 +42,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
         _buildplateInstancesManager = buildplateInstancesManager;
         _staticData = staticData;
         _tappablesManager = tappablesManager;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -63,7 +65,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             return TypedResults.NotFound();
         }
 
-        await LevelBuildplateSeeder.SeedLevelBuildplates(profileId, _earthDb, _eventBus, _objectStore, _staticData.Buildplates, _logger, cancellationToken);
+        await LevelBuildplateSeeder.SeedLevelBuildplates(profileId, _earthDb, _eventBus, _objectStore, _staticData.Buildplates, _timeProvider, _logger, cancellationToken);
 
         var buildplates = await _earthDb.PlayerBuildplates
             .AsNoTracking()

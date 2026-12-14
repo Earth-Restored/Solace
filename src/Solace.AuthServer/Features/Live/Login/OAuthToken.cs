@@ -32,6 +32,7 @@ public sealed class OAuthToken
         [FromServices] EarthDbContext earthDb,
         [FromServices] CryptoSecrets cryptoSecrets,
         [FromServices] IOptions<AuthSettings> authSettingsOption,
+        [FromServices] TimeProvider timeProvider,
         ILogger<OAuthToken> logger,
         CancellationToken cancellationToken)
     {
@@ -60,7 +61,7 @@ public sealed class OAuthToken
             return TypedResults.BadRequest("invalid_request");
         }
 
-        var userToken = JwtUtils.Verify<UserToken>(userTokenString, cryptoSecrets.LoginUserTokenSecret, logger);
+        var userToken = JwtUtils.Verify<UserToken>(userTokenString, cryptoSecrets.LoginUserTokenSecret, logger, timeProvider);
         if (userToken is null)
         {
             return TypedResults.BadRequest("invalid_grant");
@@ -77,11 +78,11 @@ public sealed class OAuthToken
 
         var authSettings = authSettingsOption.Value;
 
-        var nextUserTokenValidity = ValidityDatePair.Create(authSettings.UserTokenValidityMinutes);
+        var nextUserTokenValidity = ValidityDatePair.Create(authSettings.UserTokenValidityMinutes, timeProvider);
         var nextUserToken = new UserToken(profile.Id, profile.Username);
         var nextUserTokenString = JwtUtils.Sign(nextUserToken, cryptoSecrets.LoginUserTokenSecret, nextUserTokenValidity);
 
-        var xboxTokenValidity = ValidityDatePair.Create(authSettings.XboxTokenValidityMinutes);
+        var xboxTokenValidity = ValidityDatePair.Create(authSettings.XboxTokenValidityMinutes, timeProvider);
         var xboxToken = new XboxTicketToken(profile.Id, profile.Username);
         var xboxTokenString = JwtUtils.Sign(xboxToken, cryptoSecrets.LoginXboxTokenSecret, xboxTokenValidity);
 

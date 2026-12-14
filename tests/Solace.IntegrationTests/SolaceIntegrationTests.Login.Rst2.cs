@@ -20,7 +20,7 @@ public sealed partial class SolaceIntegrationTests
 
         var cryptoSecrets = await earthDb.GetOrInitializeSecretsAsync();
 
-        var liveValidity = ValidityDatePair.Create(TimeSpan.FromMinutes(10));
+        var liveValidity = ValidityDatePair.Create(TimeSpan.FromMinutes(10), TimeProvider.System);
         var liveToken = new AuthServer.Features.Live.Login.UserToken(
             _fixture.ProfileId,
             IntegrationTestsFixture.ProfileUsername
@@ -261,7 +261,7 @@ public sealed partial class SolaceIntegrationTests
 
             await Assert.That(xboxTokenJwt).IsNotNullOrWhiteSpace();
 
-            await Assert.That(JwtUtils.Verify<AuthServer.Features.Common.XboxTicketToken>(xboxTokenJwt!, cryptoSecrets.LoginXboxTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+            await Assert.That(JwtUtils.Verify<AuthServer.Features.Common.XboxTicketToken>(xboxTokenJwt!, cryptoSecrets.LoginXboxTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
         }
 
         static string DecryptRstrPayload(byte[] sessionKey, string nonceBase64, string cipherTextBase64)

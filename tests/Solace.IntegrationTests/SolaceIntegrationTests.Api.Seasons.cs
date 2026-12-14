@@ -126,18 +126,9 @@ public sealed partial class SolaceIntegrationTests
             cancellationToken);
         await Assert.That(startResponse).IsOk();
 
-        // Backdate job start so it is immediately ready to collect
-        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
-        {
-            var craftingSlots = await earthDb.CraftingSlots.FirstAsync(slots => slots.Id == _fixture.ProfileId, cancellationToken);
-            if (craftingSlots.Slots[0].ActiveJob is { } activeJob)
-            {
-                craftingSlots.Slots[0].ActiveJob = activeJob with { StartTime = DateTimeOffset.UtcNow.AddHours(-1) };
-                await earthDb.SaveChangesAsync(cancellationToken);
-            }
-        }
-
-        using var collectResponse = await client.PostAsync("/1/api/v1.1/crafting/1/collectItems", null, cancellationToken);
+        using var collectRequest = new HttpRequestMessage(HttpMethod.Post, "/1/api/v1.1/crafting/1/collectItems");
+        collectRequest.Headers.Add(TestTimeOffsetHeaderName, TimeSpan.FromMinutes(5).ToString("c", System.Globalization.CultureInfo.InvariantCulture));
+        using var collectResponse = await client.SendAsync(collectRequest, cancellationToken);
         await Assert.That(collectResponse).IsOk();
     }
 
@@ -197,18 +188,9 @@ public sealed partial class SolaceIntegrationTests
             cancellationToken);
         await Assert.That(startResponse).IsOk();
 
-        // Backdate job start so it is immediately ready to collect
-        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
-        {
-            var smeltingSlots = await earthDb.SmeltingSlots.FirstAsync(slots => slots.Id == _fixture.ProfileId, cancellationToken);
-            if (smeltingSlots.Slots[0].ActiveJob is { } activeJob)
-            {
-                smeltingSlots.Slots[0].ActiveJob = activeJob with { StartTime = DateTimeOffset.UtcNow.AddHours(-1) };
-                await earthDb.SaveChangesAsync(cancellationToken);
-            }
-        }
-
-        using var collectResponse = await client.PostAsync("/1/api/v1.1/smelting/1/collectItems", null, cancellationToken);
+        using var collectRequest = new HttpRequestMessage(HttpMethod.Post, "/1/api/v1.1/smelting/1/collectItems");
+        collectRequest.Headers.Add(TestTimeOffsetHeaderName, TimeSpan.FromMinutes(5).ToString("c", System.Globalization.CultureInfo.InvariantCulture));
+        using var collectResponse = await client.SendAsync(collectRequest, cancellationToken);
         await Assert.That(collectResponse).IsOk();
     }
 
@@ -664,10 +646,18 @@ public sealed partial class SolaceIntegrationTests
 
         var expiredSeason = await helper.SeedSimpleSeasonAsync(
             isActive: true,
-            endDate: DateTimeOffset.UtcNow.AddMinutes(-5),
+            endDate: DateTimeOffset.UtcNow.AddMinutes(5),
             cancellationToken: cancellationToken);
 
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        // Season is active before EndDate
+        var activeJson = await GetChallengesJsonAsync(client, cancellationToken);
+        var activeChallenges = ((activeJson["result"] ?? activeJson["Result"]) as JsonObject)!["challenges"] as JsonObject;
+        await Assert.That(CountSeasonChallenges(activeChallenges!)).IsGreaterThan(0);
+
+        // Advance time past EndDate and verify auto-deactivation
+        SetTimeOffset(client, TimeSpan.FromMinutes(10));
         var json = await GetChallengesJsonAsync(client, cancellationToken);
         var challenges = ((json["result"] ?? json["Result"]) as JsonObject)!["challenges"] as JsonObject;
         await Assert.That(CountSeasonChallenges(challenges!)).IsEqualTo(0);

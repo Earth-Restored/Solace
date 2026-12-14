@@ -15,12 +15,12 @@ public sealed class JwtUtilsTests
     public async Task SignAndVerify_ValidToken_ReturnsDeserializedData()
     {
         var data = new TestTokenData("user123", "admin");
-        var validity = ValidityDatePair.Create(60);
+        var validity = ValidityDatePair.Create(60, TimeProvider.System);
 
         var tokenString = JwtUtils.Sign(data, Secret, validity);
         await Assert.That(tokenString).IsNotNull();
 
-        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, Secret, NullLogger.Instance);
+        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, Secret, NullLogger.Instance, TimeProvider.System);
 
         await Assert.That(verifiedToken).IsNotNull();
         await Assert.That(verifiedToken!.Data.UserId).IsEqualTo("user123");
@@ -32,10 +32,10 @@ public sealed class JwtUtilsTests
     public async Task Verify_WrongSecret_ReturnsNull()
     {
         var data = new TestTokenData("user123", "admin");
-        var validity = ValidityDatePair.Create(60);
+        var validity = ValidityDatePair.Create(60, TimeProvider.System);
 
         var tokenString = JwtUtils.Sign(data, Secret, validity);
-        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, WrongSecret, NullLogger.Instance);
+        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, WrongSecret, NullLogger.Instance, TimeProvider.System);
 
         await Assert.That(verifiedToken).IsNull();
     }
@@ -48,7 +48,7 @@ public sealed class JwtUtilsTests
         var validity = new ValidityDatePair(past, past.AddMinutes(30));
 
         var tokenString = JwtUtils.Sign(data, Secret, validity);
-        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, Secret, NullLogger.Instance, allowExpired: false);
+        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, Secret, NullLogger.Instance, TimeProvider.System, allowExpired: false);
 
         await Assert.That(verifiedToken).IsNull();
     }
@@ -61,7 +61,7 @@ public sealed class JwtUtilsTests
         var validity = new ValidityDatePair(past, past.AddMinutes(30));
 
         var tokenString = JwtUtils.Sign(data, Secret, validity);
-        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, Secret, NullLogger.Instance, allowExpired: true);
+        var verifiedToken = JwtUtils.Verify<TestTokenData>(tokenString, Secret, NullLogger.Instance, TimeProvider.System, allowExpired: true);
 
         await Assert.That(verifiedToken).IsNotNull();
         await Assert.That(verifiedToken!.Data.UserId).IsEqualTo("user123");
@@ -72,7 +72,7 @@ public sealed class JwtUtilsTests
     public async Task Verify_InvalidJwtSignature_ReturnsNull()
     {
         var malformedToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE2MDAwMDAwMDB9.invalid_signature";
-        var verifiedToken = JwtUtils.Verify<TestTokenData>(malformedToken, Secret, NullLogger.Instance);
+        var verifiedToken = JwtUtils.Verify<TestTokenData>(malformedToken, Secret, NullLogger.Instance, TimeProvider.System);
         await Assert.That(verifiedToken).IsNull();
     }
 }

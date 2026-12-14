@@ -25,6 +25,7 @@ public static partial class UpdateSeasonActivation
         EarthDbContext earthDb,
         EventBusClient eventBus,
         StaticDataProvider staticData,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
@@ -42,7 +43,7 @@ public static partial class UpdateSeasonActivation
                 return TypedResults.BadRequest("End date must be after start date.");
             }
 
-            if (body.EndDate <= DateTimeOffset.UtcNow)
+            if (body.EndDate <= timeProvider.GetUtcNow())
             {
                 return TypedResults.BadRequest("End date must be in the future.");
             }

@@ -15,7 +15,8 @@ public static class AuthUtils
             return (Results<UnauthorizedHttpResult, BadRequest>)TypedResults.BadRequest();
         }
 
-        var token = JwtUtils.Verify<XapiToken>(authValue.TokenString, cryptoSecrets.LiveXapiTokenSecret, logger)?.Data;
+        var timeProvider = request.HttpContext.RequestServices.GetRequiredService<TimeProvider>();
+        var token = JwtUtils.Verify<XapiToken>(authValue.TokenString, cryptoSecrets.LiveXapiTokenSecret, logger, timeProvider)?.Data;
 
         if (token is null || token.UserId != authValue.UserId)
         {

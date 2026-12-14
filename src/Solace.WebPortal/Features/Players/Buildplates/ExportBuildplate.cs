@@ -23,6 +23,7 @@ public sealed partial class ExportBuildplate(
     EventBusClient eventBusClient,
     ObjectStoreClient objectStoreClient,
     EarthDbContext earthDb,
+    TimeProvider timeProvider,
     ILogger<ExportBuildplate> logger
 )
 {
@@ -94,7 +95,7 @@ public sealed partial class ExportBuildplate(
                     if (data is null)
                     {
                         // try to regenerate
-                        await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger)
+                        await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger, timeProvider)
                         {
                             OwnsEarthDb = true,
                             OwnsEventBusClient = false,
@@ -113,7 +114,7 @@ public sealed partial class ExportBuildplate(
                     var buildplateJson = new MCeToJava.Models.MCE.Buildplate(
                         buildplate.Id,
                         "",
-                        DateTime.UtcNow,
+                        timeProvider.GetUtcNow().UtcDateTime,
                         false,
                         false,
                         1, // todo

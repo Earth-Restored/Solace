@@ -13,7 +13,7 @@ public sealed class PlayfabReceiptService : IDisposable
 
     public string Thumbprint { get; }
 
-    public PlayfabReceiptService()
+    public PlayfabReceiptService(TimeProvider timeProvider)
     {
         _rsa = RSA.Create(2048);
 
@@ -24,7 +24,7 @@ public sealed class PlayfabReceiptService : IDisposable
             RSASignaturePadding.Pkcs1
         );
 
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         using var cert = certRequest.CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
 
         CertificatePem = cert.ExportCertificatePem();

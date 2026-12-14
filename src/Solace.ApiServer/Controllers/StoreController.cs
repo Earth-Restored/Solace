@@ -29,14 +29,16 @@ internal sealed partial class StoreController : SolaceControllerBase
     private readonly PlayfabDbContext _playfabDb;
     private readonly EventBusClient _eventBus;
     private readonly ObjectStoreClient _objectStore;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<StoreController> _logger;
 
-    public StoreController(EarthDbContext earthDb, PlayfabDbContext playfabDb, EventBusClient eventBus, ObjectStoreClient objectStore, ILogger<StoreController> logger)
+    public StoreController(EarthDbContext earthDb, PlayfabDbContext playfabDb, EventBusClient eventBus, ObjectStoreClient objectStore, TimeProvider timeProvider, ILogger<StoreController> logger)
     {
         _earthDb = earthDb;
         _playfabDb = playfabDb;
         _eventBus = eventBus;
         _objectStore = objectStore;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -181,7 +183,7 @@ internal sealed partial class StoreController : SolaceControllerBase
             return null;
         }
 
-        if (!itemToPurchase.Purchasable || itemToPurchase.StartDate > DateTimeOffset.UtcNow)
+        if (!itemToPurchase.Purchasable || itemToPurchase.StartDate > _timeProvider.GetUtcNow())
         {
             return null;
         }
@@ -204,7 +206,7 @@ internal sealed partial class StoreController : SolaceControllerBase
             return null;
         }
 
-        await using var importer = new Importer(_earthDb, _eventBus, _objectStore, _logger)
+        await using var importer = new Importer(_earthDb, _eventBus, _objectStore, _logger, _timeProvider)
         {
             OwnsEarthDb = false,
             OwnsEventBusClient = false,
@@ -272,7 +274,7 @@ internal sealed partial class StoreController : SolaceControllerBase
                         }
 
                         await InventoryUtils.AddStackableItemsAsync(_earthDb, ResultsEF.Builder.Null, accountId, data.ItemId, data.Amount, cancellationToken);
-                        await JournalUtils.AddCollectedItemAsync(_earthDb, ResultsEF.Builder.Null, accountId, data.ItemId, DateTimeOffset.UtcNow, data.Amount, cancellationToken);
+                        await JournalUtils.AddCollectedItemAsync(_earthDb, ResultsEF.Builder.Null, accountId, data.ItemId, _timeProvider.GetUtcNow(), data.Amount, cancellationToken);
 
                         // TODO: add to activity log?
 

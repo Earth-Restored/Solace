@@ -23,10 +23,11 @@ public static partial class ResetData
         PlayfabDbContext playfabDb,
         EventBusClient eventBus,
         StaticDataProvider staticData,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
-        await DataSeedUtils.SeedPlayfabDataAsync(playfabDb, staticData.Playfab, update: false, force: true, cancellationToken);
+        await DataSeedUtils.SeedPlayfabDataAsync(playfabDb, staticData.Playfab, update: false, force: true, timeProvider, cancellationToken);
 
         await eventBus.PublishAsync("playfab", "shop_data_updated", "", cancellationToken);
 

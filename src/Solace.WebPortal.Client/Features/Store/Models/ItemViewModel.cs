@@ -20,7 +20,7 @@ public sealed class ItemViewModel
 
     public bool Discount { get; set; }
 
-    public DateTimeOffset StartDate { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset StartDate { get; set; } = TimeProvider.System.GetUtcNow();
 
     public Guid? ThumbnailImageId { get; set; }
 

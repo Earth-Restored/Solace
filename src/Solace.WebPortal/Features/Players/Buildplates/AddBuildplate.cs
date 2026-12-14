@@ -20,6 +20,7 @@ public sealed partial class AddBuildplate(
     EarthDbContext earthDb,
     EventBusClient eventBus,
     ObjectStoreClient objectStore,
+    TimeProvider timeProvider,
     ILogger<AddBuildplate> logger
 )
 {
@@ -30,7 +31,7 @@ public sealed partial class AddBuildplate(
         CancellationToken cancellationToken
     )
     {
-        await using var importer = new Importer(earthDb, eventBus, objectStore, logger)
+        await using var importer = new Importer(earthDb, eventBus, objectStore, logger, timeProvider)
         {
             OwnsEarthDb = true,
             OwnsEventBusClient = false,

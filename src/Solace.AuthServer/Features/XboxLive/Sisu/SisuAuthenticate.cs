@@ -14,6 +14,7 @@ namespace Solace.AuthServer.Features.XboxLive.Sisu;
 public sealed partial class SisuAuthenticate(
     IHttpContextAccessor httpContextAccessor,
     CryptoSecrets cryptoSecrets,
+    TimeProvider timeProvider,
     ILogger<SisuAuthenticate> logger
 )
 {
@@ -40,7 +41,7 @@ public sealed partial class SisuAuthenticate(
         var httpContext = httpContextAccessor.HttpContext;
         Debug.Assert(httpContext is not null);
 
-        if (JwtUtils.Verify<AuthToken>(command.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger)?.Data is not DeviceToken)
+        if (JwtUtils.Verify<AuthToken>(command.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger, timeProvider)?.Data is not DeviceToken)
         {
             return TypedResults.Unauthorized();
         }

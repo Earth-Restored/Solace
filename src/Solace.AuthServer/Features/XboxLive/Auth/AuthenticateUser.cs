@@ -13,6 +13,7 @@ namespace Solace.AuthServer.Features.XboxLive.Auth;
 public sealed partial class AuthenticateUser(
     CryptoSecrets cryptoSecrets,
     IOptions<AuthSettings> authSettingsOption,
+    TimeProvider timeProvider,
     ILogger<AuthenticateUser> logger
 )
 {
@@ -43,14 +44,14 @@ public sealed partial class AuthenticateUser(
        Command command,
        CancellationToken cancellationToken)
     {
-        var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger)?.Data;
+        var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger, timeProvider)?.Data;
 
         if (ticket is null)
         {
             return TypedResults.Unauthorized();
         }
 
-        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes);
+        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes, timeProvider);
         var token = new UserToken()
         {
             Xid = ticket.UserId,

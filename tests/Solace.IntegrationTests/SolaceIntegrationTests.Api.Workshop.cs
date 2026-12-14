@@ -99,7 +99,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(badPriceResponse.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Test]
+    [Test, NotInParallel("workshop_crafting")]
     public async Task Workshop_Crafting_Lifecycle_StartCheckAndStop(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -354,5 +354,172 @@ public sealed partial class SolaceIntegrationTests
         var rubiesAfterJson = await rubiesAfterResponse.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
         var finalRubies = (rubiesAfterJson!["result"] ?? rubiesAfterJson["Result"])!.GetValue<int>();
         await Assert.That(finalRubies).IsEqualTo(initialRubies - 20);
+    }
+
+    [Test, NotInParallel("workshop_crafting")]
+    public async Task Workshop_Crafting_CompletesAndCollectsAfterTimeOffset(CancellationToken cancellationToken)
+    {
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var item = await earthDb.StackableItems
+                .FirstOrDefaultAsync(i => i.ProfileId == _fixture.ProfileId && i.ItemId == RedstoneBlockItemId, cancellationToken);
+
+            if (item is not null)
+            {
+                item.Count += 5;
+            }
+            else
+            {
+                earthDb.StackableItems.Add(new StackableItemEF(_fixture.ProfileId, RedstoneBlockItemId, 5));
+            }
+
+            var craftingSlots = await earthDb.CraftingSlots
+                .FirstAsync(cs => cs.Id == _fixture.ProfileId, cancellationToken);
+            craftingSlots.Slots[0].ActiveJob = null;
+
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        var startPayload = $$"""
+            {
+                "SessionId": "test-crafting-time-offset",
+                "RecipeId": "{{RedstoneCraftingRecipeId}}",
+                "Multiplier": 1,
+                "Ingredients": [
+                    {
+                        "ItemId": "{{RedstoneBlockItemId}}",
+                        "Quantity": 1,
+                        "ItemInstanceIds": []
+                    }
+                ]
+            }
+            """;
+
+        using var startResponse = await client.PostAsync(
+            "/1/api/v1.1/crafting/1/start",
+            new StringContent(startPayload, Encoding.UTF8, "application/json"),
+            cancellationToken);
+        await Assert.That(startResponse).IsOk();
+
+        // Advance time past the 5-second crafting duration
+        SetTimeOffset(client, TimeSpan.FromMinutes(1));
+
+        using var statusResponse = await client.GetAsync("/1/api/v1.1/crafting/1", cancellationToken);
+        await Assert.That(statusResponse).IsOk();
+
+        var statusJson = await statusResponse.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+        var statusResult = (statusJson!["result"] ?? statusJson["Result"]) as JsonObject;
+        var state = (statusResult!["state"] ?? statusResult["State"])?.GetValue<string>();
+        await Assert.That(state).IsEqualTo("Completed");
+
+        using var collectResponse = await client.PostAsync("/1/api/v1.1/crafting/1/collectItems", null, cancellationToken);
+        await Assert.That(collectResponse).IsOk();
+    }
+
+    [Test, NotInParallel("workshop_crafting")]
+    public async Task Workshop_Crafting_PartialProgressFinishPriceDropsAndMidJobCollect(CancellationToken cancellationToken)
+    {
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var item = await earthDb.StackableItems
+                .FirstOrDefaultAsync(i => i.ProfileId == _fixture.ProfileId && i.ItemId == RedstoneBlockItemId, cancellationToken);
+
+            if (item is not null)
+            {
+                item.Count += 30;
+            }
+            else
+            {
+                earthDb.StackableItems.Add(new StackableItemEF(_fixture.ProfileId, RedstoneBlockItemId, 30));
+            }
+
+            var craftingSlots = await earthDb.CraftingSlots
+                .FirstAsync(cs => cs.Id == _fixture.ProfileId, cancellationToken);
+            craftingSlots.Slots[0].ActiveJob = null;
+
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        // 20 rounds * 5s = 100s total duration
+        var startPayload = $$"""
+            {
+                "SessionId": "test-crafting-partial-progress",
+                "RecipeId": "{{RedstoneCraftingRecipeId}}",
+                "Multiplier": 20,
+                "Ingredients": [
+                    {
+                        "ItemId": "{{RedstoneBlockItemId}}",
+                        "Quantity": 20,
+                        "ItemInstanceIds": []
+                    }
+                ]
+            }
+            """;
+
+        using var startResponse = await client.PostAsync(
+            "/1/api/v1.1/crafting/1/start",
+            new StringContent(startPayload, Encoding.UTF8, "application/json"),
+            cancellationToken);
+        await Assert.That(startResponse).IsOk();
+
+        // At T+0, check initial status and finish price
+        var startedAt = DateTimeOffset.UtcNow;
+        using var initialStatusResp = await client.GetAsync("/1/api/v1.1/crafting/1", cancellationToken);
+        await Assert.That(initialStatusResp).IsOk();
+        var initialStatus = ((await initialStatusResp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["result"] as JsonObject)!;
+        var totalCompletionStr = (initialStatus["totalCompletionUtc"] ?? initialStatus["TotalCompletionUtc"])!.GetValue<string>();
+        var totalCompletionUtc = DateTimeOffset.Parse(totalCompletionStr, System.Globalization.CultureInfo.InvariantCulture);
+
+        var initialRemaining = totalCompletionUtc - startedAt;
+        var initialRemainingParam = $"{(int)initialRemaining.TotalHours}:{initialRemaining.Minutes:D2}:{initialRemaining.Seconds:D2}";
+        using var initialPriceResp = await client.GetAsync($"/1/api/v1.1/crafting/finish/price?remainingTime={initialRemainingParam}", cancellationToken);
+        await Assert.That(initialPriceResp).IsOk();
+        var initialPrice = ((await initialPriceResp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["result"] as JsonObject)!["cost"]!.GetValue<int>();
+
+        // Advance +25s (~5 rounds completed): still Active, partial rounds available, collect mid-job keeps it Active
+        SetTimeOffset(client, TimeSpan.FromSeconds(25));
+        using var midStatusResp = await client.GetAsync("/1/api/v1.1/crafting/1", cancellationToken);
+        await Assert.That(midStatusResp).IsOk();
+        var midStatus = ((await midStatusResp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["result"] as JsonObject)!;
+        await Assert.That((midStatus["state"] ?? midStatus["State"])?.GetValue<string>()).IsEqualTo("Active");
+        var midCompleted = (midStatus["completed"] ?? midStatus["Completed"])!.GetValue<int>();
+        await Assert.That(midCompleted).IsGreaterThanOrEqualTo(5);
+        await Assert.That(midCompleted).IsLessThan(20);
+
+        using var midCollectResp = await client.PostAsync("/1/api/v1.1/crafting/1/collectItems", null, cancellationToken);
+        await Assert.That(midCollectResp).IsOk();
+
+        // Advance +80s: remaining time is ~20s, so finish price should be lower than initial
+        SetTimeOffset(client, TimeSpan.FromSeconds(80));
+        var laterRemaining = totalCompletionUtc - (startedAt + TimeSpan.FromSeconds(80));
+        if (laterRemaining < TimeSpan.FromSeconds(1))
+        {
+            laterRemaining = TimeSpan.FromSeconds(1);
+        }
+
+        var laterRemainingParam = $"{(int)laterRemaining.TotalHours}:{laterRemaining.Minutes:D2}:{laterRemaining.Seconds:D2}";
+        using var laterPriceResp = await client.GetAsync($"/1/api/v1.1/crafting/finish/price?remainingTime={laterRemainingParam}", cancellationToken);
+        await Assert.That(laterPriceResp).IsOk();
+        var laterPrice = ((await laterPriceResp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["result"] as JsonObject)!["cost"]!.GetValue<int>();
+        await Assert.That(laterPrice).IsLessThan(initialPrice);
+
+        // Advance +2m: job is Completed and collecting clears the slot to Empty
+        SetTimeOffset(client, TimeSpan.FromMinutes(2));
+        using var doneStatusResp = await client.GetAsync("/1/api/v1.1/crafting/1", cancellationToken);
+        await Assert.That(doneStatusResp).IsOk();
+        var doneStatus = ((await doneStatusResp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["result"] as JsonObject)!;
+        await Assert.That((doneStatus["state"] ?? doneStatus["State"])?.GetValue<string>()).IsEqualTo("Completed");
+
+        using var finalCollectResp = await client.PostAsync("/1/api/v1.1/crafting/1/collectItems", null, cancellationToken);
+        await Assert.That(finalCollectResp).IsOk();
+
+        using var emptyStatusResp = await client.GetAsync("/1/api/v1.1/crafting/1", cancellationToken);
+        await Assert.That(emptyStatusResp).IsOk();
+        var emptyStatus = ((await emptyStatusResp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["result"] as JsonObject)!;
+        await Assert.That((emptyStatus["state"] ?? emptyStatus["State"])?.GetValue<string>()).IsEqualTo("Empty");
     }
 }

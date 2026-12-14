@@ -18,14 +18,16 @@ internal sealed partial class SigninController : SolaceControllerBase
     private readonly bool _localLoginOnly;
     private readonly ITimeLimitedDataProtector _protector;
     private readonly CryptoSecrets _cryptoSecrets;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<SigninController> _logger;
 
-    public SigninController(EarthDbContext earthDb, IConfiguration configuration, IDataProtectionProvider dataProtectionProvider, CryptoSecrets cryptoSecrets, ILogger<SigninController> logger)
+    public SigninController(EarthDbContext earthDb, IConfiguration configuration, IDataProtectionProvider dataProtectionProvider, CryptoSecrets cryptoSecrets, TimeProvider timeProvider, ILogger<SigninController> logger)
     {
         _earthDb = earthDb;
         _localLoginOnly = configuration.GetValue<bool>("Authentication:LocalLoginOnly");
         _protector = dataProtectionProvider.CreateProtector(GenoaAuthenticationHandler.DataProtectionPurpose).ToTimeLimitedDataProtector();
         _cryptoSecrets = cryptoSecrets;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -70,7 +72,7 @@ internal sealed partial class SigninController : SolaceControllerBase
 
         if (Guid.TryParse(userIdString, out var userId))
         {
-            var token = JwtUtils.Verify<PlayfabSessionTicket>(jwt.ToString(), _cryptoSecrets.PlayfabSessionTicketSecret, _logger);
+            var token = JwtUtils.Verify<PlayfabSessionTicket>(jwt.ToString(), _cryptoSecrets.PlayfabSessionTicketSecret, _logger, _timeProvider);
 
             if (token is null)
             {

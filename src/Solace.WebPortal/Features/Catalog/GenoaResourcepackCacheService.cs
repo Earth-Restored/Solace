@@ -10,6 +10,7 @@ public sealed partial class GenoaResourcepackCacheService : IDisposable
 {
     private readonly StaticDataProvider _staticData;
     private readonly IDbContextFactory<EarthDbContext> _earthDbFactory;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<GenoaResourcepackCacheService> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -21,10 +22,12 @@ public sealed partial class GenoaResourcepackCacheService : IDisposable
     public GenoaResourcepackCacheService(
         StaticDataProvider staticData,
         IDbContextFactory<EarthDbContext> earthDbFactory,
+        TimeProvider timeProvider,
         ILogger<GenoaResourcepackCacheService> logger)
     {
         _staticData = staticData;
         _earthDbFactory = earthDbFactory;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -147,7 +150,8 @@ public sealed partial class GenoaResourcepackCacheService : IDisposable
 
     private async Task<ZipArchive?> GetResourcePackLockedAsync(CancellationToken cancellationToken)
     {
-        if (_loaded && DateTimeOffset.UtcNow < _expiresAt)
+        var now = _timeProvider.GetUtcNow();
+        if (_loaded && now < _expiresAt)
         {
             return _cachedZip;
         }
@@ -155,7 +159,7 @@ public sealed partial class GenoaResourcepackCacheService : IDisposable
         _cachedZip?.Dispose();
         _cachedZip = await CreateResourcePackZipAsync(cancellationToken);
         _loaded = true;
-        _expiresAt = DateTimeOffset.UtcNow.AddMinutes(15);
+        _expiresAt = _timeProvider.GetUtcNow().AddMinutes(15);
 
         return _cachedZip;
     }

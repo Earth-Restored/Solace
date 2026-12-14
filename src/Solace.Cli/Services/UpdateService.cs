@@ -129,7 +129,7 @@ internal static class UpdateService
 
         var needsRefresh = cache is null ||
             !string.Equals(cache.Channel, channel, StringComparison.OrdinalIgnoreCase) ||
-            (DateTimeOffset.UtcNow - cache.LastCheckedUtc) >= CheckInterval;
+            (TimeProvider.System.GetUtcNow() - cache.LastCheckedUtc) >= CheckInterval;
 
         if (needsRefresh)
         {
@@ -144,7 +144,7 @@ internal static class UpdateService
                     cts.Token);
 
                 cache = new UpdateCheckCache(
-                    DateTimeOffset.UtcNow,
+                    TimeProvider.System.GetUtcNow(),
                     latest?.TagName,
                     latest?.HtmlUrl,
                     channel);
@@ -163,7 +163,7 @@ internal static class UpdateService
                 try
                 {
                     var backoffCache = new UpdateCheckCache(
-                        DateTimeOffset.UtcNow.AddHours(-23),
+                        TimeProvider.System.GetUtcNow().AddHours(-23),
                         cache?.LatestTag,
                         cache?.ReleaseUrl,
                         channel);
@@ -479,7 +479,7 @@ internal static class UpdateService
                     Directory.CreateDirectory(cacheDir);
                 }
 
-                var freshCache = new UpdateCheckCache(DateTimeOffset.UtcNow, release.TagName, release.HtmlUrl, updatedChannel);
+                var freshCache = new UpdateCheckCache(TimeProvider.System.GetUtcNow(), release.TagName, release.HtmlUrl, updatedChannel);
                 var cacheJson = JsonSerializer.Serialize(freshCache, CliJsonContext.Default.UpdateCheckCache);
                 await File.WriteAllTextAsync(cachePath, cacheJson, new UTF8Encoding(false), cancellationToken);
             }

@@ -23,6 +23,7 @@ public static partial class GetPlayerActiveSeason
         Query query,
         EarthDbContext earthDb,
         IHttpContextAccessor httpContextAccessor,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
@@ -49,7 +50,7 @@ public static partial class GetPlayerActiveSeason
             return TypedResults.Forbid();
         }
 
-        await SeasonUtils.DeactivateExpiredSeasonsAsync(earthDb, cancellationToken);
+        await SeasonUtils.DeactivateExpiredSeasonsAsync(earthDb, timeProvider, cancellationToken);
 
         var season = await earthDb.Seasons
             .AsNoTracking()

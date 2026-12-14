@@ -287,9 +287,11 @@ internal sealed partial class Program2
 
                     var headers = ctx.Context.Response.Headers;
 
+                    var now = ctx.Context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+
                     headers[HeaderNames.CacheControl] = "max-age=86312";
 
-                    headers[HeaderNames.Expires] = DateTime.UtcNow.AddDays(1).ToString("R");
+                    headers[HeaderNames.Expires] = now.AddDays(1).ToString("R");
 
                     headers[HeaderNames.AccessControlAllowOrigin] = "*";
                     headers[HeaderNames.AccessControlExposeHeaders] = "x-ms-request-id,Server,x-ms-version,Content-Type,ETag,Last-Modified,x-ms-creation-time,Content-MD5,x-ms-lease-status,x-ms-lease-state,x-ms-blob-type,x-ms-server-encrypted,Accept-Ranges,x-ms-last-access-time,Content-Length,Date,Transfer-Encoding";
@@ -301,7 +303,7 @@ internal sealed partial class Program2
 
                     headers["Content-MD5"] = "23BzFiCu2jx/FJOAo68/IA==";
 
-                    var nowRfc = DateTime.UtcNow.ToString("R");
+                    var nowRfc = now.ToString("R");
                     headers["x-ms-creation-time"] = "Wed, 02 Oct 2024 17:03:16 GMT";
                     headers["x-ms-last-access-time"] = nowRfc;
                     headers["x-ms-lease-status"] = "unlocked";

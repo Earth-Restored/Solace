@@ -44,13 +44,14 @@ internal sealed partial class EventBusServiceImpl : EventBusService.EventBusServ
     }
 
     private readonly State _state;
-
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<EventBusServiceImpl> _logger;
 
-    public EventBusServiceImpl(State state, ILogger<EventBusServiceImpl> logger)
+    public EventBusServiceImpl(State state, TimeProvider timeProvider, ILogger<EventBusServiceImpl> logger)
     {
         _logger = logger;
         _state = state;
+        _timeProvider = timeProvider;
     }
 
     public override async Task<PublishResponse> Publish(PublishRequest request, ServerCallContext context)
@@ -62,7 +63,7 @@ internal sealed partial class EventBusServiceImpl : EventBusService.EventBusServ
             var message = new EventMessage
             {
                 Type = request.Type,
-                Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+                Timestamp = Timestamp.FromDateTimeOffset(_timeProvider.GetUtcNow()),
             };
 
             switch (request.PayloadCase)
@@ -108,7 +109,7 @@ internal sealed partial class EventBusServiceImpl : EventBusService.EventBusServ
                             var message = new EventMessage
                             {
                                 Type = metadata.Type,
-                                Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+                                Timestamp = Timestamp.FromDateTimeOffset(_timeProvider.GetUtcNow()),
                                 StreamId = streamId,
                                 IsLastChunk = false,
                                 BinaryData = chunk.ChunkData
@@ -127,7 +128,7 @@ internal sealed partial class EventBusServiceImpl : EventBusService.EventBusServ
             var message = new EventMessage
             {
                 Type = metadata.Type,
-                Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+                Timestamp = Timestamp.FromDateTimeOffset(_timeProvider.GetUtcNow()),
                 StreamId = streamId,
                 IsLastChunk = true
             };
@@ -221,7 +222,7 @@ internal sealed partial class EventBusServiceImpl : EventBusService.EventBusServ
                 {
                     CorrelationId = correlationId,
                     Type = request.Type,
-                    Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+                    Timestamp = Timestamp.FromDateTimeOffset(_timeProvider.GetUtcNow()),
                 };
 
                 switch (request.PayloadCase)
@@ -371,7 +372,7 @@ internal sealed partial class EventBusServiceImpl : EventBusService.EventBusServ
                 {
                     CorrelationId = correlationId,
                     Type = metadata.Type,
-                    Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+                    Timestamp = Timestamp.FromDateTimeOffset(_timeProvider.GetUtcNow()),
                     IsStream = isStreamRequest,
                 };
 

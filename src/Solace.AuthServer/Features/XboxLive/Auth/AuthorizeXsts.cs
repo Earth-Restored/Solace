@@ -13,6 +13,7 @@ namespace Solace.AuthServer.Features.XboxLive.Auth;
 public sealed partial class AuthorizeXsts(
     CryptoSecrets cryptoSecrets,
     IOptions<AuthSettings> authSettingsOption,
+    TimeProvider timeProvider,
     ILogger<AuthorizeXsts> logger
 )
 {
@@ -51,9 +52,9 @@ public sealed partial class AuthorizeXsts(
             return TypedResults.BadRequest();
         }
 
-        var deviceTokenAuth = JwtUtils.Verify<AuthToken>(command.Properties.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger)?.Data;
-        var titleTokenAuth = JwtUtils.Verify<AuthToken>(command.Properties.TitleToken, cryptoSecrets.LiveAuthTokenSecret, logger)?.Data;
-        var userTokenAuth = JwtUtils.Verify<AuthToken>(command.Properties.UserTokens[0], cryptoSecrets.LiveAuthTokenSecret, logger)?.Data;
+        var deviceTokenAuth = JwtUtils.Verify<AuthToken>(command.Properties.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger, timeProvider)?.Data;
+        var titleTokenAuth = JwtUtils.Verify<AuthToken>(command.Properties.TitleToken, cryptoSecrets.LiveAuthTokenSecret, logger, timeProvider)?.Data;
+        var userTokenAuth = JwtUtils.Verify<AuthToken>(command.Properties.UserTokens[0], cryptoSecrets.LiveAuthTokenSecret, logger, timeProvider)?.Data;
 
         if (deviceTokenAuth is not DeviceToken || titleTokenAuth is not TitleToken || userTokenAuth is not UserToken userToken)
         {
@@ -67,7 +68,7 @@ public sealed partial class AuthorizeXsts(
         {
             case "http://xboxlive.com":
                 {
-                    var tokenValidity = ValidityDatePair.Create(authSettings.TokenValidityMinutes);
+                    var tokenValidity = ValidityDatePair.Create(authSettings.TokenValidityMinutes, timeProvider);
                     var token = new XapiToken(userToken.UserId, userToken.Username);
 
                     return TypedResults.Ok(new Response(
@@ -95,7 +96,7 @@ public sealed partial class AuthorizeXsts(
 
             case "http://events.xboxlive.com":
                 {
-                    var tokenValidity = ValidityDatePair.Create(authSettings.TokenValidityMinutes);
+                    var tokenValidity = ValidityDatePair.Create(authSettings.TokenValidityMinutes, timeProvider);
                     var token = new XapiToken(userToken.UserId, userToken.Username);
 
                     return TypedResults.Ok(new Response(
@@ -116,7 +117,7 @@ public sealed partial class AuthorizeXsts(
 
             case "https://b980a380.minecraft.playfabapi.com/":
                 {
-                    var tokenValidity = ValidityDatePair.Create(authSettings.TokenValidityMinutes);
+                    var tokenValidity = ValidityDatePair.Create(authSettings.TokenValidityMinutes, timeProvider);
                     var token = new PlayfabXboxToken(userToken.UserId);
 
                     return TypedResults.Ok(new Response(

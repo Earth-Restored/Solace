@@ -74,7 +74,8 @@ internal static class CryptoHelper
     {
         using var rsa = RSA.Create(2048);
         var req = new CertificateRequest($"CN={subject}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(5));
+        var now = TimeProvider.System.GetUtcNow();
+        using var cert = req.CreateSelfSigned(now.AddMinutes(-5), now.AddYears(5));
         File.WriteAllBytes(path, cert.Export(X509ContentType.Pfx, password));
     }
 

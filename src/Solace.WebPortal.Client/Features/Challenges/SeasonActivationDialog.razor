@@ -1,6 +1,7 @@
 @using Solace.WebPortal.Common.Features.Seasons
 @inherits FluentDialogInstance
 @inject HttpClient Http
+@inject TimeProvider TimeProvider
 
 <FluentDialogBody>
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
@@ -67,7 +68,7 @@
     {
         await base.OnInitializedAsync();
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = TimeProvider.GetUtcNow().UtcDateTime;
         var truncatedNow = new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, nowUtc.Minute, 0, DateTimeKind.Utc);
 
         _startUtc = IsActive ? (CurrentStartDate?.UtcDateTime ?? truncatedNow) : truncatedNow;
@@ -80,7 +81,7 @@
 
     private void ApplyDurationDays(int days)
     {
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = TimeProvider.GetUtcNow().UtcDateTime;
         var start = _startUtc ?? new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, nowUtc.Minute, 0, DateTimeKind.Utc);
         _startUtc = start;
         _endUtc = start.AddDays(days);
@@ -176,7 +177,7 @@
             return;
         }
 
-        if (endOffset <= DateTimeOffset.UtcNow)
+        if (endOffset <= TimeProvider.GetUtcNow())
         {
             _errorMessage = "End date must be in the future.";
             StateHasChanged();

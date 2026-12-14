@@ -13,6 +13,7 @@
 @inject NavigationManager Navigation
 @inject IDialogService DialogService
 @inject INotificationService NotificationService
+@inject TimeProvider TimeProvider
 
 <PageTitle>Store - Solace</PageTitle>
 
@@ -170,7 +171,7 @@
                         <span class="store-item-muted">(Not Purchasable)</span>
                     }
                 </div>
-                @if (item.StartDate > DateTimeOffset.UtcNow)
+                @if (item.StartDate > TimeProvider.GetUtcNow())
                 {
                     <span class="store-item-muted">@GetRelativeTimeString(item.StartDate)</span>
                 }
@@ -367,9 +368,9 @@
         }
     }
 
-    private static string GetRelativeTimeString(DateTimeOffset startDate)
+    private string GetRelativeTimeString(DateTimeOffset startDate)
     {
-        var timeSpan = startDate - DateTimeOffset.UtcNow;
+        var timeSpan = startDate - TimeProvider.GetUtcNow();
 
         if (timeSpan.TotalMinutes < 1)
         {

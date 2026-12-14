@@ -48,7 +48,7 @@ public sealed partial class SolaceIntegrationTests
 
         var token = responseJson!["Token"]?.GetValue<string>();
         await Assert.That(token).IsNotNullOrWhiteSpace();
-        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, allowExpired: false)?.Data)
+        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)?.Data)
             .IsTypeOf<DeviceToken>();
     }
 
@@ -61,7 +61,7 @@ public sealed partial class SolaceIntegrationTests
         var deviceToken = JwtUtils.Sign<AuthToken>(new DeviceToken()
         {
             Did = "F700F376F3793B3A",
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         using var response = await _fixture.AuthServerClient.PostAsync("/title.auth.xboxlive.com/title/authenticate", new StringContent($$"""
             {
@@ -81,7 +81,7 @@ public sealed partial class SolaceIntegrationTests
 
         var token = responseJson!["Token"]?.GetValue<string>();
         await Assert.That(token).IsNotNullOrWhiteSpace();
-        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, allowExpired: false)?.Data)
+        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)?.Data)
             .IsTypeOf<TitleToken>();
     }
 
@@ -94,7 +94,7 @@ public sealed partial class SolaceIntegrationTests
         var deviceToken = JwtUtils.Sign<AuthToken>(new DeviceToken()
         {
             Did = "F700F376F3793B3A",
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         // 1. sisu authenticate rejects invalid redirect URI
         using (var badRedirectResp = await _fixture.AuthServerClient.PostAsync("/sisu.xboxlive.com/authenticate", new StringContent($$"""
@@ -148,7 +148,7 @@ public sealed partial class SolaceIntegrationTests
         var liveUserToken = JwtUtils.Sign(
             new AuthServer.Features.Live.Login.UserToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername),
             cryptoSecrets.LoginUserTokenSecret,
-            ValidityDatePair.Create(5));
+            ValidityDatePair.Create(5, TimeProvider.System));
 
         using var tokenResponse = await _fixture.AuthServerClient.PostAsync("/login.live.com/oauth20_token.srf", new FormUrlEncodedContent(
         [
@@ -168,7 +168,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(accessToken).IsNotNullOrWhiteSpace();
         await Assert.That(refreshToken).IsNotNullOrWhiteSpace();
 
-        await Assert.That(JwtUtils.Verify<XboxTicketToken>(accessToken!, cryptoSecrets.LoginXboxTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<XboxTicketToken>(accessToken!, cryptoSecrets.LoginXboxTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
 
         // 5. oauth20_token.srf also supports refresh_token grant
         using var refreshResponse = await _fixture.AuthServerClient.PostAsync("/login.live.com/oauth20_token.srf", new FormUrlEncodedContent(
@@ -203,7 +203,7 @@ public sealed partial class SolaceIntegrationTests
 
         var xapiToken = sisuAuthorizeJson["AuthorizationToken"]?["Token"]?.GetValue<string>();
         await Assert.That(xapiToken).IsNotNullOrWhiteSpace();
-        await Assert.That(JwtUtils.Verify<XapiToken>(xapiToken!, cryptoSecrets.LiveXapiTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<XapiToken>(xapiToken!, cryptoSecrets.LiveXapiTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
 
         var webPage = sisuAuthorizeJson["WebPage"]?.GetValue<string>();
         await Assert.That(webPage).IsNotNull();
@@ -228,15 +228,15 @@ public sealed partial class SolaceIntegrationTests
         await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
         var cryptoSecrets = await earthDb.GetOrInitializeSecretsAsync();
 
-        var titleToken = JwtUtils.Sign<AuthToken>(new TitleToken { Tid = IosTitleId }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        var titleToken = JwtUtils.Sign<AuthToken>(new TitleToken { Tid = IosTitleId }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
         var userToken = JwtUtils.Sign<AuthToken>(new UserToken
         {
             Xid = _fixture.ProfileId,
             Uhs = _fixture.ProfileId,
             UserId = _fixture.ProfileId,
             Username = IntegrationTestsFixture.ProfileUsername,
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
-        var deviceToken = JwtUtils.Sign<AuthToken>(new DeviceToken { Did = "F700F376F3793B3A" }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
+        var deviceToken = JwtUtils.Sign<AuthToken>(new DeviceToken { Did = "F700F376F3793B3A" }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         using var response = await _fixture.AuthServerClient.PostAsync("/xsts.auth.xboxlive.com/xsts/authorize", new StringContent($$"""
             {

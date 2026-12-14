@@ -12,11 +12,16 @@ namespace Solace.Db.Earth;
 
 public sealed class EarthDbContext : DbContext
 {
+    private readonly TimeProvider _timeProvider;
+
+    public TimeProvider TimeProvider => _timeProvider;
+
 #pragma warning disable IL2026
 #pragma warning disable IL3050
-    public EarthDbContext(DbContextOptions<EarthDbContext> options)
+    public EarthDbContext(DbContextOptions<EarthDbContext> options, TimeProvider timeProvider)
         : base(options)
     {
+        _timeProvider = timeProvider;
     }
 #pragma warning restore IL3050
 #pragma warning restore IL2026
@@ -78,7 +83,7 @@ public sealed class EarthDbContext : DbContext
         var optionsBuilder = new DbContextOptionsBuilder<EarthDbContext>();
         ConfigureBuilder(optionsBuilder, connectionString);
 
-        return new EarthDbContext(optionsBuilder.Options);
+        return new EarthDbContext(optionsBuilder.Options, TimeProvider.System);
     }
 
     public static void ConfigureBuilder(DbContextOptionsBuilder optionsBuilder, string connectionString)
@@ -589,7 +594,7 @@ public sealed class EarthDbContext : DbContext
         {
             Id = id,
             WebPortalAccountId = webPortalAccountId,
-            CreatedDate = DateTimeOffset.UtcNow,
+            CreatedDate = _timeProvider.GetUtcNow(),
             Username = "",
             ProfilePictureUrl = null,
         };

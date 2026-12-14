@@ -35,7 +35,7 @@ public sealed class ValidityDatePairTests
     [Test]
     public async Task Create_WithMinutes_CreatesPairWithDuration()
     {
-        var pair = ValidityDatePair.Create(30);
+        var pair = ValidityDatePair.Create(30, TimeProvider.System);
 
         var diff = pair.Expires - pair.Issued;
         await Assert.That(diff.TotalMinutes).IsEqualTo(30);
@@ -44,7 +44,7 @@ public sealed class ValidityDatePairTests
     [Test]
     public async Task Create_WithTimeSpan_CreatesPairWithDuration()
     {
-        var pair = ValidityDatePair.Create(TimeSpan.FromMinutes(30));
+        var pair = ValidityDatePair.Create(TimeSpan.FromMinutes(30), TimeProvider.System);
 
         var diff = pair.Expires - pair.Issued;
         await Assert.That(diff.TotalMinutes).IsEqualTo(30);

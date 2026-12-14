@@ -72,24 +72,26 @@ public static partial class JwtUtils
         ));
     }
 
-    public static Token<TData>? Verify<TData>(string token, ImmutableArray<byte> secret, ILogger logger, bool allowExpired = false)
+    public static Token<TData>? Verify<TData>(string token, ImmutableArray<byte> secret, ILogger logger, TimeProvider timeProvider, bool allowExpired = false)
         where TData : ITokenData<TData>
-        => Verify<TData>(token, ImmutableCollectionsMarshal.AsArray(secret)!, logger, allowExpired);
+        => Verify<TData>(token, ImmutableCollectionsMarshal.AsArray(secret)!, logger, timeProvider, allowExpired);
 
-    private static Token<TData>? Verify<TData>(string token, byte[] secret, ILogger logger, bool allowExpired = false)
+    private static Token<TData>? Verify<TData>(string token, byte[] secret, ILogger logger, TimeProvider timeProvider, bool allowExpired = false)
         where TData : ITokenData<TData>
     {
         ThrowHelper.ThrowIfNull(token);
         ThrowHelper.ThrowIfNull(secret);
+        ThrowHelper.ThrowIfNull(timeProvider);
 
         try
         {
+            var now = timeProvider.GetUtcNow();
             var signingKey = new SymmetricSecurityKey(secret)
             {
                 KeyId = KeyId,
             };
 
-            var claims = jwtHandler.ValidateToken(token, new TokenValidationParameters()
+            var validationParameters = new TokenValidationParameters()
             {
 #pragma warning disable CA5404 // Do not disable token validation checks todo
                 ValidateIssuer = false,
@@ -98,7 +100,16 @@ public static partial class JwtUtils
                 ValidateLifetime = !allowExpired,
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = signingKey,
-            }, out _).Claims.ToDictionary(claim => claim.Type, claim => claim.Value, StringComparer.Ordinal);
+            };
+
+            if (!allowExpired)
+            {
+                validationParameters.LifetimeValidator = (notBefore, expiresDt, _, _) =>
+                    (notBefore is null || notBefore <= now.UtcDateTime)
+                    && (expiresDt is null || expiresDt >= now.UtcDateTime);
+            }
+
+            var claims = jwtHandler.ValidateToken(token, validationParameters, out _).Claims.ToDictionary(claim => claim.Type, claim => claim.Value, StringComparer.Ordinal);
 
             if (!claims.TryGetValue("iat", out var iat) || !claims.TryGetValue("exp", out var exp) || !claims.TryGetValue("data", out var dataJson))
             {
@@ -118,7 +129,7 @@ public static partial class JwtUtils
                 return null;
             }
 
-            return new Token<TData>(DateTimeOffset.FromUnixTimeSeconds(issuedSeconds), expires, allowExpired && expires < DateTimeOffset.UtcNow, data);
+            return new Token<TData>(DateTimeOffset.FromUnixTimeSeconds(issuedSeconds), expires, allowExpired && expires < now, data);
         }
         catch (SecurityTokenArgumentException exception)
         {

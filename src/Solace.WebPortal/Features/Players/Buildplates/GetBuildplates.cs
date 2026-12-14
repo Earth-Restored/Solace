@@ -27,6 +27,7 @@ public sealed partial class GetBuildplates(
     ObjectStoreClient objectStore,
     StaticDataProvider staticData,
     IHttpContextAccessor httpContextAccessor,
+    TimeProvider timeProvider,
     ILogger<GetBuildplates> logger
 )
 {
@@ -85,7 +86,7 @@ public sealed partial class GetBuildplates(
             currentLevel = currentLevelNullable.Value;
         }
 
-        await LevelBuildplateSeeder.SeedLevelBuildplates(query.PlayerId, earthDb, eventBus, objectStore, staticData.Buildplates, logger, cancellationToken);
+        await LevelBuildplateSeeder.SeedLevelBuildplates(query.PlayerId, earthDb, eventBus, objectStore, staticData.Buildplates, timeProvider, logger, cancellationToken);
 
         var dbQuery = (IQueryable<PlayerBuildplateEF>)earthDb.PlayerBuildplates
             .AsNoTracking()

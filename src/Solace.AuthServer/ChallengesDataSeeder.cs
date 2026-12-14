@@ -14,8 +14,9 @@ public sealed class ChallengesDataSeeder(IServiceProvider serviceProvider) : IHo
         await earthDb.Database.MigrateAsyncWithLock(cancellationToken);
 
         var staticData = scope.ServiceProvider.GetRequiredService<StaticDataProvider>();
+        var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
 
-        await DataSeedUtils.SeedChallengesDataAsync(earthDb, staticData.Challenges, staticData.Catalog, update: false, force: false, cancellationToken);
+        await DataSeedUtils.SeedChallengesDataAsync(earthDb, staticData.Challenges, staticData.Catalog, update: false, force: false, timeProvider, cancellationToken);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

@@ -17,6 +17,7 @@ public sealed partial class DataArchiveService(
     PlayfabDbContext playfabDb,
     ApplicationDbContext webPortalDb,
     ObjectStoreClient objectStore,
+    TimeProvider timeProvider,
     ILogger<DataArchiveService> logger)
 {
     private const string FormatVersion = "1";
@@ -48,7 +49,7 @@ public sealed partial class DataArchiveService(
             var manifest = new DataArchiveManifest(
                 FormatVersion,
                 Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0.0",
-                DateTimeOffset.UtcNow,
+                timeProvider.GetUtcNow(),
                 [.. objectIds.Select(id => id.ToString("D"))],
                 databases.ToDictionary(pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal));
 

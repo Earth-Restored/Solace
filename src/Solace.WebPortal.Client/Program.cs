@@ -18,6 +18,7 @@ builder.Services.AddScoped(sp => new HttpClient
     BaseAddress = new Uri(builder.HostEnvironment.BaseAddress)
 });
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
 
 builder.Services.AddScoped<Solace.WebPortal.Client.Features.Catalog.CatalogCacheService>();

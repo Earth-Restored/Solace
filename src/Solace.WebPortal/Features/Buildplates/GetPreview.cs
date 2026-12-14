@@ -27,6 +27,7 @@ public sealed partial class GetPreview(
     BuildplatePreviewGenerationSemaphore semaphore,
     IHttpContextAccessor httpContextAccessor,
     IConfiguration configuration,
+    TimeProvider timeProvider,
     ILogger<GetPreview> logger
 )
 {
@@ -102,7 +103,7 @@ public sealed partial class GetPreview(
                         await semaphore.Semaphore.WaitAsync(cancellationToken);
                         try
                         {
-                            await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger)
+                            await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger, timeProvider)
                             {
                                 OwnsEarthDb = true,
                                 OwnsEventBusClient = false,
@@ -143,7 +144,7 @@ public sealed partial class GetPreview(
                         await semaphore.Semaphore.WaitAsync(cancellationToken);
                         try
                         {
-                            await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger)
+                            await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger, timeProvider)
                             {
                                 OwnsEarthDb = true,
                                 OwnsEventBusClient = false,

@@ -17,7 +17,7 @@ public sealed partial class SolaceIntegrationTests
 
         var cryptoSecrets = await earthDb.GetOrInitializeSecretsAsync();
 
-        var xboxToken = JwtUtils.Sign(new PlayfabXboxToken(_fixture.ProfileId), cryptoSecrets.LivePlayfabTokenSecret, ValidityDatePair.Create(5));
+        var xboxToken = JwtUtils.Sign(new PlayfabXboxToken(_fixture.ProfileId), cryptoSecrets.LivePlayfabTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         using var response = await _fixture.AuthServerClient.PostAsync("/20CA2.playfabapi.com/Client/LoginWithXbox?sdk=XPlatCppSdk-3.11.190520", new StringContent($$"""
             {
@@ -68,7 +68,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(sessionTicket[..dashIndex]).WhenParsedInto<Guid>().IsEqualTo(_fixture.ProfileId);
 
-        await Assert.That(JwtUtils.Verify<PlayfabSessionTicket>(sessionTicket[(dashIndex + 1)..], cryptoSecrets.PlayfabSessionTicketSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<PlayfabSessionTicket>(sessionTicket[(dashIndex + 1)..], cryptoSecrets.PlayfabSessionTicketSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
 
         var entityTokenObject = data["EntityToken"] as JsonObject;
 
@@ -78,7 +78,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(entityToken).IsNotNull();
 
-        await Assert.That(JwtUtils.Verify<EntityToken>(entityToken, cryptoSecrets.PlayfabEntityTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<EntityToken>(entityToken, cryptoSecrets.PlayfabEntityTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
 
         var entityTokenExpiration = entityTokenObject["TokenExpiration"]?.GetValue<string>();
 
@@ -119,7 +119,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(token).IsNotNullOrWhiteSpace();
 
-        await Assert.That(JwtUtils.Verify<EntityToken>(token!, cryptoSecrets.PlayfabEntityTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<EntityToken>(token!, cryptoSecrets.PlayfabEntityTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
     }
 
     [Test]
@@ -131,7 +131,7 @@ public sealed partial class SolaceIntegrationTests
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/20CA2.playfabapi.com/Client/GetUserPublisherData");
 
-        var jwt = JwtUtils.Sign(new PlayfabSessionTicket(_fixture.ProfileId), cryptoSecrets.PlayfabSessionTicketSecret, ValidityDatePair.Create(5));
+        var jwt = JwtUtils.Sign(new PlayfabSessionTicket(_fixture.ProfileId), cryptoSecrets.PlayfabSessionTicketSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         request.Headers.Add("X-Authorization", $"{_fixture.ProfileId}-{jwt}");
 
@@ -166,7 +166,7 @@ public sealed partial class SolaceIntegrationTests
 
     private void AddPlayfabAuth(HttpRequestMessage request, CryptoSecrets cryptoSecrets)
     {
-        var jwt = JwtUtils.Sign(new EntityToken(_fixture.ProfileId, "title_player_account"), cryptoSecrets.PlayfabEntityTokenSecret, ValidityDatePair.Create(5));
+        var jwt = JwtUtils.Sign(new EntityToken(_fixture.ProfileId, "title_player_account"), cryptoSecrets.PlayfabEntityTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         request.Headers.Add("X-EntityToken", jwt);
     }

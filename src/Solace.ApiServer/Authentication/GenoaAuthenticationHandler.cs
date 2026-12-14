@@ -14,11 +14,13 @@ public sealed class GenoaAuthenticationHandler : AuthenticationHandler<Authentic
     public const string DataProtectionPurpose = "Solace.Genoa.AuthTokens";
 
     private readonly ITimeLimitedDataProtector _protector;
+    private readonly TimeProvider _timeProvider;
 
-    public GenoaAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, IDataProtectionProvider dataProtectionProvider)
+    public GenoaAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, IDataProtectionProvider dataProtectionProvider, TimeProvider timeProvider)
         : base(options, logger, encoder)
     {
         _protector = dataProtectionProvider.CreateProtector(DataProtectionPurpose).ToTimeLimitedDataProtector();
+        _timeProvider = timeProvider;
     }
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -71,7 +73,7 @@ public sealed class GenoaAuthenticationHandler : AuthenticationHandler<Authentic
         {
             decryptedUserId = _protector.Unprotect(encryptedToken, out var expiration);
 
-            if (expiration < DateTimeOffset.UtcNow)
+            if (expiration < _timeProvider.GetUtcNow())
             {
                 return AuthenticateResult.Fail("Invalid or expired session token.");
             }

@@ -160,7 +160,7 @@ internal sealed class Rewards
 
         if (_buildplates.Count > 0)
         {
-            await using var importer = new Importer(earthDb, null, objectStore, NullLogger.Instance)
+            await using var importer = new Importer(earthDb, null, objectStore, NullLogger.Instance, earthDb.TimeProvider)
             {
                 OwnsEarthDb = false,
                 OwnsEventBusClient = false,

@@ -178,7 +178,7 @@ internal static class MigrateCommand
         string extraComposeFile,
         CancellationToken cancellationToken)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+        var deadline = TimeProvider.System.GetUtcNow().AddSeconds(60);
         var postgresReady = false;
         var objectStoreReady = false;
 
@@ -187,7 +187,7 @@ internal static class MigrateCommand
             {
                 var waitTask = ctx.AddTask("Waiting for migration services (postgres: [yellow]starting[/], object-store: [yellow]starting[/])...", maxValue: 2);
 
-                while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+                while (TimeProvider.System.GetUtcNow() < deadline && !cancellationToken.IsCancellationRequested)
                 {
                     if (!postgresReady)
                     {

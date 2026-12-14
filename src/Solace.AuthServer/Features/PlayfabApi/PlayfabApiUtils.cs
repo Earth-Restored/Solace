@@ -20,7 +20,8 @@ public static partial class PlayfabApiUtils
             return (Results<ForbidHttpResult, BadRequest>)TypedResults.BadRequest();
         }
 
-        var token = JwtUtils.Verify<EntityToken>(tokenString[0] ?? "", cryptoSecrets.PlayfabEntityTokenSecret, logger)?.Data;
+        var timeProvider = request.HttpContext.RequestServices.GetRequiredService<TimeProvider>();
+        var token = JwtUtils.Verify<EntityToken>(tokenString[0] ?? "", cryptoSecrets.PlayfabEntityTokenSecret, logger, timeProvider)?.Data;
         if (token is null)
         {
             return (Results<ForbidHttpResult, BadRequest>)TypedResults.Forbid();

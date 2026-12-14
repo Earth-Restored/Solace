@@ -34,12 +34,12 @@ internal readonly struct ValidityDatePair
 
     public readonly string ExpiresStr => Expires.ToString(DateTimeFormat, CultureInfo.InvariantCulture);
 
-    public static ValidityDatePair Create(int validForMinutes)
-        => Create(TimeSpan.FromMinutes(validForMinutes));
+    public static ValidityDatePair Create(int validForMinutes, TimeProvider timeProvider)
+        => Create(TimeSpan.FromMinutes(validForMinutes), timeProvider);
 
-    public static ValidityDatePair Create(TimeSpan validFor)
+    public static ValidityDatePair Create(TimeSpan validFor, TimeProvider timeProvider)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         return new ValidityDatePair(now, now + validFor);
     }
 }

@@ -59,5 +59,5 @@ internal static class LongIdGenerator
     }
 
     private static ulong GetCurrentTimestamp()
-        => unchecked((ulong)((DateTimeOffset.UtcNow.UtcTicks - EpochTicks) / TimeSpan.TicksPerMillisecond));
+        => unchecked((ulong)((TimeProvider.System.GetUtcNow().UtcTicks - EpochTicks) / TimeSpan.TicksPerMillisecond));
 }

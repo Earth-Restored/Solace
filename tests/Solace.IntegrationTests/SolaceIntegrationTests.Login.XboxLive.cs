@@ -56,7 +56,7 @@ public sealed partial class SolaceIntegrationTests
 
         var cryptoSecrets = await earthDb.GetOrInitializeSecretsAsync();
 
-        var ticket = JwtUtils.Sign(new AuthServer.Features.Common.XboxTicketToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LoginXboxTokenSecret, ValidityDatePair.Create(5));
+        var ticket = JwtUtils.Sign(new AuthServer.Features.Common.XboxTicketToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LoginXboxTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         // currently, only RpsTicket is used by the server
         using var response = await _fixture.AuthServerClient.PostAsync("/user.auth.xboxlive.com/user/authenticate", new StringContent($$"""
@@ -95,7 +95,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(token).IsNotNullOrWhiteSpace();
 
-        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
     }
 
     [Test]
@@ -105,7 +105,7 @@ public sealed partial class SolaceIntegrationTests
 
         var cryptoSecrets = await earthDb.GetOrInitializeSecretsAsync();
 
-        var ticket = JwtUtils.Sign(new AuthServer.Features.Common.XboxTicketToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LoginXboxTokenSecret, ValidityDatePair.Create(5));
+        var ticket = JwtUtils.Sign(new AuthServer.Features.Common.XboxTicketToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LoginXboxTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         // currently, only RpsTicket is used by the server
         using var response = await _fixture.AuthServerClient.PostAsync("/device.auth.xboxlive.com/device/authenticate", new StringContent($$"""
@@ -144,7 +144,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(token).IsNotNullOrWhiteSpace();
 
-        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<AuthToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
     }
 
     [Test]
@@ -157,9 +157,9 @@ public sealed partial class SolaceIntegrationTests
         var deviceToken = JwtUtils.Sign(new DeviceToken()
         {
             Did = "F700F376F3793B3A", // TODO: implement
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
-        var ticket = JwtUtils.Sign(new AuthServer.Features.Common.XboxTicketToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LoginXboxTokenSecret, ValidityDatePair.Create(5));
+        var ticket = JwtUtils.Sign(new AuthServer.Features.Common.XboxTicketToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LoginXboxTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         // currently, only RpsTicket and DeviceToken is used by the server
         using var response = await _fixture.AuthServerClient.PostAsync("/title.auth.xboxlive.com/title/authenticate", new StringContent($$"""
@@ -199,7 +199,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(token).IsNotNullOrWhiteSpace();
 
-        await Assert.That(JwtUtils.Verify<TitleToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<TitleToken>(token!, cryptoSecrets.LiveAuthTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
     }
 
     [Test]
@@ -212,7 +212,7 @@ public sealed partial class SolaceIntegrationTests
         var titleToken = JwtUtils.Sign<AuthToken>(new TitleToken()
         {
             Tid = "2037747551",
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         var userToken = JwtUtils.Sign<AuthToken>(new UserToken()
         {
@@ -221,12 +221,12 @@ public sealed partial class SolaceIntegrationTests
 
             UserId = _fixture.ProfileId,
             Username = IntegrationTestsFixture.ProfileUsername,
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         var deviceToken = JwtUtils.Sign<AuthToken>(new DeviceToken()
         {
             Did = "F700F376F3793B3A", // TODO: implement
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         // todo: test both RelyingParties
         using var response = await _fixture.AuthServerClient.PostAsync("/xsts.auth.xboxlive.com/xsts/authorize", new StringContent($$"""
@@ -260,7 +260,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(token).IsNotNullOrWhiteSpace();
 
-        await Assert.That(JwtUtils.Verify<XapiToken>(token!, cryptoSecrets.LiveXapiTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<XapiToken>(token!, cryptoSecrets.LiveXapiTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
     }
 
     [Test]
@@ -389,7 +389,7 @@ public sealed partial class SolaceIntegrationTests
         var titleToken = JwtUtils.Sign<AuthToken>(new TitleToken()
         {
             Tid = "2037747551",
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         var userToken = JwtUtils.Sign<AuthToken>(new UserToken()
         {
@@ -398,12 +398,12 @@ public sealed partial class SolaceIntegrationTests
 
             UserId = _fixture.ProfileId,
             Username = IntegrationTestsFixture.ProfileUsername,
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         var deviceToken = JwtUtils.Sign<AuthToken>(new DeviceToken()
         {
             Did = "F700F376F3793B3A", // TODO: implement
-        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5));
+        }, cryptoSecrets.LiveAuthTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         // todo: test both RelyingParties
         using var response = await _fixture.AuthServerClient.PostAsync("/xsts.auth.xboxlive.com/xsts/authorize", new StringContent($$"""
@@ -437,12 +437,12 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(token).IsNotNullOrWhiteSpace();
 
-        await Assert.That(JwtUtils.Verify<PlayfabXboxToken>(token!, cryptoSecrets.LivePlayfabTokenSecret, NullLogger.Instance, allowExpired: false)).IsNotNull();
+        await Assert.That(JwtUtils.Verify<PlayfabXboxToken>(token!, cryptoSecrets.LivePlayfabTokenSecret, NullLogger.Instance, TimeProvider.System, allowExpired: false)).IsNotNull();
     }
 
     private void AddXBLAuth(HttpRequestMessage request, CryptoSecrets cryptoSecrets)
     {
-        var jwt = JwtUtils.Sign(new XapiToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LiveXapiTokenSecret, ValidityDatePair.Create(5));
+        var jwt = JwtUtils.Sign(new XapiToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername), cryptoSecrets.LiveXapiTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
 
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("XBL3.0", $"x={_fixture.ProfileId};{jwt}");
     }

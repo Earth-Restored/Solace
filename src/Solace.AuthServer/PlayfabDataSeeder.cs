@@ -14,8 +14,9 @@ public sealed class PlayfabDataSeeder(IServiceProvider serviceProvider) : IHoste
         await playfabDb.Database.MigrateAsyncWithLock(cancellationToken);
 
         var staticData = scope.ServiceProvider.GetRequiredService<StaticDataProvider>();
+        var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
 
-        await DataSeedUtils.SeedPlayfabDataAsync(playfabDb, staticData.Playfab, update: false, force: false, cancellationToken);
+        await DataSeedUtils.SeedPlayfabDataAsync(playfabDb, staticData.Playfab, update: false, force: false, timeProvider, cancellationToken);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

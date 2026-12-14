@@ -23,6 +23,7 @@ public sealed partial class ExportTemplate(
     EventBusClient eventBusClient,
     ObjectStoreClient objectStoreClient,
     EarthDbContext earthDb,
+    TimeProvider timeProvider,
     ILogger<ExportTemplate> logger
 )
 {
@@ -93,7 +94,7 @@ public sealed partial class ExportTemplate(
                     if (data is null)
                     {
                         // try to regenerate
-                        await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger)
+                        await using var importer = new Importer(earthDb, eventBusClient, objectStoreClient, logger, timeProvider)
                         {
                             OwnsEarthDb = true,
                             OwnsEventBusClient = false,
@@ -112,7 +113,7 @@ public sealed partial class ExportTemplate(
                     var buildplate = new MCeToJava.Models.MCE.Buildplate(
                         template.Id,
                         "",
-                        DateTime.UtcNow,
+                        timeProvider.GetUtcNow().UtcDateTime,
                         false,
                         false,
                         1, // todo

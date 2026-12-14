@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -51,6 +52,17 @@ public sealed partial class SolaceIntegrationTests
 
         _fixture.GenoaToken = authToken;
         return authToken!;
+    }
+
+    private const string TestTimeOffsetHeaderName = "X-Test-Time-Offset";
+
+    private static void SetTimeOffset(HttpClient client, TimeSpan? offset)
+    {
+        client.DefaultRequestHeaders.Remove(TestTimeOffsetHeaderName);
+        if (offset is { } value)
+        {
+            client.DefaultRequestHeaders.Add(TestTimeOffsetHeaderName, value.ToString("c", CultureInfo.InvariantCulture));
+        }
     }
 
     private async Task<HttpClient> CreateAuthenticatedApiClientAsync(CancellationToken cancellationToken = default)

@@ -15,6 +15,7 @@ public sealed partial class GetEntityToken(
     CryptoSecrets cryptoSecrets,
     IHttpContextAccessor httpContextAccessor,
     IOptions<AuthSettings> authSettingsOption,
+    TimeProvider timeProvider,
     ILogger<GetEntityToken> logger
 )
 {
@@ -60,7 +61,7 @@ public sealed partial class GetEntityToken(
                         return TypedResults.BadRequest();
                     }
 
-                    var entityTokenValidity = ValidityDatePair.Create(authSettingsOption.Value.EntityTokenValidityMinutes);
+                    var entityTokenValidity = ValidityDatePair.Create(authSettingsOption.Value.EntityTokenValidityMinutes, timeProvider);
                     var entityToken = new EntityToken(command.Entity.Id.Value, command.Entity.Type);
                     var entityTokenSting = JwtUtils.Sign(entityToken, cryptoSecrets.PlayfabEntityTokenSecret, entityTokenValidity);
 

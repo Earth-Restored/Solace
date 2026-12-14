@@ -17,6 +17,7 @@
 @inject IOptions<AuthSettings> AuthSettings
 @inject CryptoSecrets CryptoSecrets
 @inject StaticDataProvider StaticData
+@inject TimeProvider TimeProvider
 
 <HeadContent>
     <meta charset="UTF-8">
@@ -342,7 +343,7 @@
             return;
         }
 
-        HandoffTokenValidity = ValidityDatePair.Create(AuthSettings.Value.UserTokenValidityMinutes);
+        HandoffTokenValidity = ValidityDatePair.Create(AuthSettings.Value.UserTokenValidityMinutes, TimeProvider);
         var token = new UserToken(
             SelectedProfile.Id,
             SelectedProfile.Username

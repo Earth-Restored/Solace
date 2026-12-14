@@ -23,10 +23,11 @@ public static partial class UpdateData
         EarthDbContext earthDb,
         EventBusClient eventBus,
         StaticDataProvider staticData,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
-        await DataSeedUtils.SeedChallengesDataAsync(earthDb, staticData.Challenges, staticData.Catalog, update: true, force: false, cancellationToken);
+        await DataSeedUtils.SeedChallengesDataAsync(earthDb, staticData.Challenges, staticData.Catalog, update: true, force: false, timeProvider, cancellationToken);
 
         await eventBus.PublishAsync("seasons", "seasons_data_updated", string.Empty, cancellationToken);
         await eventBus.PublishAsync("challenges", "challenges_data_updated", string.Empty, cancellationToken);

@@ -10,9 +10,9 @@ namespace Solace.WebPortal.Features.Seasons;
 
 internal static class SeasonUtils
 {
-    public static Task<int> DeactivateExpiredSeasonsAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+    public static Task<int> DeactivateExpiredSeasonsAsync(EarthDbContext earthDb, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         return earthDb.Seasons
             .Where(season => season.IsActive && season.EndDate != null && season.EndDate <= now)
             .ExecuteUpdateAsync(

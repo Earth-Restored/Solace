@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
+using Solace.ServiceDefaults;
 
 #pragma warning disable IDE0130 // Namespace does not match folder structure
 namespace Microsoft.Extensions.Hosting;
@@ -26,6 +27,16 @@ public static class AspireExtensions
         builder.ConfigureOpenTelemetry();
 
         builder.AddDefaultHealthChecks();
+
+        if (bool.TryParse(builder.Configuration["Testing:UseFakeTime"], out var useFakeTime) && useFakeTime)
+        {
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.AddSingleton<TimeProvider, HttpContextTimeProvider>();
+        }
+        else
+        {
+            builder.Services.AddSingleton(TimeProvider.System);
+        }
 
         builder.Services.AddServiceDiscovery();
 

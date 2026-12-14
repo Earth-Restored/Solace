@@ -29,6 +29,7 @@ public static partial class UpdateItem
         EarthDbContext earthDb,
         EventBusClient eventBus,
         StaticDataProvider staticData,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
@@ -37,7 +38,7 @@ public static partial class UpdateItem
             return TypedResults.BadRequest();
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
 
         var id = command.ItemId;
 

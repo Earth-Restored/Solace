@@ -13,7 +13,8 @@ namespace Solace.AuthServer.Features.XboxLive.Auth;
 public sealed partial class AuthenticateDevice(
     CryptoSecrets cryptoSecrets,
     ILogger<AuthenticateDevice> logger,
-    IOptions<AuthSettings> authSettingsOption
+    IOptions<AuthSettings> authSettingsOption,
+    TimeProvider timeProvider
 )
 {
     [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
@@ -45,7 +46,7 @@ public sealed partial class AuthenticateDevice(
     {
         if (command.Properties.RpsTicket is not null)
         {
-            var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger)?.Data;
+            var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger, timeProvider)?.Data;
 
             if (ticket is null)
             {
@@ -53,7 +54,7 @@ public sealed partial class AuthenticateDevice(
             }
         }
 
-        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes);
+        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes, timeProvider);
         var token = new DeviceToken()
         {
             Did = "F700F376F3793B3A", // TODO: implement

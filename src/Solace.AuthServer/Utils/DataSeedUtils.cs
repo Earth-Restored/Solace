@@ -13,7 +13,7 @@ namespace Solace.AuthServer.Utils;
 
 internal static class DataSeedUtils
 {
-    public static async Task SeedPlayfabDataAsync(PlayfabDbContext playfabDb, Playfab staticData, bool update, bool force, CancellationToken cancellationToken = default)
+    public static async Task SeedPlayfabDataAsync(PlayfabDbContext playfabDb, Playfab staticData, bool update, bool force, TimeProvider timeProvider, CancellationToken cancellationToken = default)
     {
         var staticDataVersion = staticData.Version;
 
@@ -43,12 +43,13 @@ internal static class DataSeedUtils
 
             await InternalSeedPlayfabDataAsync(playfabDb, staticData, cancellationToken);
 
+            var now = timeProvider.GetUtcNow();
             if (seedHistory is null)
             {
                 seedHistory = new Db.Playfab.Models.SeedingHistory()
                 {
                     Key = "PlayfabData",
-                    SeededAt = DateTimeOffset.UtcNow,
+                    SeededAt = now,
                     Version = staticDataVersion,
                 };
 
@@ -56,7 +57,7 @@ internal static class DataSeedUtils
             }
             else
             {
-                seedHistory.SeededAt = DateTimeOffset.UtcNow;
+                seedHistory.SeededAt = now;
                 seedHistory.Version = staticDataVersion;
             }
 
@@ -264,7 +265,7 @@ internal static class DataSeedUtils
 
     public const string ChallengesDataSeedKey = "ChallengesData";
 
-    public static async Task SeedChallengesDataAsync(EarthDbContext earthDb, ChallengesCatalog staticData, Catalog catalog, bool update, bool force, CancellationToken cancellationToken = default)
+    public static async Task SeedChallengesDataAsync(EarthDbContext earthDb, ChallengesCatalog staticData, Catalog catalog, bool update, bool force, TimeProvider timeProvider, CancellationToken cancellationToken = default)
     {
         var staticVersion = staticData.Version;
         await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
@@ -431,18 +432,19 @@ internal static class DataSeedUtils
                 await UpsertTranslationsAsync(earthDb, staticJournalChallenge.GetAllTranslations(), cancellationToken);
             }
 
+            var now = timeProvider.GetUtcNow();
             if (seedHistory is null)
             {
                 earthDb.SeedingHistory.Add(new Db.Earth.Models.SeedingHistory
                 {
                     Key = ChallengesDataSeedKey,
-                    SeededAt = DateTimeOffset.UtcNow,
+                    SeededAt = now,
                     Version = staticVersion,
                 });
             }
             else
             {
-                seedHistory.SeededAt = DateTimeOffset.UtcNow;
+                seedHistory.SeededAt = now;
                 seedHistory.Version = staticVersion;
             }
 

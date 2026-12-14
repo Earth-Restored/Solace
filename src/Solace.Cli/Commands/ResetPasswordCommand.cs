@@ -78,7 +78,7 @@ internal static class ResetPasswordCommand
             ["WEBPORTAL_ADMINACCOUNTPASSWORD"] = newPassword,
         };
 
-        var sinceTimestamp = DateTimeOffset.UtcNow.AddSeconds(-2).ToString("O");
+        var sinceTimestamp = TimeProvider.System.GetUtcNow().AddSeconds(-2).ToString("O");
 
         AnsiConsole.MarkupLine("[cyan]Applying new password to web-portal...[/]");
         var upCode = await DockerComposeService.RunComposeStreamingAsync(
@@ -100,8 +100,8 @@ internal static class ResetPasswordCommand
             .Spinner(Spinner.Known.Dots)
             .StartAsync("Waiting for web-portal to apply password reset...", async _ =>
             {
-                var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
-                while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+                var deadline = TimeProvider.System.GetUtcNow().AddSeconds(60);
+                while (TimeProvider.System.GetUtcNow() < deadline && !cancellationToken.IsCancellationRequested)
                 {
                     var (logCode, stdout, stderr) = await DockerComposeService.RunComposeCaptureAsync(
                         workingDirectory,

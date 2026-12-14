@@ -82,4 +82,16 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(profileResponse.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
     }
+
+    [Test]
+    public async Task Login_ApiServer_ExpiredToken_ReturnsUnauthorized(CancellationToken cancellationToken)
+    {
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        // Genoa auth tokens are valid for 1 hour; advancing 2 hours should cause rejection
+        SetTimeOffset(client, TimeSpan.FromHours(2));
+
+        using var profileResponse = await client.GetAsync($"/1/api/v1.1/player/profile/{_fixture.ProfileId}", cancellationToken);
+        await Assert.That(profileResponse.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+    }
 }

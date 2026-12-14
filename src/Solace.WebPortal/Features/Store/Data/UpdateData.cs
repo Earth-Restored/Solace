@@ -23,10 +23,11 @@ public static partial class UpdateData
         PlayfabDbContext playfabDb,
         EventBusClient eventBus,
         StaticDataProvider staticData,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
-        await DataSeedUtils.SeedPlayfabDataAsync(playfabDb, staticData.Playfab, update: true, force: false, cancellationToken);
+        await DataSeedUtils.SeedPlayfabDataAsync(playfabDb, staticData.Playfab, update: true, force: false, timeProvider, cancellationToken);
 
         await eventBus.PublishAsync("playfab", "shop_data_updated", "", cancellationToken);
 

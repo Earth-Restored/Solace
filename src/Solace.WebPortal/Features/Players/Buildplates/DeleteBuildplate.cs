@@ -20,6 +20,7 @@ public sealed partial class DeleteBuildplate(
     EarthDbContext earthDb,
     ApplicationDbContext appDb,
     ObjectStoreClient objectStore,
+    TimeProvider timeProvider,
     ILogger<DeleteBuildplate> logger
 )
 {
@@ -30,7 +31,7 @@ public sealed partial class DeleteBuildplate(
         CancellationToken cancellationToken
     )
     {
-        await using var importer = new Importer(earthDb, null, objectStore, logger)
+        await using var importer = new Importer(earthDb, null, objectStore, logger, timeProvider)
         {
             OwnsEarthDb = true,
             OwnsEventBusClient = false,

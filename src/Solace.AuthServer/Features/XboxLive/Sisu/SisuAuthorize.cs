@@ -16,6 +16,7 @@ public sealed partial class SisuAuthorize(
     IHttpContextAccessor httpContextAccessor,
     CryptoSecrets cryptoSecrets,
     IOptions<AuthSettings> authSettingsOption,
+    TimeProvider timeProvider,
     ILogger<SisuAuthorize> logger
 )
 {
@@ -54,20 +55,20 @@ public sealed partial class SisuAuthorize(
         var httpContext = httpContextAccessor.HttpContext;
         Debug.Assert(httpContext is not null);
 
-        if (JwtUtils.Verify<AuthToken>(command.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger)?.Data is not DeviceToken)
+        if (JwtUtils.Verify<AuthToken>(command.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger, timeProvider)?.Data is not DeviceToken)
         {
             return TypedResults.Unauthorized();
         }
 
         var accessToken = command.AccessToken.StartsWith("t=", StringComparison.Ordinal) ? command.AccessToken[2..] : command.AccessToken;
-        var ticket = JwtUtils.Verify<XboxTicketToken>(accessToken, cryptoSecrets.LoginXboxTokenSecret, logger)?.Data;
+        var ticket = JwtUtils.Verify<XboxTicketToken>(accessToken, cryptoSecrets.LoginXboxTokenSecret, logger, timeProvider)?.Data;
 
         if (ticket is null)
         {
             return TypedResults.Unauthorized();
         }
 
-        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes);
+        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes, timeProvider);
 
         var titleToken = new TitleToken()
         {

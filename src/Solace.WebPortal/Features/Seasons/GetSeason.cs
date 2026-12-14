@@ -21,10 +21,11 @@ public static partial class GetSeason
     private static async ValueTask<Results<Ok<SeasonPreviewDto>, NotFound>> HandleAsync(
         Query query,
         EarthDbContext earthDb,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken
     )
     {
-        await SeasonUtils.DeactivateExpiredSeasonsAsync(earthDb, cancellationToken);
+        await SeasonUtils.DeactivateExpiredSeasonsAsync(earthDb, timeProvider, cancellationToken);
 
         var season = await earthDb.Seasons
             .AsNoTracking()

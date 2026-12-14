@@ -365,7 +365,7 @@ public sealed partial class SolaceIntegrationTests
     private static HttpRequestMessage CreatePlayfabPost(string url, Guid entityId, string entityType, CryptoSecrets cryptoSecrets, string jsonBody)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, url);
-        var jwt = JwtUtils.Sign(new EntityToken(entityId, entityType), cryptoSecrets.PlayfabEntityTokenSecret, ValidityDatePair.Create(5));
+        var jwt = JwtUtils.Sign(new EntityToken(entityId, entityType), cryptoSecrets.PlayfabEntityTokenSecret, ValidityDatePair.Create(5, TimeProvider.System));
         request.Headers.Add("X-EntityToken", jwt);
         request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
         return request;

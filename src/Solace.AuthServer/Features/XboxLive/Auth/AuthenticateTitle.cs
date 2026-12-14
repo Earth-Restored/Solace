@@ -13,7 +13,8 @@ namespace Solace.AuthServer.Features.XboxLive.Auth;
 public sealed partial class AuthenticateTitle(
     CryptoSecrets cryptoSecrets,
     ILogger<AuthenticateTitle> logger,
-    IOptions<AuthSettings> authSettingsOption
+    IOptions<AuthSettings> authSettingsOption,
+    TimeProvider timeProvider
 )
 {
     [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
@@ -44,7 +45,7 @@ public sealed partial class AuthenticateTitle(
        Command command,
        CancellationToken cancellationToken)
     {
-        var deviceToken = JwtUtils.Verify<DeviceToken>(command.Properties.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger)?.Data;
+        var deviceToken = JwtUtils.Verify<DeviceToken>(command.Properties.DeviceToken, cryptoSecrets.LiveAuthTokenSecret, logger, timeProvider)?.Data;
 
         if (deviceToken is null)
         {
@@ -53,7 +54,7 @@ public sealed partial class AuthenticateTitle(
 
         if (command.Properties.RpsTicket is not null)
         {
-            var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger)?.Data;
+            var ticket = JwtUtils.Verify<XboxTicketToken>(command.Properties.RpsTicket, cryptoSecrets.LoginXboxTokenSecret, logger, timeProvider)?.Data;
 
             if (ticket is null)
             {
@@ -61,7 +62,7 @@ public sealed partial class AuthenticateTitle(
             }
         }
 
-        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes);
+        var tokenValidity = ValidityDatePair.Create(authSettingsOption.Value.TokenValidityMinutes, timeProvider);
         var token = new TitleToken()
         {
             Tid = "2037747551",

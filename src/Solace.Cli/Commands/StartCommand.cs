@@ -103,7 +103,7 @@ internal static class StartCommand
 
     private static async Task WaitForCoreServicesAsync(string workingDirectory, CancellationToken cancellationToken)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(90);
+        var deadline = TimeProvider.System.GetUtcNow().AddSeconds(90);
 
         await ConsoleProgress.CreateTaskProgress()
             .StartAsync(async ctx =>
@@ -114,7 +114,7 @@ internal static class StartCommand
                 var lastRunning = 0;
                 var lastTotal = 0;
 
-                while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+                while (TimeProvider.System.GetUtcNow() < deadline && !cancellationToken.IsCancellationRequested)
                 {
                     var entries = await DockerComposeService.GetPsAsync(workingDirectory, cancellationToken);
                     var running = entries.Count(e => string.Equals(e.State, "running", StringComparison.OrdinalIgnoreCase));

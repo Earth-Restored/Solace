@@ -17,6 +17,7 @@ public static class AppHostExtensions
                 "UseVolumes=false",
                 "Shared:StaticDataPath=../../../../../staticdata",
                 "TestMode=true",
+                "App:Testing:UseFakeTime=true",
                 .. args ?? []
             ],
             cancellationToken);

@@ -13,6 +13,7 @@ namespace Solace.AuthServer.Features.PlayfabApi.Client;
 public sealed partial class GetPlayerStatistics(
     CryptoSecrets cryptoSecrets,
     IHttpContextAccessor httpContextAccessor,
+    TimeProvider timeProvider,
     ILogger<GetPlayerStatistics> logger
 )
 {
@@ -54,7 +55,7 @@ public sealed partial class GetPlayerStatistics(
             return TypedResults.BadRequest();
         }
 
-        var token = JwtUtils.Verify<PlayfabSessionTicket>(tokenString, cryptoSecrets.PlayfabSessionTicketSecret, logger);
+        var token = JwtUtils.Verify<PlayfabSessionTicket>(tokenString, cryptoSecrets.PlayfabSessionTicketSecret, logger, timeProvider);
         if (token is null)
         {
             return TypedResults.Forbid();
