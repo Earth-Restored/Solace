@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <EFCoreCompileQueries>false</EFCoreCompileQueries>
+    <EFCorePrecompileQueries>false</EFCorePrecompileQueries>
+    <EFPrecompileQueriesStage>None</EFPrecompileQueriesStage>
+    <EFScaffoldModelStage>None</EFScaffoldModelStage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Solace.Db.Earth/Solace.Db.Earth.csproj" />
+    <ProjectReference Include="../Solace.ObjectStore.Client/Solace.ObjectStore.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Solace.WebPortal/Utils/LongIdGenerator.cs" Link="LongIdGenerator.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Identity" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+</Project>
