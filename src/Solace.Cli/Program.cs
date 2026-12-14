@@ -122,7 +122,7 @@ internal static class Program
             {
                 var service = AnsiConsole.Prompt(
                     new SelectionPrompt<string>()
-                        .Title("Which service logs do you want to view? (Press Ctrl+C to stop)")
+                        .Title("Which service logs do you want to view?")
                         .AddChoices("All services", "web-portal", "caddy", "api-server", "auth-server", "locator", "cdn", "buildplate-launcher", "postgres"));
 
                 var logScope = AnsiConsole.Prompt(
@@ -130,7 +130,12 @@ internal static class Program
                         .Title("How many log lines to show?")
                         .AddChoices("Last 100 lines (follow)", "All logs (follow)", "All logs (no follow)"));
 
-                ConsoleCancelEventHandler cancelHandler = (_, e) => e.Cancel = true;
+                using var tokenSource = new CancellationTokenSource();
+                ConsoleCancelEventHandler cancelHandler = (_, args) =>
+                {
+                    args.Cancel = true;
+                    tokenSource.Cancel();
+                };
                 Console.CancelKeyPress += cancelHandler;
                 try
                 {
@@ -139,7 +144,11 @@ internal static class Program
                         service is "All services" ? null : service,
                         showAll: logScope.StartsWith("All logs", StringComparison.Ordinal),
                         follow: !logScope.Contains("no follow", StringComparison.Ordinal),
-                        cancellationToken: CancellationToken.None);
+                        cancellationToken: tokenSource.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // User pressed Ctrl+C to stop viewing logs
                 }
                 finally
                 {

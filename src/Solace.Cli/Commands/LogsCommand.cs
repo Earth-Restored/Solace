@@ -80,6 +80,15 @@ internal static class LogsCommand
             args.Add(service);
         }
 
+        if (follow)
+        {
+            return await DockerComposeService.RunComposeStreamingWithFooterAsync(
+                workingDirectory,
+                args,
+                "Following logs - Press Ctrl+C to stop",
+                cancellationToken: cancellationToken);
+        }
+
         return await DockerComposeService.RunComposeStreamingAsync(workingDirectory, args, cancellationToken: cancellationToken);
     }
 }

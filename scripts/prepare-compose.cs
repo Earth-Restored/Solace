@@ -273,7 +273,7 @@ rootCommand.SetAction(async (parseResult, cancellationToken) =>
 
 return await rootCommand.Parse(args).InvokeAsync();
 
-static async Task<string[]> LoadProjectPackageNamesAsync(FileInfo? manifestFile, string[] fallback, CancellationToken ct)
+static async Task<string[]> LoadProjectPackageNamesAsync(FileInfo? manifestFile, string[] fallback, CancellationToken cancellationToken)
 {
     string? candidatePath = manifestFile?.FullName;
     if (candidatePath is null)
@@ -289,7 +289,7 @@ static async Task<string[]> LoadProjectPackageNamesAsync(FileInfo? manifestFile,
     }
 
     await using var stream = File.OpenRead(candidatePath);
-    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
     if (doc.RootElement.ValueKind != JsonValueKind.Array)
     {
         return fallback;

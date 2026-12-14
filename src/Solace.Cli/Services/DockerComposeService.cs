@@ -1,12 +1,14 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Solace.Cli.Models;
 using Spectre.Console;
 
 namespace Solace.Cli.Services;
 
-internal static class DockerComposeService
+internal static partial class DockerComposeService
 {
     public const string MainComposeFile = "docker-compose.yaml";
     public const string GeneratedComposeFile = "docker-compose.solace.yaml";
@@ -71,7 +73,7 @@ internal static class DockerComposeService
             return false;
         }
 
-        var (infoCode, _, infoErr) = await RunProcessCaptureAsync("docker", ["info"], Environment.CurrentDirectory, cancellationToken: cancellationToken);
+        var (infoCode, _, infoError) = await RunProcessCaptureAsync("docker", ["info"], Environment.CurrentDirectory, cancellationToken: cancellationToken);
         if (infoCode != 0)
         {
             var hint = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
@@ -79,7 +81,7 @@ internal static class DockerComposeService
                 : "Make sure the Docker daemon is running (`sudo systemctl start docker`) and your user has permission to access `/var/run/docker.sock`.";
 
             AnsiConsole.Write(new Panel(
-                $"[bold red]Cannot connect to the Docker daemon.[/]\n\n{hint}\n\n[grey]{Markup.Escape(infoErr.Trim())}[/]")
+                $"[bold red]Cannot connect to the Docker daemon.[/]\n\n{hint}\n\n[grey]{Markup.Escape(infoError.Trim())}[/]")
             {
                 Header = new PanelHeader("[bold yellow] Docker Not Running [/]"),
                 Border = BoxBorder.Rounded,
@@ -101,7 +103,25 @@ internal static class DockerComposeService
         return await RunProcessStreamingAsync("docker", args, workingDirectory, extraEnvironment, cancellationToken);
     }
 
-    public static async Task<(int ExitCode, string StdOut, string StdErr)> RunComposeCaptureAsync(
+    public static async Task<int> RunComposeStreamingWithFooterAsync(
+        string workingDirectory,
+        IEnumerable<string> composeArgs,
+        string footerText,
+        Dictionary<string, string>? extraEnvironment = null,
+        string? extraComposeFile = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (Console.IsOutputRedirected || Console.IsErrorRedirected)
+        {
+            return await RunComposeStreamingAsync(workingDirectory, composeArgs, extraEnvironment, extraComposeFile, cancellationToken);
+        }
+
+        var supportsAnsi = AnsiConsole.Profile.Capabilities.Ansi;
+        var args = BuildDockerComposeArguments(workingDirectory, composeArgs, extraComposeFile, forceAnsi: supportsAnsi);
+        return await RunProcessStreamingWithFooterAsync("docker", args, workingDirectory, footerText, supportsAnsi, extraEnvironment, cancellationToken);
+    }
+
+    public static async Task<(int ExitCode, string StdOut, string StdError)> RunComposeCaptureAsync(
         string workingDirectory,
         IEnumerable<string> composeArgs,
         Dictionary<string, string>? extraEnvironment = null,
@@ -144,7 +164,7 @@ internal static class DockerComposeService
                     entries.Add(item);
                 }
             }
-            catch
+            catch (JsonException)
             {
                 // Ignore malformed lines
             }
@@ -162,9 +182,16 @@ internal static class DockerComposeService
     private static List<string> BuildDockerComposeArguments(
         string workingDirectory,
         IEnumerable<string> composeArgs,
-        string? extraComposeFile)
+        string? extraComposeFile,
+        bool forceAnsi = false)
     {
         var args = new List<string> { "compose" };
+        if (forceAnsi)
+        {
+            args.Add("--ansi");
+            args.Add("always");
+        }
+
         foreach (var file in GetComposeFiles(workingDirectory, extraComposeFile))
         {
             args.Add("-f");
@@ -182,36 +209,278 @@ internal static class DockerComposeService
         Dictionary<string, string>? extraEnvironment = null,
         CancellationToken cancellationToken = default)
     {
-        var psi = new ProcessStartInfo(fileName)
+        var startInfo = new ProcessStartInfo(fileName)
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
         };
 
-        foreach (var arg in arguments)
+        foreach (var argument in arguments)
         {
-            psi.ArgumentList.Add(arg);
+            startInfo.ArgumentList.Add(argument);
         }
 
         if (extraEnvironment is not null)
         {
             foreach (var (key, value) in extraEnvironment)
             {
-                psi.Environment[key] = value;
+                startInfo.Environment[key] = value;
             }
         }
 
-        using var process = Process.Start(psi);
+        using var process = TryStartProcess(startInfo);
         if (process is null)
         {
             return -1;
         }
 
+        using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
+
         await process.WaitForExitAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return process.ExitCode;
     }
 
-    public static async Task<(int ExitCode, string StdOut, string StdErr)> RunProcessCaptureAsync(
+    private static async Task<int> RunProcessStreamingWithFooterAsync(
+        string fileName,
+        IEnumerable<string> arguments,
+        string workingDirectory,
+        string footerText,
+        bool supportsAnsi,
+        Dictionary<string, string>? extraEnvironment = null,
+        CancellationToken cancellationToken = default)
+    {
+        var startInfo = new ProcessStartInfo(fileName)
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        if (extraEnvironment is not null)
+        {
+            foreach (var (key, value) in extraEnvironment)
+            {
+                startInfo.Environment[key] = value;
+            }
+        }
+
+        using var process = TryStartProcess(startInfo);
+        if (process is null)
+        {
+            return -1;
+        }
+
+        using var cancellationRegistration = cancellationToken.Register(() => TryKillProcessTree(process));
+
+        var consoleLock = new Lock();
+        var footerVisible = false;
+        var cursorHidden = false;
+        var lastFooterLength = 0;
+
+        void DrawFooterUnlocked()
+        {
+            var rendered = FormatFooter(footerText, supportsAnsi, out var visibleLength);
+            if (supportsAnsi && !cursorHidden)
+            {
+                Console.Out.Write($"\x1b[?25l{rendered}");
+                cursorHidden = true;
+            }
+            else
+            {
+                Console.Out.Write(rendered);
+            }
+
+            footerVisible = true;
+            lastFooterLength = visibleLength;
+        }
+
+        void ClearFooterUnlocked()
+        {
+            var clearSequence = footerVisible
+                ? BuildClearFooterSequence(supportsAnsi, lastFooterLength)
+                : string.Empty;
+            var restoreCursorSequence = cursorHidden ? "\x1b[?25h" : string.Empty;
+
+            if (clearSequence.Length > 0 || restoreCursorSequence.Length > 0)
+            {
+                Console.Out.Write($"{clearSequence}{restoreCursorSequence}");
+            }
+
+            footerVisible = false;
+            cursorHidden = false;
+            lastFooterLength = 0;
+        }
+
+        void WriteLineWithFooter(string line)
+        {
+            var sanitized = CursorControlSequenceRegex().Replace(line, string.Empty);
+            lock (consoleLock)
+            {
+                var clearPrefix = footerVisible ? BuildClearFooterSequence(supportsAnsi, lastFooterLength) : string.Empty;
+                var rendered = FormatFooter(footerText, supportsAnsi, out var visibleLength);
+                Console.Out.Write($"{clearPrefix}{sanitized}{Environment.NewLine}{rendered}");
+                footerVisible = true;
+                lastFooterLength = visibleLength;
+            }
+        }
+
+        async Task PumpReaderAsync(StreamReader reader, CancellationToken cancellationToken)
+        {
+            while (await reader.ReadLineAsync(cancellationToken) is { } line)
+            {
+                WriteLineWithFooter(line);
+            }
+        }
+
+        lock (consoleLock)
+        {
+            DrawFooterUnlocked();
+        }
+
+        try
+        {
+            var stdoutTask = PumpReaderAsync(process.StandardOutput, cancellationToken);
+            var stderrTask = PumpReaderAsync(process.StandardError, cancellationToken);
+
+            await Task.WhenAll(stdoutTask, stderrTask);
+            await process.WaitForExitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return process.ExitCode;
+        }
+        finally
+        {
+            lock (consoleLock)
+            {
+                ClearFooterUnlocked();
+            }
+        }
+    }
+
+    private static string FormatFooter(string footerText, bool supportsAnsi, out int visibleLength)
+    {
+        var displayText = supportsAnsi ? $" {footerText} " : $"-- {footerText} --";
+        try
+        {
+            var maxWidth = Console.WindowWidth - 1;
+            if (maxWidth > 0)
+            {
+                displayText = TruncateByRunes(displayText, maxWidth, out visibleLength);
+                return supportsAnsi
+                    ? $"\x1b[0m\x1b[30;46m{displayText}\x1b[0m"
+                    : displayText;
+            }
+        }
+        catch
+        {
+            // Ignore if console window width is unavailable
+        }
+
+        visibleLength = CountRunes(displayText);
+        return supportsAnsi
+            ? $"\x1b[0m\x1b[30;46m{displayText}\x1b[0m"
+            : displayText;
+    }
+
+    private static string BuildClearFooterSequence(bool supportsAnsi, int lastFooterLength)
+    {
+        if (!supportsAnsi)
+        {
+            return lastFooterLength > 0
+                ? $"\r{new string(' ', lastFooterLength)}\r"
+                : string.Empty;
+        }
+
+        var wrappedRows = 0;
+        try
+        {
+            var currentWidth = Console.WindowWidth;
+            if (currentWidth > 0 && lastFooterLength > currentWidth)
+            {
+                wrappedRows = (lastFooterLength - 1) / currentWidth;
+            }
+        }
+        catch
+        {
+            // Ignore if console window width is unavailable
+        }
+
+        return wrappedRows > 0
+            ? $"\r\x1b[2K{string.Concat(Enumerable.Repeat("\x1b[1A\x1b[2K", wrappedRows))}"
+            : "\r\x1b[2K";
+    }
+
+    private static void TryKillProcessTree(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch
+        {
+            // Ignore race conditions if the process already exited
+        }
+    }
+
+    private static Process? TryStartProcess(ProcessStartInfo startInfo)
+    {
+        try
+        {
+            return Process.Start(startInfo);
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or DirectoryNotFoundException or FileNotFoundException)
+        {
+            Console.Error.WriteLine($"Failed to start '{startInfo.FileName}': {exception.Message}");
+            return null;
+        }
+    }
+
+    private static string TruncateByRunes(string text, int maxRunes, out int runeCount)
+    {
+        var count = 0;
+        var utf16Index = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (count == maxRunes)
+            {
+                runeCount = count;
+                return text[..utf16Index];
+            }
+
+            count++;
+            utf16Index += rune.Utf16SequenceLength;
+        }
+
+        runeCount = count;
+        return text;
+    }
+
+    private static int CountRunes(string text)
+    {
+        var count = 0;
+        foreach (var _ in text.EnumerateRunes())
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    [GeneratedRegex(@"\x1b\[[0-9;?]*[ABCDEFGHJKSTf]", RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    private static partial Regex CursorControlSequenceRegex();
+
+    public static async Task<(int ExitCode, string StdOut, string StdError)> RunProcessCaptureAsync(
         string fileName,
         IEnumerable<string> arguments,
         string workingDirectory,
@@ -220,7 +489,7 @@ internal static class DockerComposeService
     {
         try
         {
-            var psi = new ProcessStartInfo(fileName)
+            var startInfo = new ProcessStartInfo(fileName)
             {
                 WorkingDirectory = workingDirectory,
                 RedirectStandardOutput = true,
@@ -229,30 +498,30 @@ internal static class DockerComposeService
                 CreateNoWindow = true,
             };
 
-            foreach (var arg in arguments)
+            foreach (var argument in arguments)
             {
-                psi.ArgumentList.Add(arg);
+                startInfo.ArgumentList.Add(argument);
             }
 
             if (extraEnvironment is not null)
             {
                 foreach (var (key, value) in extraEnvironment)
                 {
-                    psi.Environment[key] = value;
+                    startInfo.Environment[key] = value;
                 }
             }
 
-            using var process = Process.Start(psi);
+            using var process = Process.Start(startInfo);
             if (process is null)
             {
                 return (-1, "", "Failed to start process.");
             }
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+            var stderrorTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
             await process.WaitForExitAsync(cancellationToken);
-            return (process.ExitCode, await stdoutTask, await stderrTask);
+            return (process.ExitCode, await stdoutTask, await stderrorTask);
         }
         catch (Exception exception)
         {
