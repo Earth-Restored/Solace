@@ -971,10 +971,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
             return new InitialPlayerStateResponse(
                 useHealth ? float.Min(profileHealth, maxHealth) : maxHealth,
-                [.. boosts.ActiveBoosts
-                .Where(activeBoost => activeBoost is not null)
-                .Where(activeBoost => activeBoost!.StartTime + activeBoost.Duration >= currentTime)
-                .SelectMany(activeBoost => _catalog.ItemsCatalog.GetItem(activeBoost!.ItemId)!.BoostInfo!.Effects.Select(effect => new EffectInfo(activeBoost.StartTime + activeBoost.Duration, effect)))
+                [.. Common.Utils.BoostUtils.GetActiveBoostsWithInfo(boosts, currentTime, _catalog)
+                .SelectMany(activeBoost => activeBoost.BoostInfo.Effects.Select(effect => new EffectInfo(activeBoost.EndTime, effect)))
                 .Where(effectInfo => effectInfo.Effect.Type is CICIBIEType.ADVENTURE_XP or CICIBIEType.DEFENSE or CICIBIEType.EATING or CICIBIEType.HEALTH or CICIBIEType.MINING_SPEED or CICIBIEType.STRENGTH)
                 .Select(effectInfo => new InitialPlayerStateResponse.BoostStatusEffect(
                     effectInfo.Effect.Type switch

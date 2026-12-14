@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -12,7 +13,11 @@ public sealed partial class SolaceIntegrationTests
 {
     private static readonly Guid AdventureXpPotionItemId = Guid.Parse("acb80f32-4e45-4f59-a203-c297e717f62f");
     private static readonly Guid MaxHealthPotionItemId = Guid.Parse("29d26deb-3f14-410f-af59-a492a21406bb");
+    private static readonly Guid TappableRadius2PotionItemId = Guid.Parse("89726b8c-2716-44ea-b07c-ac1c319d3e18");
+    private static readonly Guid TappableRadius3PotionItemId = Guid.Parse("79a0bc61-84e6-4c77-ba12-df0bad32a06f");
     private const string UndyingEvokerMiniFigProductId = "1102200015";
+    private const string SeekingDolphinMiniFigProductId = "1102246031";
+    private const string SeekingWolfMiniFigProductId = "1102210221";
 
     [Test]
     public async Task Products_GetProductInfo_ScannedBoostMini_ReturnsProductInfo(CancellationToken cancellationToken)
@@ -306,4 +311,254 @@ public sealed partial class SolaceIntegrationTests
         var healthPctAfter = (profileAfterResult!["healthPercentage"] ?? profileAfterResult["HealthPercentage"])!.GetValue<float>();
         await Assert.That(healthPctAfter).IsEqualTo(100.0f);
     }
+
+    [Test, NotInParallel("boosts")]
+    public async Task Boosts_Potion_SameType_ExtendsSameLevel_OverwritesLower_RejectsLowerOverHigher(CancellationToken cancellationToken)
+    {
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+
+            await UpsertStackableItemAsync(earthDb, TappableRadius2PotionItemId, 3, cancellationToken);
+            await UpsertStackableItemAsync(earthDb, TappableRadius3PotionItemId, 1, cancellationToken);
+
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+
+        // 1. Activate Tappable Radius 2 (15m, +53m -> 123m)
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/potions/{TappableRadius2PotionItemId}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts1 = await GetBoostsResultAsync(client, cancellationToken);
+        var activePotions1 = GetNonNullObjects(boosts1, "potions", "Potions");
+        await Assert.That(activePotions1.Count).IsEqualTo(1);
+        var tr2InstanceId = GetStringProperty(activePotions1[0], "instanceId", "InstanceId");
+        var tr2Expiration1 = DateTimeOffset.Parse(GetStringProperty(activePotions1[0], "expiration", "Expiration")!, CultureInfo.InvariantCulture);
+        var status1 = (boosts1["statusEffects"] ?? boosts1["StatusEffects"]) as JsonObject;
+        await Assert.That((status1!["tappableInteractionRadius"] ?? status1["TappableInteractionRadius"])!.GetValue<int>()).IsEqualTo(123);
+
+        // 2. Activate Tappable Radius 2 again -> extends same slot (same instanceId, +15m)
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/potions/{TappableRadius2PotionItemId}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts2 = await GetBoostsResultAsync(client, cancellationToken);
+        var activePotions2 = GetNonNullObjects(boosts2, "potions", "Potions");
+        await Assert.That(activePotions2.Count).IsEqualTo(1);
+        await Assert.That(GetStringProperty(activePotions2[0], "instanceId", "InstanceId")).IsEqualTo(tr2InstanceId);
+        var tr2Expiration2 = DateTimeOffset.Parse(GetStringProperty(activePotions2[0], "expiration", "Expiration")!, CultureInfo.InvariantCulture);
+        await Assert.That(tr2Expiration2 - tr2Expiration1).IsEqualTo(TimeSpan.FromMinutes(15));
+
+        // 3. Activate Tappable Radius 3 (30m, +70m -> 140m) -> overwrites TR2 in the same slot
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/potions/{TappableRadius3PotionItemId}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts3 = await GetBoostsResultAsync(client, cancellationToken);
+        var activePotions3 = GetNonNullObjects(boosts3, "potions", "Potions");
+        await Assert.That(activePotions3.Count).IsEqualTo(1);
+        var tr3InstanceId = GetStringProperty(activePotions3[0], "instanceId", "InstanceId");
+        await Assert.That(GetStringProperty(activePotions3[0], "itemId", "ItemId")).IsEqualTo(TappableRadius3PotionItemId.ToString());
+        await Assert.That(tr3InstanceId).IsNotEqualTo(tr2InstanceId);
+        var status3 = (boosts3["statusEffects"] ?? boosts3["StatusEffects"]) as JsonObject;
+        await Assert.That((status3!["tappableInteractionRadius"] ?? status3["TappableInteractionRadius"])!.GetValue<int>()).IsEqualTo(140);
+
+        // 4. Try to activate Tappable Radius 2 while TR3 is active -> rejected (TR3 stays, TR2 not consumed)
+        int tr2CountBefore;
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            tr2CountBefore = (await earthDb.StackableItems.AsNoTracking()
+                .FirstAsync(i => i.ProfileId == _fixture.ProfileId && i.ItemId == TappableRadius2PotionItemId, cancellationToken)).Count;
+        }
+
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/potions/{TappableRadius2PotionItemId}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts4 = await GetBoostsResultAsync(client, cancellationToken);
+        var activePotions4 = GetNonNullObjects(boosts4, "potions", "Potions");
+        await Assert.That(activePotions4.Count).IsEqualTo(1);
+        await Assert.That(GetStringProperty(activePotions4[0], "instanceId", "InstanceId")).IsEqualTo(tr3InstanceId);
+
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var tr2CountAfter = (await earthDb.StackableItems.AsNoTracking()
+                .FirstAsync(i => i.ProfileId == _fixture.ProfileId && i.ItemId == TappableRadius2PotionItemId, cancellationToken)).Count;
+            await Assert.That(tr2CountAfter).IsEqualTo(tr2CountBefore);
+        }
+
+        // Cleanup
+        using var deactivateResp = await client.DeleteAsync($"/1/api/v1.1/boosts/{tr3InstanceId}", cancellationToken);
+        await Assert.That(deactivateResp).IsOk();
+    }
+
+    [Test, NotInParallel("boosts")]
+    public async Task Boosts_MiniFig_PerInstanceCooldown_ExtendsSameBoostType_AndDeactivates(CancellationToken cancellationToken)
+    {
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            boosts.ActiveBoosts = new BoostsEF.ActiveBoost?[5];
+            boosts.ActiveMiniFigs = new BoostsEF.ActiveMiniFig?[5];
+            boosts.MiniFigRecords = [with(StringComparer.Ordinal)];
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+        var tagA = "inst-a-" + Guid.NewGuid().ToString("N")[..8];
+        var tagB = "inst-b-" + Guid.NewGuid().ToString("N")[..8];
+
+        // 1. Scan Seeking Dolphin (tappable_radius lvl 1, 10m, +35m -> 105m) with instance tagA
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{SeekingDolphinMiniFigProductId}/{tagA}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts1 = await GetBoostsResultAsync(client, cancellationToken);
+        var activeMinis1 = GetNonNullObjects(boosts1, "miniFigs", "MiniFigs");
+        await Assert.That(activeMinis1.Count).IsEqualTo(1);
+        var miniInstanceId = GetStringProperty(activeMinis1[0], "instanceId", "InstanceId");
+        var expiration1 = DateTimeOffset.Parse(GetStringProperty(activeMinis1[0], "expiration", "Expiration")!, CultureInfo.InvariantCulture);
+
+        var status1 = (boosts1["statusEffects"] ?? boosts1["StatusEffects"]) as JsonObject;
+        await Assert.That((status1!["tappableInteractionRadius"] ?? status1["TappableInteractionRadius"])!.GetValue<int>()).IsEqualTo(105);
+
+        // Verify miniFigRecords contains lastActivated + nextActivation (~18h)
+        var recordsRoot = (boosts1["miniFigRecords"] ?? boosts1["MiniFigRecords"]) as JsonObject;
+        await Assert.That(recordsRoot).IsNotNull();
+        var dolphinRecords = (recordsRoot![SeekingDolphinMiniFigProductId]?["records"] ?? recordsRoot[SeekingDolphinMiniFigProductId]?["Records"]) as JsonObject;
+        await Assert.That(dolphinRecords).IsNotNull();
+        var tagARecord = dolphinRecords![tagA] as JsonObject;
+        await Assert.That(tagARecord).IsNotNull();
+        var lastActivated = DateTimeOffset.Parse(GetStringProperty(tagARecord!, "lastActivated", "LastActivated")!, CultureInfo.InvariantCulture);
+        var nextActivation = DateTimeOffset.Parse(GetStringProperty(tagARecord!, "nextActivation", "NextActivation")!, CultureInfo.InvariantCulture);
+        await Assert.That(nextActivation - lastActivated).IsEqualTo(TimeSpan.FromHours(18));
+
+        // 2. Re-scan same instance tagA immediately -> blocked by 18h cooldown (expiration unchanged)
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{SeekingDolphinMiniFigProductId}/{tagA}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts2 = await GetBoostsResultAsync(client, cancellationToken);
+        var activeMinis2 = GetNonNullObjects(boosts2, "miniFigs", "MiniFigs");
+        await Assert.That(activeMinis2.Count).IsEqualTo(1);
+        var expiration2 = DateTimeOffset.Parse(GetStringProperty(activeMinis2[0], "expiration", "Expiration")!, CultureInfo.InvariantCulture);
+        await Assert.That(expiration2).IsEqualTo(expiration1);
+
+        // 3. Scan a different instance tagB of another tappable_radius mini (Seeking Wolf) -> extends existing slot (+10m), still 1 slot
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{SeekingWolfMiniFigProductId}/{tagB}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts3 = await GetBoostsResultAsync(client, cancellationToken);
+        var activeMinis3 = GetNonNullObjects(boosts3, "miniFigs", "MiniFigs");
+        await Assert.That(activeMinis3.Count).IsEqualTo(1);
+        await Assert.That(GetStringProperty(activeMinis3[0], "instanceId", "InstanceId")).IsEqualTo(miniInstanceId);
+        var expiration3 = DateTimeOffset.Parse(GetStringProperty(activeMinis3[0], "expiration", "Expiration")!, CultureInfo.InvariantCulture);
+        await Assert.That(expiration3 - expiration1).IsEqualTo(TimeSpan.FromMinutes(10));
+
+        // 4. Simulate 19h passing -> old boost expired and tagA cooldown expired, so tagA can be scanned again
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
+            var shift = TimeSpan.FromHours(19);
+            for (var i = 0; i < boosts.ActiveMiniFigs.Length; i++)
+            {
+                if (boosts.ActiveMiniFigs[i] is { } active)
+                {
+                    boosts.ActiveMiniFigs[i] = active with { StartTime = active.StartTime - shift };
+                }
+            }
+
+            foreach (var productRecords in boosts.MiniFigRecords.Values)
+            {
+                foreach (var key in productRecords.Keys.ToList())
+                {
+                    var rec = productRecords[key];
+                    productRecords[key] = new BoostsEF.MiniFigRecord(rec.LastActivated - shift, rec.NextActivation - shift);
+                }
+            }
+
+            await earthDb.SaveChangesAsync(cancellationToken);
+        }
+
+        using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{SeekingDolphinMiniFigProductId}/{tagA}/activate", null, cancellationToken))
+        {
+            await Assert.That(resp).IsOk();
+        }
+
+        var boosts4 = await GetBoostsResultAsync(client, cancellationToken);
+        var activeMinis4 = GetNonNullObjects(boosts4, "miniFigs", "MiniFigs");
+        await Assert.That(activeMinis4.Count).IsEqualTo(1);
+        var newMiniInstanceId = GetStringProperty(activeMinis4[0], "instanceId", "InstanceId");
+        await Assert.That(newMiniInstanceId).IsNotEqualTo(miniInstanceId);
+
+        // 5. Deactivate active minifig boost -> removed from miniFigs
+        using (var deactivateResp = await client.DeleteAsync($"/1/api/v1.1/boosts/{newMiniInstanceId}", cancellationToken))
+        {
+            await Assert.That(deactivateResp).IsOk();
+        }
+
+        var boosts5 = await GetBoostsResultAsync(client, cancellationToken);
+        var activeMinis5 = GetNonNullObjects(boosts5, "miniFigs", "MiniFigs");
+        await Assert.That(activeMinis5.Count).IsEqualTo(0);
+    }
+
+    private async Task UpsertStackableItemAsync(EarthDbContext earthDb, Guid itemId, int countToAdd, CancellationToken cancellationToken)
+    {
+        var existing = await earthDb.StackableItems
+            .FirstOrDefaultAsync(i => i.ProfileId == _fixture.ProfileId && i.ItemId == itemId, cancellationToken);
+
+        if (existing is not null)
+        {
+            existing.Count += countToAdd;
+        }
+        else
+        {
+            earthDb.StackableItems.Add(new StackableItemEF(_fixture.ProfileId, itemId, countToAdd));
+        }
+    }
+
+    private static async Task<JsonObject> GetBoostsResultAsync(HttpClient client, CancellationToken cancellationToken)
+    {
+        using var response = await client.GetAsync("/1/api/v1.1/boosts", cancellationToken);
+        await Assert.That(response).IsOk();
+        var json = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+        await Assert.That(json).IsNotNull();
+        var result = (json!["result"] ?? json["Result"]) as JsonObject;
+        await Assert.That(result).IsNotNull();
+        return result!;
+    }
+
+    private static List<JsonObject> GetNonNullObjects(JsonObject parent, string camelName, string pascalName)
+    {
+        var arr = (parent[camelName] ?? parent[pascalName]) as JsonArray;
+        var list = new List<JsonObject>();
+        if (arr is not null)
+        {
+            foreach (var node in arr)
+            {
+                if (node is JsonObject obj)
+                {
+                    list.Add(obj);
+                }
+            }
+        }
+
+        return list;
+    }
+
+    private static string? GetStringProperty(JsonObject obj, string camelName, string pascalName)
+        => (obj[camelName] ?? obj[pascalName])?.GetValue<string>();
 }

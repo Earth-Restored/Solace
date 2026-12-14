@@ -321,6 +321,28 @@ public sealed class EarthDbContext : DbContext
             )
             .Metadata.SetValueComparer(new ArrayValueComparer<BoostsEF.ActiveBoost>());
 
+        modelBuilder.Entity<BoostsEF>()
+            .Property(x => x.ActiveMiniFigs)
+            .HasConversion(
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.ActiveMiniFigArray),
+                v => string.IsNullOrEmpty(v)
+                    ? new BoostsEF.ActiveMiniFig?[5]
+                    : JsonSerializer.Deserialize(v, DbJsonContext.Default.ActiveMiniFigArray)
+                        ?? new BoostsEF.ActiveMiniFig?[5]
+            )
+            .Metadata.SetValueComparer(new ArrayValueComparer<BoostsEF.ActiveMiniFig>());
+
+        modelBuilder.Entity<BoostsEF>()
+            .Property(x => x.MiniFigRecords)
+            .HasConversion(
+                v => JsonSerializer.Serialize(v, DbJsonContext.Default.DictionaryStringDictionaryStringMiniFigRecord),
+                v => string.IsNullOrEmpty(v)
+                    ? new Dictionary<string, Dictionary<string, BoostsEF.MiniFigRecord>>(StringComparer.Ordinal)
+                    : JsonSerializer.Deserialize(v, DbJsonContext.Default.DictionaryStringDictionaryStringMiniFigRecord)
+                        ?? new Dictionary<string, Dictionary<string, BoostsEF.MiniFigRecord>>(StringComparer.Ordinal)
+            )
+            .Metadata.SetValueComparer(new MiniFigRecordsValueComparer());
+
         // hotbar
         modelBuilder.Entity<HotbarEF>()
             .Property(x => x.Items)

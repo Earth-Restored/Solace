@@ -8,7 +8,7 @@ internal sealed record Boosts(
     Boosts.ActiveEffect[] ActiveEffects,
     Dictionary<string, Boosts.ScenarioBoost[]> ScenarioBoosts,
     Boosts.StatusEffectsR StatusEffects,
-    Dictionary<string, Boosts.MiniFigRecord> MiniFigRecords,
+    Dictionary<string, Boosts.MiniFigRecordsR> MiniFigRecords,
     string? Expiration
 )
 {
@@ -51,7 +51,12 @@ internal sealed record Boosts(
         float? FoodHealthRate
     );
 
+    internal sealed record MiniFigRecordsR(
+        Dictionary<string, MiniFigRecord> Records
+    );
+
     internal sealed record MiniFigRecord(
-    // TODO
+        string LastActivated,
+        string NextActivation
     );
 }

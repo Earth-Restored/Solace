@@ -8,6 +8,8 @@ namespace Solace.Db.Earth;
 
 [JsonSourceGenerationOptions]
 [JsonSerializable(typeof(BoostsEF.ActiveBoost?[]))]
+[JsonSerializable(typeof(BoostsEF.ActiveMiniFig?[]))]
+[JsonSerializable(typeof(Dictionary<string, Dictionary<string, BoostsEF.MiniFigRecord>>))]
 [JsonSerializable(typeof(CraftingSlotEF[]))]
 [JsonSerializable(typeof(Dictionary<Guid, int>))]
 [JsonSerializable(typeof(HotbarEF.Item?[]))]

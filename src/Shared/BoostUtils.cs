@@ -9,73 +9,176 @@ namespace Solace.Common.Utils;
 
 internal static class BoostUtils
 {
-    public static IEnumerable<Catalog.ItemsCatalogR.Item.BoostEffect> GetActiveEffects(BoostsEF boosts, DateTimeOffset currentTime, Catalog catalog)
+    internal sealed record ActiveBoostWithInfo(
+        Guid InstanceId,
+        Guid ItemId,
+        DateTimeOffset StartTime,
+        TimeSpan Duration,
+        Catalog.ItemsCatalogR.Item.BoostInfoR BoostInfo
+    )
     {
-        Dictionary<string, Catalog.ItemsCatalogR.Item.BoostInfoR> activeBoostsInfo = [with(StringComparer.Ordinal)];
-        foreach (var activeBoost in boosts.ActiveBoosts)
+        public DateTimeOffset EndTime => StartTime + Duration;
+    }
+
+    public static bool TryParseNfcBoostEffectType(Catalog.NFCBoostsCatalogR.Effect effect, out CICIBIEType effectType)
+    {
+        switch (effect.Type)
         {
-            if (activeBoost is null)
+            case "ItemExperiencePoints":
+                effectType = effect.ItemScenarios is not null && effect.ItemScenarios.Any(scenario => string.Equals(scenario, "Encounter", StringComparison.OrdinalIgnoreCase))
+                    ? CICIBIEType.ADVENTURE_XP
+                    : CICIBIEType.ITEM_XP;
+                return true;
+            case "CraftingSpeed":
+                effectType = CICIBIEType.CRAFTING;
+                return true;
+            case "PlayerDefense":
+                effectType = CICIBIEType.DEFENSE;
+                return true;
+            case "FoodHealth":
+                effectType = CICIBIEType.EATING;
+                return true;
+            case "Health":
+                effectType = CICIBIEType.HEALING;
+                return true;
+            case "MaximumPlayerHealth":
+                effectType = CICIBIEType.HEALTH;
+                return true;
+            case "BlockDamage":
+                effectType = CICIBIEType.MINING_SPEED;
+                return true;
+            case "RetainBackpack":
+                effectType = CICIBIEType.RETENTION_BACKPACK;
+                return true;
+            case "RetainHotbar":
+                effectType = CICIBIEType.RETENTION_HOTBAR;
+                return true;
+            case "RetainExperiencePoints":
+                effectType = CICIBIEType.RETENTION_XP;
+                return true;
+            case "SmeltingFuelIntensity":
+                effectType = CICIBIEType.SMELTING;
+                return true;
+            case "AttackDamage":
+                effectType = CICIBIEType.STRENGTH;
+                return true;
+            case "TappableInteractionRadius":
+                effectType = CICIBIEType.TAPPABLE_RADIUS;
+                return true;
+            default:
+                return Enum.TryParse(effect.Type, ignoreCase: true, out effectType);
+        }
+    }
+
+    public static Catalog.ItemsCatalogR.Item.BoostInfoR? TryCreateMiniFigBoostInfo(Catalog.NFCBoostsCatalogR.NFCBoost nfcBoost)
+    {
+        if (nfcBoost.BoostMetadata is null)
+        {
+            return null;
+        }
+
+        var effects = new List<Catalog.ItemsCatalogR.Item.BoostEffect>(nfcBoost.BoostMetadata.Effects.Length);
+        foreach (var effect in nfcBoost.BoostMetadata.Effects)
+        {
+            if (!TryParseNfcBoostEffectType(effect, out var effectType))
             {
                 continue;
             }
 
-            if (activeBoost.StartTime + activeBoost.Duration < currentTime)
+            if (!Enum.TryParse<CICIBIEActivation>(effect.Activation, ignoreCase: true, out var effectActivation))
+            {
+                continue;
+            }
+
+            effects.Add(new Catalog.ItemsCatalogR.Item.BoostEffect(
+                effectType,
+                effect.Value is null ? 0 : (int)double.Round(effect.Value.Value),
+                effect.Items ?? [],
+                effectActivation
+            ));
+        }
+
+        return new Catalog.ItemsCatalogR.Item.BoostInfoR(
+            nfcBoost.BoostMetadata.Name,
+            nfcBoost.BoostMetadata.Level,
+            Catalog.ItemsCatalogR.Item.BoostInfoType.POTION,
+            nfcBoost.BoostMetadata.CanBeRemoved,
+            0,
+            string.Equals(nfcBoost.BoostMetadata.Scenario, "Death", StringComparison.OrdinalIgnoreCase),
+            [.. effects]
+        );
+    }
+
+    public static IReadOnlyCollection<ActiveBoostWithInfo> GetActiveBoostsWithInfo(BoostsEF boosts, DateTimeOffset currentTime, Catalog catalog)
+    {
+        Dictionary<string, ActiveBoostWithInfo> activeBoostsInfo = [with(StringComparer.Ordinal)];
+
+        foreach (var activeBoost in boosts.ActiveBoosts)
+        {
+            if (activeBoost is null || activeBoost.StartTime + activeBoost.Duration <= currentTime)
             {
                 continue;
             }
 
             var item = catalog.ItemsCatalog.GetItem(activeBoost.ItemId);
-            if (item is not null && item.BoostInfo is not null)
+            if (item?.BoostInfo is null)
             {
-                var existingBoostInfo = activeBoostsInfo.GetValueOrDefault(item.BoostInfo.Name);
-                if (existingBoostInfo is not null && existingBoostInfo.Level > item.BoostInfo.Level)
-                {
-                    continue;
-                }
-
-                activeBoostsInfo[item.BoostInfo.Name] = item.BoostInfo;
+                continue;
             }
-            else
+
+            MergeBoostInfo(activeBoostsInfo, new ActiveBoostWithInfo(activeBoost.InstanceId, activeBoost.ItemId, activeBoost.StartTime, activeBoost.Duration, item.BoostInfo));
+        }
+
+        foreach (var activeMiniFig in boosts.ActiveMiniFigs)
+        {
+            if (activeMiniFig is null || activeMiniFig.StartTime + activeMiniFig.Duration <= currentTime)
             {
-                var nfcBoost = catalog.NfcBoostsCatalog.MiniFigs.Values.FirstOrDefault(m => MiniFigIdTranslator.ToGuid(m.Id) == activeBoost.ItemId);
-                if (nfcBoost is not null && nfcBoost.BoostMetadata is not null)
-                {
-                    var effects = nfcBoost.BoostMetadata.Effects.Select(effect =>
-                    {
-                        _ = Enum.TryParse<CICIBIEType>(effect.Type, true, out var effectType);
-                        _ = Enum.TryParse<CICIBIEActivation>(effect.Activation, true, out var effectActivation);
-                        return new Catalog.ItemsCatalogR.Item.BoostEffect(
-                            effectType,
-                            effect.Value is null ? 0 : (int)double.Round(effect.Value.Value),
-                            effect.Items ?? [],
-                            effectActivation
-                        );
-                    }).ToArray();
+                continue;
+            }
 
-                    var boostInfo = new Catalog.ItemsCatalogR.Item.BoostInfoR(
-                        nfcBoost.BoostMetadata.Name,
-                        nfcBoost.BoostMetadata.Level,
-                        Catalog.ItemsCatalogR.Item.BoostInfoType.POTION,
-                        nfcBoost.BoostMetadata.CanBeRemoved,
-                        0,
-                        false,
-                        effects
-                    );
+            if (!catalog.NfcBoostsCatalog.MiniFigs.TryGetValue(activeMiniFig.ProductId, out var nfcBoost))
+            {
+                continue;
+            }
 
-                    var existingBoostInfo = activeBoostsInfo.GetValueOrDefault(boostInfo.Name);
-                    if (existingBoostInfo is not null && existingBoostInfo.Level > boostInfo.Level)
-                    {
-                        continue;
-                    }
+            var boostInfo = TryCreateMiniFigBoostInfo(nfcBoost);
+            if (boostInfo is null)
+            {
+                continue;
+            }
 
-                    activeBoostsInfo[boostInfo.Name] = boostInfo;
-                }
+            MergeBoostInfo(activeBoostsInfo, new ActiveBoostWithInfo(activeMiniFig.InstanceId, MiniFigIdTranslator.ToGuid(nfcBoost.Id), activeMiniFig.StartTime, activeMiniFig.Duration, boostInfo));
+        }
+
+        return activeBoostsInfo.Values;
+    }
+
+    private static void MergeBoostInfo(Dictionary<string, ActiveBoostWithInfo> activeBoostsInfo, ActiveBoostWithInfo candidate)
+    {
+        if (activeBoostsInfo.TryGetValue(candidate.BoostInfo.Name, out var existing))
+        {
+            var existingLevel = existing.BoostInfo.Level ?? 0;
+            var candidateLevel = candidate.BoostInfo.Level ?? 0;
+
+            if (existingLevel > candidateLevel)
+            {
+                return;
+            }
+
+            if (existingLevel == candidateLevel && existing.EndTime >= candidate.EndTime)
+            {
+                return;
             }
         }
 
-        foreach (var boostInfo in activeBoostsInfo.Values)
+        activeBoostsInfo[candidate.BoostInfo.Name] = candidate;
+    }
+
+    public static IEnumerable<Catalog.ItemsCatalogR.Item.BoostEffect> GetActiveEffects(BoostsEF boosts, DateTimeOffset currentTime, Catalog catalog)
+    {
+        foreach (var activeBoostInfo in GetActiveBoostsWithInfo(boosts, currentTime, catalog))
         {
-            foreach (var effect in boostInfo.Effects
+            foreach (var effect in activeBoostInfo.BoostInfo.Effects
                 .Where(effect => effect.Activation switch
                 {
                     CICIBIEActivation.INSTANT => false,
@@ -117,7 +220,7 @@ internal static class BoostUtils
         var keepInventory = false;
         var keepXp = false;
 
-        foreach (var effect in BoostUtils.GetActiveEffects(boosts, currentTime, catalog))
+        foreach (var effect in GetActiveEffects(boosts, currentTime, catalog))
         {
             switch (effect.Type)
             {
@@ -173,5 +276,5 @@ internal static class BoostUtils
     }
 
     public static int GetMaxPlayerHealth(BoostsEF boosts, DateTimeOffset currentTime, Catalog catalog)
-        => 20 + 20 * BoostUtils.GetActiveStatModifiers(boosts, currentTime, catalog).MaxPlayerHealthMultiplier / 100;
+        => 20 + 20 * GetActiveStatModifiers(boosts, currentTime, catalog).MaxPlayerHealthMultiplier / 100;
 }
