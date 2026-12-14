@@ -64,6 +64,9 @@ internal sealed class DockerComposePsEntry
 
     [JsonPropertyName("Status")]
     public string Status { get; set; } = "";
+
+    [JsonPropertyName("ExitCode")]
+    public int? ExitCode { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]

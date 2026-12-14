@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Solace.Cli.Models;
 using Solace.Cli.Services;
 using Spectre.Console;
 
@@ -6,6 +7,8 @@ namespace Solace.Cli.Commands;
 
 internal static class StatusCommand
 {
+    private static readonly HashSet<string> OneShotServices = new(["buildplate-server-setup"], StringComparer.OrdinalIgnoreCase);
+
     public static Command CreateCommand()
     {
         var command = new Command("status", "Show container status, version, endpoints, and optional asset checks.");
@@ -63,22 +66,41 @@ internal static class StatusCommand
 
         foreach (var entry in entries.OrderBy(e => e.Service, StringComparer.Ordinal))
         {
-            var stateColor = entry.State.ToLowerInvariant() switch
+            string stateMarkup;
+            string statusMarkup;
+
+            if (IsExpectedCleanExit(entry))
             {
-                "running" => "green",
-                "exited" or "dead" => "red",
-                _ => "yellow",
-            };
+                stateMarkup = "[cyan]completed[/]";
+                statusMarkup = $"{Markup.Escape(entry.Status)} [grey](one-shot)[/]";
+            }
+            else
+            {
+                var stateColor = entry.State.ToLowerInvariant() switch
+                {
+                    "running" => "green",
+                    "exited" or "dead" => "red",
+                    _ => "yellow",
+                };
+
+                stateMarkup = $"[{stateColor}]{Markup.Escape(entry.State)}[/]";
+                statusMarkup = Markup.Escape(entry.Status);
+            }
 
             table.AddRow(
                 Markup.Escape(entry.Service),
-                $"[{stateColor}]{Markup.Escape(entry.State)}[/]",
-                Markup.Escape(entry.Status));
+                stateMarkup,
+                statusMarkup);
         }
 
         AnsiConsole.Write(table);
         return 0;
     }
+
+    private static bool IsExpectedCleanExit(DockerComposePsEntry entry) => OneShotServices.Contains(entry.Service) &&
+        string.Equals(entry.State, "exited", StringComparison.OrdinalIgnoreCase) &&
+        (entry.ExitCode is 0 ||
+         (entry.ExitCode is null && entry.Status.StartsWith("Exited (0)", StringComparison.OrdinalIgnoreCase)));
 
     private static string CheckGenoaResourcePack(string genoaDir)
     {
