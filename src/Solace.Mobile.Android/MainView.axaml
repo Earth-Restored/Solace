@@ -25,7 +25,7 @@
           <StackPanel Spacing="10">
             <TextBlock Text="Buildplates" FontWeight="SemiBold" />
             <CheckBox x:Name="SetupEulaCheckBox" Content="Accept Minecraft EULA" />
-            <CheckBox x:Name="SetupBuildplatesCheckBox" Content="Enable Buildplates (requires JRE 21)" />
+            <CheckBox x:Name="SetupBuildplatesCheckBox" Content="Enable Buildplates" />
           </StackPanel>
         </Border>
 
@@ -124,10 +124,19 @@
       <ScrollViewer Grid.Row="1" Padding="16,4,16,16">
         <StackPanel Spacing="14">
           <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="10">
               <TextBlock Text="Buildplates" FontWeight="SemiBold" />
               <CheckBox x:Name="EulaCheckBox" Content="Accept Minecraft EULA" IsCheckedChanged="OnSettingsChanged" />
-              <CheckBox x:Name="BuildplatesCheckBox" Content="Enable Buildplates (requires JRE 21)" IsCheckedChanged="OnSettingsChanged" />
+              <CheckBox x:Name="BuildplatesCheckBox" Content="Enable Buildplates" IsCheckedChanged="OnSettingsChanged" />
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <TextBlock Text="Server Max RAM" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" x:Name="BuildplateMemoryComboBox" SelectionChanged="OnBuildplateMemoryChanged" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="768 MB" Tag="768" />
+                  <ComboBoxItem Content="1024 MB" Tag="1024" />
+                  <ComboBoxItem Content="1536 MB (Default)" Tag="1536" />
+                  <ComboBoxItem Content="2048 MB" Tag="2048" />
+                </ComboBox>
+              </Grid>
             </StackPanel>
           </Border>
 

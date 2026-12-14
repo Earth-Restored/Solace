@@ -11,6 +11,8 @@
     <AndroidStoreUncompressedFileExtensions>.gz</AndroidStoreUncompressedFileExtensions>
     <RuntimeIdentifier Condition="'$(AndroidTargetRid)' != ''">$(AndroidTargetRid)</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
+    <AndroidTargetAbi Condition="'$(RuntimeIdentifier)' == 'android-x64'">x86_64</AndroidTargetAbi>
+    <AndroidTargetAbi Condition="'$(AndroidTargetAbi)' == ''">arm64-v8a</AndroidTargetAbi>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
     <ServerGarbageCollection>false</ServerGarbageCollection>
@@ -37,7 +39,7 @@
     <ProjectReference Include="../Solace.Db.Migrator.Core/Solace.Db.Migrator.Core.csproj" />
   </ItemGroup>
 
-  <!-- Native PostgreSQL 18 + libandroid-shmem binaries built by scripts/build-android-deps.sh
+  <!-- Native PostgreSQL 18 + libandroid-shmem + libjava_launcher binaries built by scripts/build-android-deps.ps1
        (.NET Android auto-includes **/*.so under ABI folders; keep explicit Remove+Include to avoid XA4301) -->
   <ItemGroup>
     <AndroidNativeLibrary Remove="NativeDeps/jniLibs/**/*.so" />
@@ -45,9 +47,18 @@
     <AndroidNativeLibrary Include="NativeDeps/jniLibs/x86_64/*.so" Abi="x86_64" Condition="Exists('NativeDeps/jniLibs/x86_64')" />
   </ItemGroup>
 
-  <!-- Bundled assets (postgres-share, postgres-lib, staticdata, webportal/auth wwwroot) -->
+  <!-- Bundled assets (postgres-share, ABI-matched postgres-lib & jre21, staticdata, webportal/auth wwwroot) -->
   <ItemGroup>
-    <AndroidAsset Include="NativeDeps/assets/**/*" Link="%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('NativeDeps/assets')" />
+    <AndroidAsset Include="NativeDeps/assets/**/*"
+      Exclude="NativeDeps/assets/postgres-lib-*.tar.gz;NativeDeps/assets/jre21-*.tar.gz"
+      Link="%(RecursiveDir)%(Filename)%(Extension)"
+      Condition="Exists('NativeDeps/assets')" />
+    <AndroidAsset Include="NativeDeps/assets/postgres-lib-$(AndroidTargetAbi).tar.gz"
+      Link="postgres-lib-$(AndroidTargetAbi).tar.gz"
+      Condition="Exists('NativeDeps/assets/postgres-lib-$(AndroidTargetAbi).tar.gz')" />
+    <AndroidAsset Include="NativeDeps/assets/jre21-$(AndroidTargetAbi).tar.gz"
+      Link="jre21-$(AndroidTargetAbi).tar.gz"
+      Condition="Exists('NativeDeps/assets/jre21-$(AndroidTargetAbi).tar.gz')" />
   </ItemGroup>
 
 </Project>

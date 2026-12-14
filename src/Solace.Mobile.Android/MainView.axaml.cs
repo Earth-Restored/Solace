@@ -1,8 +1,4 @@
-using System;
 using System.Globalization;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -99,6 +95,13 @@ public sealed partial class MainView : UserControl
         SetupEulaCheckBox.IsChecked = _settings.AcceptMinecraftEula;
         SetupBuildplatesCheckBox.IsChecked = _settings.EnableBuildplates;
         UpdateChannelComboBox.SelectedIndex = _settings.UpdateChannel is UpdateChannel.Prerelease ? 1 : 0;
+        BuildplateMemoryComboBox.SelectedIndex = _settings.BuildplateMaxMemoryMb switch
+        {
+            <= 768 => 0,
+            <= 1024 => 1,
+            <= 1536 => 2,
+            _ => 3,
+        };
     }
 
     private void ShowPanel(Control activePanel)
@@ -274,6 +277,23 @@ public sealed partial class MainView : UserControl
         _settings.UpdateChannel = UpdateChannelComboBox.SelectedIndex is 1
             ? UpdateChannel.Prerelease
             : UpdateChannel.Stable;
+        MobileSettingsStore.Save(_filesDir, _settings);
+    }
+
+    private void OnBuildplateMemoryChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSettingsSave || _settings is null || string.IsNullOrEmpty(_filesDir))
+        {
+            return;
+        }
+
+        _settings.BuildplateMaxMemoryMb = BuildplateMemoryComboBox.SelectedIndex switch
+        {
+            0 => 768,
+            1 => 1024,
+            3 => 2048,
+            _ => 1536,
+        };
         MobileSettingsStore.Save(_filesDir, _settings);
     }
 

@@ -3,9 +3,11 @@
 .SYNOPSIS
     Cross-compiles native Android Bionic dependencies for Solace.Mobile.Android:
       - libandroid-shmem.so (SysV shared memory shim over ashmem/memfd)
+      - libjava_launcher.so (W^X-compliant OpenJDK launcher via libjli.so)
       - PostgreSQL 18.6 (libpostgres.so, libinitdb.so, libpg_isready.so,
                          libpg_dump.so, libpg_restore.so, libpq.so,
                          plpgsql/snowball/conversion_procs, and postgres-share.tar.gz)
+      - Bundled headless Android Bionic JRE 21 (jre21-<abi>.tar.gz + cacerts)
 .EXAMPLE
     ./scripts/build-android-deps.ps1
     ./scripts/build-android-deps.ps1 -Abis x86_64
@@ -15,7 +17,8 @@ param(
     [int]$AndroidApi = 29,
     [string[]]$Abis = @("x86_64", "arm64-v8a"),
     [int]$Jobs = [Environment]::ProcessorCount,
-    [string]$AndroidNdkHome = $env:ANDROID_NDK_HOME
+    [string]$AndroidNdkHome = $env:ANDROID_NDK_HOME,
+    [string]$TermuxMirror = "https://mirror.fcix.net/termux/termux-main"
 )
 
 Set-StrictMode -Version Latest
@@ -32,7 +35,7 @@ function Invoke-Checked {
     }
 }
 
-function Replace-Exact {
+function Update-FileText {
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$OldValue,
@@ -54,6 +57,57 @@ function Replace-Exact {
         $updated = $text.Replace($OldValue, $NewValue)
     }
     [System.IO.File]::WriteAllText($Path, $updated, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Get-TermuxDeb {
+    param(
+        [Parameter(Mandatory)][string]$PoolSubPath,
+        [Parameter(Mandatory)][string]$PackagePrefix,
+        [Parameter(Mandatory)][string]$TermuxArch,
+        [Parameter(Mandatory)][string]$DestinationPath
+    )
+    if (Test-Path $DestinationPath) {
+        return
+    }
+
+    $dirUrl = "$TermuxMirror/pool/main/$PoolSubPath/"
+    $listing = (& curl -fsSL $dirUrl) -join "`n"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to query Termux package index: $dirUrl"
+    }
+
+    $pattern = "href=""(" + [regex]::Escape($PackagePrefix) + "_[^""]+_" + [regex]::Escape($TermuxArch) + "\.deb)"""
+    $debMatches = [regex]::Matches($listing, $pattern)
+    if ($debMatches.Count -eq 0) {
+        throw "No matching .deb found for ${PackagePrefix} (${TermuxArch}) at $dirUrl"
+    }
+
+    $fileName = $debMatches[$debMatches.Count - 1].Groups[1].Value
+    $downloadUrl = "$dirUrl$fileName"
+    Write-Host "==> Downloading $fileName..."
+    Invoke-Checked curl @("-fL", "-C", "-", "--speed-limit", "20000", "--speed-time", "20", "--retry", "5", $downloadUrl, "-o", $DestinationPath)
+}
+
+function Expand-DebData {
+    param(
+        [Parameter(Mandatory)][string]$DebPath,
+        [Parameter(Mandatory)][string]$ExtractDir
+    )
+    if (Test-Path $ExtractDir) {
+        Remove-Item -Recurse -Force $ExtractDir
+    }
+    New-Item -ItemType Directory -Force -Path $ExtractDir | Out-Null
+    Push-Location $ExtractDir
+    try {
+        Invoke-Checked ar @("x", $DebPath)
+        $dataArchive = Get-ChildItem -File -Filter "data.tar.*" | Select-Object -First 1
+        if ($null -eq $dataArchive) {
+            throw "No data.tar.* found in $DebPath"
+        }
+        Invoke-Checked tar @("-xf", $dataArchive.FullName)
+    } finally {
+        Pop-Location
+    }
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -102,29 +156,29 @@ if (-not (Test-Path $pgSrcBase)) {
 
     # Android Bionic does not support versioned .so.5 names in jniLibs; use unversioned libpq.so SONAME.
     $makefileShlib = Join-Path $pgSrcBase "src/Makefile.shlib"
-    Replace-Exact -Path $makefileShlib -OldValue "shlib`t`t`t= lib`$(NAME)`$(DLSUFFIX).`$(SO_MAJOR_VERSION).`$(SO_MINOR_VERSION)" -NewValue "shlib`t`t`t= lib`$(NAME)`$(DLSUFFIX)" -Optional
-    Replace-Exact -Path $makefileShlib -OldValue "shlib_major`t`t= lib`$(NAME)`$(DLSUFFIX).`$(SO_MAJOR_VERSION)" -NewValue "shlib_major`t`t= lib`$(NAME)`$(DLSUFFIX)" -Optional
-    Replace-Exact -Path $makefileShlib -OldValue "soname`t`t`t= `$(shlib_major)" -NewValue "soname`t`t`t= lib`$(NAME)`$(DLSUFFIX)" -Optional
+    Update-FileText -Path $makefileShlib -OldValue "shlib`t`t`t= lib`$(NAME)`$(DLSUFFIX).`$(SO_MAJOR_VERSION).`$(SO_MINOR_VERSION)" -NewValue "shlib`t`t`t= lib`$(NAME)`$(DLSUFFIX)" -Optional
+    Update-FileText -Path $makefileShlib -OldValue "shlib_major`t`t= lib`$(NAME)`$(DLSUFFIX).`$(SO_MAJOR_VERSION)" -NewValue "shlib_major`t`t= lib`$(NAME)`$(DLSUFFIX)" -Optional
+    Update-FileText -Path $makefileShlib -OldValue "soname`t`t`t= `$(shlib_major)" -NewValue "soname`t`t`t= lib`$(NAME)`$(DLSUFFIX)" -Optional
 
     # Patch initdb to look for libpostgres.so (Android nativeLibraryDir only extracts lib*.so) and default DSM to mmap.
     $initdbC = Join-Path $pgSrcBase "src/bin/initdb/initdb.c"
-    Replace-Exact -Path $initdbC -OldValue 'find_other_exec(argv0, "postgres",' -NewValue 'find_other_exec(argv0, "libpostgres.so",'
-    Replace-Exact -Path $initdbC -OldValue '#if defined(HAVE_SHM_OPEN) && !defined(__sun__)' -NewValue "#ifdef __ANDROID__`n`treturn `"mmap`";`n#elif defined(HAVE_SHM_OPEN) && !defined(__sun__)"
+    Update-FileText -Path $initdbC -OldValue 'find_other_exec(argv0, "postgres",' -NewValue 'find_other_exec(argv0, "libpostgres.so",'
+    Update-FileText -Path $initdbC -OldValue '#if defined(HAVE_SHM_OPEN) && !defined(__sun__)' -NewValue "#ifdef __ANDROID__`n`treturn `"mmap`";`n#elif defined(HAVE_SHM_OPEN) && !defined(__sun__)"
 
     # Disable POSIX shm_open on __ANDROID__ and default dynamic_shared_memory_type to mmap.
     $dsmImplH = Join-Path $pgSrcBase "src/include/storage/dsm_impl.h"
-    Replace-Exact -Path $dsmImplH -OldValue "#ifdef HAVE_SHM_OPEN`n#define USE_DSM_POSIX" -NewValue "#if defined(HAVE_SHM_OPEN) && !defined(__ANDROID__)`n#define USE_DSM_POSIX"
-    Replace-Exact -Path $dsmImplH -OldValue "#ifndef DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`n#define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`t`tDSM_IMPL_SYSV`n#endif" -NewValue "#ifdef __ANDROID__`n#define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`t`tDSM_IMPL_MMAP`n#elif !defined(DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE)`n#define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`t`tDSM_IMPL_SYSV`n#endif"
+    Update-FileText -Path $dsmImplH -OldValue "#ifdef HAVE_SHM_OPEN`n#define USE_DSM_POSIX" -NewValue "#if defined(HAVE_SHM_OPEN) && !defined(__ANDROID__)`n#define USE_DSM_POSIX"
+    Update-FileText -Path $dsmImplH -OldValue "#ifndef DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`n#define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`t`tDSM_IMPL_SYSV`n#endif" -NewValue "#ifdef __ANDROID__`n#define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`t`tDSM_IMPL_MMAP`n#elif !defined(DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE)`n#define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE`t`tDSM_IMPL_SYSV`n#endif"
 
     # Allow PGSHARE and PGLIB environment variables to relocate share/ and lib/ inside Android filesDir.
     $pathC = Join-Path $pgSrcBase "src/port/path.c"
-    Replace-Exact -Path $pathC -FirstOnly -OldValue 'make_relative_path(ret_path, PGSHAREDIR, PGBINDIR, my_exec_path);' -NewValue "const char *env = getenv(`"PGSHARE`");`n`tif (env && env[0]) { strlcpy(ret_path, env, MAXPGPATH); return; }`n`tmake_relative_path(ret_path, PGSHAREDIR, PGBINDIR, my_exec_path);"
-    Replace-Exact -Path $pathC -FirstOnly -OldValue 'make_relative_path(ret_path, PKGLIBDIR, PGBINDIR, my_exec_path);' -NewValue "const char *env = getenv(`"PGLIB`");`n`tif (env && env[0]) { strlcpy(ret_path, env, MAXPGPATH); return; }`n`tmake_relative_path(ret_path, PKGLIBDIR, PGBINDIR, my_exec_path);"
+    Update-FileText -Path $pathC -FirstOnly -OldValue 'make_relative_path(ret_path, PGSHAREDIR, PGBINDIR, my_exec_path);' -NewValue "const char *env = getenv(`"PGSHARE`");`n`tif (env && env[0]) { strlcpy(ret_path, env, MAXPGPATH); return; }`n`tmake_relative_path(ret_path, PGSHAREDIR, PGBINDIR, my_exec_path);"
+    Update-FileText -Path $pathC -FirstOnly -OldValue 'make_relative_path(ret_path, PKGLIBDIR, PGBINDIR, my_exec_path);' -NewValue "const char *env = getenv(`"PGLIB`");`n`tif (env && env[0]) { strlcpy(ret_path, env, MAXPGPATH); return; }`n`tmake_relative_path(ret_path, PKGLIBDIR, PGBINDIR, my_exec_path);"
 }
 
 # Patch libandroid-shmem to use TMPDIR instead of /tmp (which does not exist on Android)
 $shmemC = Join-Path $shmemSrc "shmem.c"
-Replace-Exact -Path $shmemC -Optional -OldValue 'sprintf(symlink_path, ASHV_KEY_SYMLINK_PATH, key);' -NewValue 'const char *tmpdir = getenv("TMPDIR"); snprintf(symlink_path, sizeof(symlink_path), "%s/ashv_key_%d", (tmpdir && tmpdir[0]) ? tmpdir : "/data/local/tmp", key);'
+Update-FileText -Path $shmemC -Optional -OldValue 'sprintf(symlink_path, ASHV_KEY_SYMLINK_PATH, key);' -NewValue 'const char *tmpdir = getenv("TMPDIR"); snprintf(symlink_path, sizeof(symlink_path), "%s/ashv_key_%d", (tmpdir && tmpdir[0]) ? tmpdir : "/data/local/tmp", key);'
 
 $zicExe = if ($env:ZIC) { $env:ZIC } elseif (Get-Command zic -ErrorAction SilentlyContinue) { (Get-Command zic).Source } else { "/usr/sbin/zic" }
 $sharePacked = $false
@@ -167,6 +221,17 @@ foreach ($abi in $Abis) {
         "-llog", "-landroid"
     )
     Copy-Item (Join-Path $shmemSrc "shm.h") (Join-Path $abiPrefix "include/sys/shm.h") -Force
+
+    # 2b. Build W^X-compliant libjava_launcher.so (dlopens $JAVA_HOME/lib/libjli.so -> JLI_Launch)
+    Write-Host "==> [$abi] Compiling libjava_launcher.so..."
+    $javaLauncherC = Join-Path $repoRoot "src/Solace.Mobile.Android/Native/java_launcher.c"
+    Invoke-Checked $cc @(
+        "-O2", "-fPIE", "-pie",
+        "-Wl,-z,max-page-size=16384",
+        $javaLauncherC,
+        "-o", (Join-Path $abiJni "libjava_launcher.so"),
+        "-ldl"
+    )
 
     # 3. Cross-compile PostgreSQL
     $pgBuild = Join-Path $abiBuild "postgresql"
@@ -298,6 +363,62 @@ foreach ($abi in $Abis) {
         Invoke-Checked tar @("-czf", (Join-Path $outRoot "assets/postgres-share.tar.gz"), "-C", (Join-Path $stage "usr/share/postgresql"), ".")
         $sharePacked = $true
     }
+
+    # 5. Bundle headless Android Bionic JRE 21 + required Termux shared libs + cacerts
+    $termuxArch = switch ($abi) {
+        "arm64-v8a" { "aarch64" }
+        "x86_64"    { "x86_64" }
+        default     { throw "Unsupported ABI: $abi" }
+    }
+
+    $jreArchiveOut = Join-Path $outRoot "assets/jre21-$abi.tar.gz"
+    Write-Host "==> [$abi] Preparing bundled JRE 21 ($termuxArch)..."
+    $jdkDeb = Join-Path $srcDir "openjdk-21_$abi.deb"
+    $spawnDeb = Join-Path $srcDir "libandroid-spawn_$abi.deb"
+    $zlibDeb = Join-Path $srcDir "zlib_$abi.deb"
+    $iconvDeb = Join-Path $srcDir "libiconv_$abi.deb"
+    $cacertsDeb = Join-Path $srcDir "ca-certificates-java_all.deb"
+
+    Get-TermuxDeb -PoolSubPath "o/openjdk-21" -PackagePrefix "openjdk-21" -TermuxArch $termuxArch -DestinationPath $jdkDeb
+    Get-TermuxDeb -PoolSubPath "liba/libandroid-spawn" -PackagePrefix "libandroid-spawn" -TermuxArch $termuxArch -DestinationPath $spawnDeb
+    Get-TermuxDeb -PoolSubPath "z/zlib" -PackagePrefix "zlib" -TermuxArch $termuxArch -DestinationPath $zlibDeb
+    Get-TermuxDeb -PoolSubPath "libi/libiconv" -PackagePrefix "libiconv" -TermuxArch $termuxArch -DestinationPath $iconvDeb
+    Get-TermuxDeb -PoolSubPath "c/ca-certificates-java" -PackagePrefix "ca-certificates-java" -TermuxArch "all" -DestinationPath $cacertsDeb
+
+    $jreWork = Join-Path $abiBuild "jre21"
+    if (Test-Path $jreWork) {
+        Remove-Item -Recurse -Force $jreWork
+    }
+    $jreStage = Join-Path $jreWork "stage"
+    New-Item -ItemType Directory -Force -Path $jreStage | Out-Null
+
+    Expand-DebData -DebPath $jdkDeb -ExtractDir (Join-Path $jreWork "jdk")
+    Expand-DebData -DebPath $spawnDeb -ExtractDir (Join-Path $jreWork "spawn")
+    Expand-DebData -DebPath $zlibDeb -ExtractDir (Join-Path $jreWork "zlib")
+    Expand-DebData -DebPath $iconvDeb -ExtractDir (Join-Path $jreWork "iconv")
+    Expand-DebData -DebPath $cacertsDeb -ExtractDir (Join-Path $jreWork "cacerts")
+
+    $termuxPrefix = "data/data/com.termux/files/usr"
+    $jdkRoot = Join-Path $jreWork "jdk/$termuxPrefix/lib/jvm/java-21-openjdk"
+    Copy-Item (Join-Path $jdkRoot "lib") (Join-Path $jreStage "lib") -Recurse -Force
+    Copy-Item (Join-Path $jdkRoot "conf") (Join-Path $jreStage "conf") -Recurse -Force
+    Copy-Item (Join-Path $jdkRoot "release") (Join-Path $jreStage "release") -Force
+
+    foreach ($removeRel in @("lib/ct.sym", "lib/src.zip", "lib/security/cacerts")) {
+        $removePath = Join-Path $jreStage $removeRel
+        if (Test-Path $removePath) {
+            Remove-Item $removePath -Force
+        }
+    }
+
+    Invoke-Checked cp @("-L", (Join-Path $jreWork "spawn/$termuxPrefix/lib/libandroid-spawn.so"), (Join-Path $jreStage "lib/libandroid-spawn.so"))
+    Invoke-Checked cp @("-L", (Join-Path $jreWork "zlib/$termuxPrefix/lib/libz.so.1"), (Join-Path $jreStage "lib/libz.so.1"))
+    Invoke-Checked cp @("-L", (Join-Path $jreWork "iconv/$termuxPrefix/lib/libiconv.so"), (Join-Path $jreStage "lib/libiconv.so"))
+    Invoke-Checked cp @("-L", (Join-Path $toolchain "sysroot/usr/lib/$triple/libc++_shared.so"), (Join-Path $jreStage "lib/libc++_shared.so"))
+    Invoke-Checked cp @("-L", (Join-Path $jreWork "cacerts/$termuxPrefix/etc/tls/certs/java/cacerts"), (Join-Path $jreStage "lib/security/cacerts"))
+
+    Invoke-Checked tar @("-chzf", $jreArchiveOut, "-C", $jreStage, ".")
+    Write-Host "==> [$abi] Packed $jreArchiveOut"
 
     Get-ChildItem $abiJni | Select-Object Name, Length | Format-Table -AutoSize
 }

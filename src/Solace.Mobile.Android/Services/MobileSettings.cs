@@ -11,6 +11,7 @@ public sealed class MobileSettings
     public string SkinPackEncryptionKey { get; set; } = "EarthRestoredCustomSkinPackKey01";
     public bool AcceptMinecraftEula { get; set; }
     public bool EnableBuildplates { get; set; }
+    public int BuildplateMaxMemoryMb { get; set; } = JavaRuntimeManager.DefaultBuildplateMaxMemoryMb;
     public bool OnboardingCompleted { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter<UpdateChannel>))]

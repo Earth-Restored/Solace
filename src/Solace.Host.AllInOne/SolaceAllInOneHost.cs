@@ -131,27 +131,32 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
                                     ["AcceptMinecraftEula"] = "true",
                                     ["StaticDataPath"] = staticDataPath,
                                     ["JavaExecutable"] = _options.JavaExecutable,
+                                    ["JavaOptions"] = _options.SetupJavaOptions,
                                 },
                             },
                             cancellationToken);
 
-                        ReportStatus("Starting BuildplateUpdater...");
-                        _startedServices.Add(await BuildplateUpdaterHost.StartAsync(
-                            new SolaceServiceHostOptions
-                            {
-                                EnvironmentName = _options.EnvironmentName,
-                                LoggerFactory = _loggerFactory,
-                                DisableOpenTelemetry = _options.DisableOpenTelemetry,
-                                Configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
+                        if (_options.EnableBuildplateUpdater)
+                        {
+                            ReportStatus("Starting BuildplateUpdater...");
+                            _startedServices.Add(await BuildplateUpdaterHost.StartAsync(
+                                new SolaceServiceHostOptions
                                 {
-                                    ["AcceptMinecraftEula"] = "true",
-                                    ["StaticDataPath"] = staticDataPath,
-                                    ["TempDirectory"] = Path.Combine(tmpDir, "buildplate-updater"),
-                                    ["JavaExecutable"] = _options.JavaExecutable,
-                                    ["services:event-bus:http:0"] = eventBusUrl,
+                                    EnvironmentName = _options.EnvironmentName,
+                                    LoggerFactory = _loggerFactory,
+                                    DisableOpenTelemetry = _options.DisableOpenTelemetry,
+                                    Configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
+                                    {
+                                        ["AcceptMinecraftEula"] = "true",
+                                        ["StaticDataPath"] = staticDataPath,
+                                        ["TempDirectory"] = Path.Combine(tmpDir, "buildplate-updater"),
+                                        ["JavaExecutable"] = _options.JavaExecutable,
+                                        ["JavaOptions"] = _options.UpdaterJavaOptions,
+                                        ["services:event-bus:http:0"] = eventBusUrl,
+                                    },
                                 },
-                            },
-                            cancellationToken));
+                                cancellationToken));
+                        }
 
                         ReportStatus("Starting BuildplateLauncher...");
                         _startedServices.Add(await BuildplateLauncherHost.StartAsync(

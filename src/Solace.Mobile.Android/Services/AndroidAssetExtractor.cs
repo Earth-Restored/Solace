@@ -52,6 +52,15 @@ public static class AndroidAssetExtractor
             }
         }
 
+        var jreAsset = $"jre21-{abi}.tar.gz";
+        if (assetList.Contains(jreAsset))
+        {
+            var jreDir = JavaRuntimeManager.GetJavaHome(filesDir);
+            log($"Extracting bundled JRE 21 ({abi})...");
+            await ExtractTarGzAssetAsync(assets, jreAsset, jreDir, cleanFirst: true, cancellationToken);
+            JavaRuntimeManager.SetNativeLibrariesReadOnly(jreDir);
+        }
+
         if (assetList.Contains("staticdata.tar.gz"))
         {
             var staticDataDir = Path.Combine(filesDir, "staticdata");

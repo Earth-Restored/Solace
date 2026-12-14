@@ -63,9 +63,12 @@ public sealed class SolaceAllInOneOptions
 
     // Buildplates & Java
     public bool EnableBuildplates { get; set; } = true;
+    public bool EnableBuildplateUpdater { get; set; } = true;
     public bool AcceptMinecraftEula { get; set; }
     public bool FixUpBuildplatesOnImport { get; set; }
     public string? JavaExecutable { get; set; }
+    public string? SetupJavaOptions { get; set; }
+    public string? UpdaterJavaOptions { get; set; }
     public string? FabricJavaOptions { get; set; }
     public string? BridgeJavaOptions { get; set; }
     public string FountainBridgeJarName { get; set; } = "fountain-{{version}}-SNAPSHOT-jar-with-dependencies.jar";

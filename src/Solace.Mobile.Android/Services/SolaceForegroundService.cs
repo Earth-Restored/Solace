@@ -123,9 +123,16 @@ public sealed class SolaceForegroundService : Service
             Directory.CreateDirectory(dataDir);
             Directory.CreateDirectory(staticDataDir);
 
-            var javaPath = Path.Combine(nativeLibDir, "libjava.so");
-            var hasJava = File.Exists(javaPath);
+            var hasJava = JavaRuntimeManager.IsInstalled(nativeLibDir, filesDir);
             var enableBuildplates = settings.EnableBuildplates && hasJava;
+            if (enableBuildplates)
+            {
+                JavaRuntimeManager.ConfigureProcessEnvironment(nativeLibDir, filesDir, cacheDir);
+            }
+            else if (settings.EnableBuildplates && !hasJava)
+            {
+                controller.AppendLog("[WRN] Buildplates requested, but Android JRE 21 is not installed; starting server with Buildplates disabled.");
+            }
 
             var options = new SolaceAllInOneOptions
             {
@@ -162,8 +169,13 @@ public sealed class SolaceForegroundService : Service
                 SkinPackEncryptionKey = settings.SkinPackEncryptionKey,
                 InitialAdminPassword = settings.InitialAdminPassword,
                 EnableBuildplates = enableBuildplates,
+                EnableBuildplateUpdater = false,
                 AcceptMinecraftEula = settings.AcceptMinecraftEula,
-                JavaExecutable = hasJava ? javaPath : null,
+                JavaExecutable = hasJava ? JavaRuntimeManager.GetLauncherPath(nativeLibDir) : null,
+                SetupJavaOptions = JavaRuntimeManager.SetupJavaOptions,
+                UpdaterJavaOptions = JavaRuntimeManager.UpdaterJavaOptions,
+                FabricJavaOptions = JavaRuntimeManager.BuildFabricJavaOptions(settings.BuildplateMaxMemoryMb),
+                BridgeJavaOptions = JavaRuntimeManager.BridgeJavaOptions,
                 BuildplatePreviewMaxConcurrency = 1,
                 DisableOpenTelemetry = true,
             };
