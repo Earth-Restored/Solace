@@ -408,9 +408,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bison flex
-          dotnet workload install android
+          if ! command -v bison >/dev/null 2>&1 || ! command -v flex >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y bison flex
+          fi
+          if ! dotnet workload list | grep -q '^android[[:space:]]'; then
+            dotnet workload install android
+          fi
 
       - name: Build native Android PostgreSQL 18 dependencies
         shell: pwsh

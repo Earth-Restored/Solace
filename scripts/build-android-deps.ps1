@@ -84,8 +84,10 @@ function Get-TermuxDeb {
 
     $fileName = $debMatches[$debMatches.Count - 1].Groups[1].Value
     $downloadUrl = "$dirUrl$fileName"
+    $partialPath = "$DestinationPath.part"
     Write-Host "==> Downloading $fileName..."
-    Invoke-Checked curl @("-fL", "-C", "-", "--speed-limit", "20000", "--speed-time", "20", "--retry", "5", $downloadUrl, "-o", $DestinationPath)
+    Invoke-Checked curl @("-fL", "-C", "-", "--speed-limit", "20000", "--speed-time", "20", "--retry", "5", $downloadUrl, "-o", $partialPath)
+    Move-Item -Force $partialPath $DestinationPath
 }
 
 function Expand-DebData {
