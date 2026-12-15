@@ -20,17 +20,19 @@ jobs:
           dotnet-version: '11.0.x'
           dotnet-quality: 'preview'
 
-      - name: Install Android workload
-        run: |
-          if ! dotnet workload list | grep -q '^android[[:space:]]'; then
-            dotnet workload install android
-          fi
-
-      - name: Restore dependencies
-        run: dotnet restore
-
       - name: Run Tests
-        run: dotnet test -- --report-trx
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS=0
+          for proj in tests/*/*.csproj; do
+            echo "::group::Testing $proj"
+            if ! dotnet test --project "$proj" -- --report-trx; then
+              STATUS=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$STATUS"
 
       - name: Upload Test Artifacts
         uses: actions/upload-artifact@v7
