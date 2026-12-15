@@ -494,3 +494,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Android native dependency build cache and staged binaries
+.android-deps-build/
+src/Solace.Mobile.Android/NativeDeps/

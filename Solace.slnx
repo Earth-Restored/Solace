@@ -20,11 +20,14 @@
   <Project Path="src/Solace.Db/Solace.Db.csproj" />
   <Project Path="src/Solace.Db.Earth/Solace.Db.Earth.csproj" />
   <Project Path="src/Solace.Db.Migrator/Solace.Db.Migrator.csproj" />
+  <Project Path="src/Solace.Db.Migrator.Core/Solace.Db.Migrator.Core.csproj" />
   <Project Path="src/Solace.Db.Playfab/Solace.Db.Playfab.csproj" />
   <Project Path="src/Solace.EventBus.Client/Solace.EventBus.Client.csproj" />
   <Project Path="src/Solace.EventBus.Server/Solace.EventBus.Server.csproj" />
+  <Project Path="src/Solace.Host.AllInOne/Solace.Host.AllInOne.csproj" />
   <Project Path="src/Solace.KillHelper/Solace.KillHelper.csproj" />
   <Project Path="src/Solace.Locator/Solace.Locator.csproj" />
+  <Project Path="src/Solace.Mobile.Android/Solace.Mobile.Android.csproj" />
   <Project Path="src/Solace.ObjectStore.Client/Solace.ObjectStore.Client.csproj" />
   <Project Path="src/Solace.ObjectStore.Server/Solace.ObjectStore.Server.csproj" />
   <Project Path="src/Solace.ServiceDefaults/Solace.ServiceDefaults.csproj" />

@@ -23,7 +23,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
     // todo: configurable
     // todo: optimize
-    private static readonly string[] JavaOptions = ["-Xms256M", "-Xmx1G", "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC", "-XX:G1NewSizePercent=20", "-XX:G1MaxNewSizePercent=30", "-XX:G1HeapRegionSize=4M", "-XX:G1ReservePercent=15", "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:MaxTenuringThreshold=1", "-XX:+PerfDisableSharedMem", "-XX:MaxMetaspaceSize=192M", "-XX:MaxDirectMemorySize=128M", "-Xss256k"];
+    private static readonly string[] DefaultJavaOptions = ["-Xms256M", "-Xmx1G", "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC", "-XX:G1NewSizePercent=20", "-XX:G1MaxNewSizePercent=30", "-XX:G1HeapRegionSize=4M", "-XX:G1ReservePercent=15", "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:MaxTenuringThreshold=1", "-XX:+PerfDisableSharedMem", "-XX:MaxMetaspaceSize=192M", "-XX:MaxDirectMemorySize=128M", "-Xss256k"];
 
     // todo: configurable
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(60);
@@ -33,6 +33,9 @@ internal sealed partial class BuildplateUpdater : IDisposable
     private readonly SemaphoreSlim _convertLock = new(1, 1);
 
     private readonly AbsoluteDirectory _staticDataPath;
+    private readonly string? _configuredTempDirectory;
+    private readonly string? _configuredJavaExe;
+    private readonly string[] _javaOptions;
 
     private readonly ILogger<BuildplateUpdater> _logger;
 
@@ -51,6 +54,12 @@ internal sealed partial class BuildplateUpdater : IDisposable
     public BuildplateUpdater(IConfiguration configuration, ILogger<BuildplateUpdater> logger)
     {
         _staticDataPath = new AbsoluteDirectory(Path.GetFullPath(configuration["StaticDataPath"]!));
+        _configuredTempDirectory = configuration["TempDirectory"];
+        _configuredJavaExe = configuration["JavaExecutable"];
+        var configuredOptions = configuration["JavaOptions"];
+        _javaOptions = string.IsNullOrWhiteSpace(configuredOptions)
+            ? DefaultJavaOptions
+            : configuredOptions.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         _logger = logger;
     }
 
@@ -63,7 +72,9 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
         await ServerUtils.WaitForSetup(_staticDataPath, _logger, cancellationToken);
 
-        var tempDirectory = new RelativeDirectory("tmp").ToAbsolute();
+        var tempDirectory = string.IsNullOrWhiteSpace(_configuredTempDirectory)
+            ? new RelativeDirectory("tmp").ToAbsolute()
+            : new AbsoluteDirectory(Path.GetFullPath(_configuredTempDirectory));
         if (tempDirectory.Exists)
         {
             tempDirectory.Delete(recursive: true);
@@ -128,7 +139,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
         await serverProperties.SaveAsync(serverPropertiesFile, cancellationToken);
 
-        _javaExe = JavaLocator.Locate(_logger);
+        _javaExe = JavaLocator.Locate(_logger, _configuredJavaExe);
 
         CopyFolder(Path.Combine(".fabric", "server"));
         CopyFolder("libraries");
@@ -191,7 +202,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
             var serverProcess = new Process()
             {
-                StartInfo = new ProcessStartInfo(_javaExe, [.. JavaOptions, "-jar", _serverJar.Value, "--nogui"])
+                StartInfo = new ProcessStartInfo(_javaExe, [.. _javaOptions, "-jar", _serverJar.Value, "--nogui"])
                 {
                     KillOnParentExit = true,
                     UseShellExecute = false,

@@ -18,6 +18,7 @@ public sealed partial class DataArchiveService(
     ApplicationDbContext webPortalDb,
     ObjectStoreClient objectStore,
     TimeProvider timeProvider,
+    IConfiguration configuration,
     ILogger<DataArchiveService> logger)
 {
     private const string FormatVersion = "1";
@@ -311,10 +312,18 @@ public sealed partial class DataArchiveService(
         }
     }
 
-    private static async Task RunPostgresToolAsync(string tool, string databaseConnectionString, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    private async Task RunPostgresToolAsync(string tool, string databaseConnectionString, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
+        var toolPath = tool switch
+        {
+            "pg_dump" => configuration["Postgres:PgDumpPath"],
+            "pg_restore" => configuration["Postgres:PgRestorePath"],
+            _ => null,
+        };
+
+        var executable = string.IsNullOrWhiteSpace(toolPath) ? tool : toolPath;
         var connectionString = new NpgsqlConnectionStringBuilder(databaseConnectionString);
-        var startInfo = new ProcessStartInfo(tool,
+        var startInfo = new ProcessStartInfo(executable,
         [
             "--host", connectionString.Host ?? "localhost",
             "--port", connectionString.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -323,7 +332,7 @@ public sealed partial class DataArchiveService(
             .. arguments,
         ])
         {
-            FileName = tool,
+            FileName = executable,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
@@ -331,6 +340,18 @@ public sealed partial class DataArchiveService(
         };
 
         startInfo.Environment["PGPASSWORD"] = connectionString.Password;
+
+        var libraryPath = configuration["Postgres:LibraryPath"];
+        if (!string.IsNullOrWhiteSpace(libraryPath))
+        {
+            startInfo.Environment["LD_LIBRARY_PATH"] = libraryPath;
+        }
+
+        var preload = configuration["Postgres:LdPreload"];
+        if (!string.IsNullOrWhiteSpace(preload))
+        {
+            startInfo.Environment["LD_PRELOAD"] = preload;
+        }
 
         var output = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken);
         if (output.ExitStatus.ExitCode is not 0)

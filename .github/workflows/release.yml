@@ -46,6 +46,8 @@ jobs:
       owner_lower: ${{ steps.meta.outputs.owner_lower }}
       images_matrix: ${{ steps.meta.outputs.images_matrix }}
       should_upload_release: ${{ steps.meta.outputs.should_upload_release }}
+      android_version_code: ${{ steps.meta.outputs.android_version_code }}
+      android_display_version: ${{ steps.meta.outputs.android_display_version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -120,6 +122,10 @@ jobs:
             SEMVER="1.0.0"
           fi
 
+          ANDROID_DISPLAY_VERSION="${TAG#v}"
+          ANDROID_DISPLAY_VERSION="${ANDROID_DISPLAY_VERSION#V}"
+          ANDROID_VERSION_CODE=$(pwsh -NoProfile -File scripts/compute-android-version-code.ps1 -Version "$TAG")
+
           IMAGES_MATRIX=$(jq -c '.' scripts/images.json)
           ARCHITECTURES_KEY=$(printf '%s' "$ARCHITECTURES" | tr ',' '-')
 
@@ -133,9 +139,11 @@ jobs:
             echo "owner_lower=$OWNER_LOWER"
             echo "images_matrix=$IMAGES_MATRIX"
             echo "should_upload_release=$SHOULD_UPLOAD_RELEASE"
+            echo "android_version_code=$ANDROID_VERSION_CODE"
+            echo "android_display_version=$ANDROID_DISPLAY_VERSION"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Release tag: $TAG (semver: $SEMVER, channel: $CHANNEL, image tags: $IMAGE_TAGS, archs: $ARCHITECTURES)"
+          echo "Release tag: $TAG (semver: $SEMVER, android: $ANDROID_DISPLAY_VERSION [$ANDROID_VERSION_CODE], channel: $CHANNEL, image tags: $IMAGE_TAGS, archs: $ARCHITECTURES)"
 
   build-images:
     needs: prepare
@@ -381,8 +389,97 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  build-android-apk:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Install Android workload and build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v bison >/dev/null 2>&1 || ! command -v flex >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y bison flex
+          fi
+          if ! dotnet workload list | grep -q '^android[[:space:]]'; then
+            dotnet workload install android
+          fi
+
+      - name: Build native Android PostgreSQL 18 dependencies
+        shell: pwsh
+        run: |
+          $ndk = if ($env:ANDROID_NDK_LATEST_HOME) { $env:ANDROID_NDK_LATEST_HOME } else { $env:ANDROID_NDK_HOME }
+          ./scripts/build-android-deps.ps1 -Abis arm64-v8a,x86_64 -AndroidNdkHome $ndk
+
+      - name: Stage staticdata and WebPortal assets
+        shell: pwsh
+        run: ./scripts/stage-android-assets.ps1
+
+      - name: Build Android APKs (arm64-v8a and x86_64)
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          ANDROID_VERSION_CODE: ${{ needs.prepare.outputs.android_version_code }}
+          ANDROID_DISPLAY_VERSION: ${{ needs.prepare.outputs.android_display_version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p android-dist
+
+          SIGN_ARGS=()
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
+            SIGN_ARGS+=(
+              -p:AndroidKeyStore=true
+              -p:AndroidSigningKeyStore="$(pwd)/release.keystore"
+              -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
+              -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
+              -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
+            )
+          fi
+
+          for PAIR in "android-arm64:arm64" "android-x64:x86_64"; do
+            RID="${PAIR%%:*}"
+            LABEL="${PAIR##*:}"
+            dotnet build src/Solace.Mobile.Android/Solace.Mobile.Android.csproj \
+              -c Release \
+              -p:AndroidTargetRid="$RID" \
+              -p:ApplicationVersion="$ANDROID_VERSION_CODE" \
+              -p:ApplicationDisplayVersion="$ANDROID_DISPLAY_VERSION" \
+              -p:EmbedAssembliesIntoApk=true \
+              "${SIGN_ARGS[@]}"
+
+            APK_PATH="src/Solace.Mobile.Android/bin/Release/net11.0-android/${RID}/com.github.earth_restored.solace_server-Signed.apk"
+            cp "$APK_PATH" "android-dist/solace-${RELEASE_TAG}-android-${LABEL}.apk"
+          done
+
+          rm -f release.keystore
+          ls -lh android-dist/
+
+      - name: Upload Android APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apks
+          path: android-dist/
+          retention-days: 1
+          if-no-files-found: error
+
   package-and-release:
-    needs: [prepare, build-images, build-cli-and-migrator]
+    needs: [prepare, build-images, build-cli-and-migrator, build-android-apk]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -415,6 +512,12 @@ jobs:
         with:
           pattern: bin-*
           path: cli-bins
+
+      - name: Download Android APKs
+        uses: actions/download-artifact@v7
+        with:
+          name: android-apks
+          path: android-apks
 
       - name: Run aspire publish
         shell: bash
@@ -479,6 +582,10 @@ jobs:
               tar -I 'gzip -9' -cf "dist/solace-${RELEASE_TAG}-${RID}.tar.gz" -C "$STAGE" .
             fi
           done
+
+          if [ -d android-apks ]; then
+            cp android-apks/*.apk dist/
+          fi
 
           (cd dist && sha256sum solace-* > checksums.txt)
           ls -lh dist/

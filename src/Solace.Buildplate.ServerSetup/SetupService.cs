@@ -32,11 +32,13 @@ internal sealed partial class SetupService : IDisposable
 
     // todo: configurable
     // todo: optimize
-    private static readonly string[] JavaOptions = ["-Xms256M", "-Xmx1G", "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC", "-XX:G1NewSizePercent=20", "-XX:G1MaxNewSizePercent=30", "-XX:G1HeapRegionSize=4M", "-XX:G1ReservePercent=15", "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:MaxTenuringThreshold=1", "-XX:+PerfDisableSharedMem", "-XX:MaxMetaspaceSize=192M", "-XX:MaxDirectMemorySize=128M", "-Xss256k"];
+    private static readonly string[] DefaultJavaOptions = ["-Xms256M", "-Xmx1G", "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC", "-XX:G1NewSizePercent=20", "-XX:G1MaxNewSizePercent=30", "-XX:G1HeapRegionSize=4M", "-XX:G1ReservePercent=15", "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:MaxTenuringThreshold=1", "-XX:+PerfDisableSharedMem", "-XX:MaxMetaspaceSize=192M", "-XX:MaxDirectMemorySize=128M", "-Xss256k"];
 
     private readonly HttpClient _httpClient;
     private readonly AbsoluteDirectory _serverDirectory;
     private readonly AbsoluteDirectory _modsDirectory;
+    private readonly string? _configuredJavaExe;
+    private readonly string[] _javaOptions;
     private readonly ILogger<SetupService> _logger;
 
     public SetupService(IConfiguration configuration, ILogger<SetupService> logger)
@@ -48,6 +50,11 @@ internal sealed partial class SetupService : IDisposable
 
         _serverDirectory = new AbsoluteDirectory(Path.Combine(staticDataPath, "server_template_dir"));
         _modsDirectory = _serverDirectory.CreateSubdirectory("mods");
+        _configuredJavaExe = configuration["JavaExecutable"];
+        var configuredOptions = configuration["JavaOptions"];
+        _javaOptions = string.IsNullOrWhiteSpace(configuredOptions)
+            ? DefaultJavaOptions
+            : configuredOptions.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         _logger = logger;
     }
@@ -134,11 +141,11 @@ internal sealed partial class SetupService : IDisposable
                     solaceModFile.MoveTo(_serverDirectory, true);
                 }
 
-                var javaExe = JavaLocator.Locate(_logger);
+                var javaExe = JavaLocator.Locate(_logger, _configuredJavaExe);
 
                 serverProcess = new Process()
                 {
-                    StartInfo = new ProcessStartInfo(javaExe, [.. JavaOptions, "-jar", serverJar.Value, "--nogui"])
+                    StartInfo = new ProcessStartInfo(javaExe, [.. _javaOptions, "-jar", serverJar.Value, "--nogui"])
                     {
                         KillOnParentExit = true,
                         UseShellExecute = false,

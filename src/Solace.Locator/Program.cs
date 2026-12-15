@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 #endif
 using Microsoft.AspNetCore.HttpOverrides;
+using Solace.ServiceDefaults;
 
 namespace Solace.Locator;
 
@@ -33,6 +34,22 @@ internal static class Program
 }
 
 #pragma warning disable MA0048 // File name must match type name
+public static partial class LocatorHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var app = App.BuildApp(args: null, options)
+            ?? throw new InvalidOperationException("Locator failed to initialize due to invalid public endpoint configuration.");
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle("Locator", app);
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
 internal sealed partial class App
 #pragma warning restore MA0048 // File name must match type name
 {
@@ -53,7 +70,17 @@ internal sealed partial class App
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Run(string[] args)
     {
-        var builder = WebApplication.CreateSlimBuilder(args);
+        using var app = BuildApp(args, hostOptions: null);
+        app?.Run();
+    }
+
+    internal static WebApplication? BuildApp(string[]? args, SolaceServiceHostOptions? hostOptions)
+    {
+        var builder = hostOptions is null
+            ? WebApplication.CreateSlimBuilder(args ?? [])
+            : WebApplication.CreateSlimBuilder(hostOptions.CreateWebApplicationOptions(typeof(LocatorHost).Assembly.GetName().Name!, args));
+
+        hostOptions?.ApplyTo(builder);
 
         builder.AddServiceDefaults();
         builder.WebHost.UseKestrelHttpsConfiguration();
@@ -63,9 +90,9 @@ internal sealed partial class App
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default);
         });
 
-        using var app = builder.Build();
+        var app = builder.Build();
 
-        using var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
+        var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
 
         var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
@@ -100,7 +127,8 @@ internal sealed partial class App
             if (!apiServerEndPoint.StartsWith("http://", StringComparison.Ordinal) && !apiServerEndPoint.StartsWith("https://", StringComparison.Ordinal))
             {
                 LogUriMissingProtocol(programLogger, "api-server", apiServerEndPoint);
-                return;
+                app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                return null;
             }
 
             ApiServerEndPoint = apiServerEndPoint;
@@ -120,7 +148,8 @@ internal sealed partial class App
             if (!cdnEndPoint.StartsWith("http://", StringComparison.Ordinal) && !cdnEndPoint.StartsWith("https://", StringComparison.Ordinal))
             {
                 LogUriMissingProtocol(programLogger, "cdn", cdnEndPoint);
-                return;
+                app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                return null;
             }
 
             CdnEndPoint = cdnEndPoint;
@@ -159,7 +188,7 @@ internal sealed partial class App
 
         app.MapDefaultEndpoints();
 
-        app.Run();
+        return app;
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "{Component} public endpoint ({Uri}) is missing protocol, must start with http:// or https://")]

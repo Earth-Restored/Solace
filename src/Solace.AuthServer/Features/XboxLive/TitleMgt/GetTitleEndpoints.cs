@@ -157,7 +157,8 @@ public sealed partial class GetTitleEndpoints(
             return _domainParser;
         }
 
-        var ruleProvider = new LocalFileRuleProvider("public_suffix_list.dat");
+        var pslPath = Path.Combine(AppContext.BaseDirectory, "public_suffix_list.dat");
+        var ruleProvider = new LocalFileRuleProvider(File.Exists(pslPath) ? pslPath : "public_suffix_list.dat");
         await ruleProvider.BuildAsync(cancellationToken: cancellationToken);
 
         return _domainParser = new DomainParser(ruleProvider);

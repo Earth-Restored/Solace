@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Solace.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Solace.ServiceDefaults;
 #if USE_SHARED_LIBS
 using System.Runtime.Loader;
 #endif
@@ -33,6 +34,25 @@ internal static class Program
 #endif
 
         return App.RunAsync(args);
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
+public static partial class TappablesGeneratorHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task<HostedServiceHandle> StartAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (app, eventBusClient, exitCode) = await App.BuildAndInitializeAsync(args: null, options);
+        if (app is null || eventBusClient is null)
+        {
+            throw new InvalidOperationException($"TappablesGenerator failed to initialize (exit code {exitCode}).");
+        }
+
+        await app.StartAsync(cancellationToken);
+        return new HostedServiceHandle("TappablesGenerator", app, onDisposed: () => eventBusClient.DisposeAsync());
     }
 }
 
@@ -65,7 +85,30 @@ internal static partial class App
             };
         }
 
-        var builder = WebApplication.CreateSlimBuilder(args);
+        var (app, eventBusClient, exitCode) = await BuildAndInitializeAsync(args, hostOptions: null);
+        if (app is null || eventBusClient is null)
+        {
+            return exitCode;
+        }
+
+        await using (app)
+        await using (eventBusClient)
+        {
+            await app.RunAsync();
+        }
+
+        return 0;
+    }
+
+    internal static async Task<(WebApplication? App, EventBusClient? EventBus, int ExitCode)> BuildAndInitializeAsync(
+        string[]? args,
+        SolaceServiceHostOptions? hostOptions)
+    {
+        var builder = hostOptions is null
+            ? WebApplication.CreateSlimBuilder(args ?? [])
+            : WebApplication.CreateSlimBuilder(hostOptions.CreateWebApplicationOptions(typeof(TappablesGeneratorHost).Assembly.GetName().Name!, args));
+
+        hostOptions?.ApplyTo(builder);
 
         builder.AddServiceDefaults();
         builder.WebHost.UseKestrelHttpsConfiguration();
@@ -79,10 +122,13 @@ internal static partial class App
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Spawner>());
         builder.Services.AddSingleton<ActiveTiles>();
 
-        using var app = builder.Build();
+        var app = builder.Build();
 
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-        GlobalLoggerFactory.Initialize(loggerFactory);
+        if (hostOptions?.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
 
         var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
@@ -97,8 +143,8 @@ internal static partial class App
         catch (StaticDataException exception)
         {
             LogLoadStaticDataError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 3;
+            await app.DisposeAsync();
+            return (null, null, 3);
         }
 
         LogLoadedStaticData(programLogger);
@@ -115,8 +161,8 @@ internal static partial class App
         catch (Exception exception)
         {
             LogConnectToEventBusError(programLogger, exception);
-            loggerFactory.Dispose();
-            return 4;
+            await app.DisposeAsync();
+            return (null, null, 4);
         }
 
         LogConnectedToEventBus(programLogger);
@@ -132,9 +178,7 @@ internal static partial class App
         spawner.GetActiveTiles = activeTiles.GetActiveTiles;
         await activeTiles.InitializeAsync(eventBusClient);
 
-        await app.RunAsync();
-
-        return 0;
+        return (app, eventBusClient, 0);
     }
 
     internal sealed class StartupDependencies

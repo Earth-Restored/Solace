@@ -4,8 +4,47 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Solace.Common;
+using Solace.ServiceDefaults;
 
 namespace Solace.Buildplate.ServerSetup;
+
+#pragma warning disable MA0048 // File name must match type name
+public static partial class BuildplateServerSetupHost
+#pragma warning restore MA0048 // File name must match type name
+{
+    public static async Task RunAsync(SolaceServiceHostOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid())
+        {
+            throw new PlatformNotSupportedException("Unsupported OS, supported: windows, linux, android");
+        }
+
+        var builder = Host.CreateApplicationBuilder(options.CreateHostApplicationBuilderSettings(typeof(BuildplateServerSetupHost).Assembly.GetName().Name!));
+        options.ApplyTo(builder);
+
+        if (!builder.Configuration.GetValue<bool>("AcceptMinecraftEula", false))
+        {
+            throw new InvalidOperationException("You must accept the Minecraft EULA (set AcceptMinecraftEula to true).");
+        }
+
+        builder.AddServiceDefaults();
+        builder.Services.AddSingleton<SetupService>();
+
+        using var app = builder.Build();
+        var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
+        if (options.LoggerFactory is null)
+        {
+            GlobalLoggerFactory.Initialize(loggerFactory);
+        }
+
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
+        {
+            await app.Services.GetRequiredService<SetupService>().SetupAsync(cancellationToken);
+        }
+    }
+}
 
 internal sealed partial class Program
 {
