@@ -102,7 +102,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(response).IsOk();
     }
 
-    [Test, NotInParallel("profile_rubies")]
+    [Test, NotInParallel("profile_health")]
     public async Task Inventory_Consume_ValidFood_RestoresHealthAndDecrementsCount(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))

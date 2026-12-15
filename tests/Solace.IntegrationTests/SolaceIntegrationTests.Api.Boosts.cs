@@ -220,7 +220,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Test, NotInParallel("boosts")]
+    [Test, NotInParallel(["boosts", "profile_health"])]
     public async Task Boosts_Potion_ExpiresAndIsPrunedAfterDuration(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -519,7 +519,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(activeMinis5.Count).IsEqualTo(0);
     }
 
-    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    [Test, NotInParallel(["boosts", "profile_health"])]
     public async Task Boosts_Effects_EatingBoost_IncreasesFoodHealing(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -609,7 +609,7 @@ public sealed partial class SolaceIntegrationTests
         }
     }
 
-    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    [Test, NotInParallel(["boosts", "profile_health"])]
     public async Task Boosts_Effects_MaxHealthBoost_AllowsHealingAboveBaseMaxAndClampsOnDeactivate(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
