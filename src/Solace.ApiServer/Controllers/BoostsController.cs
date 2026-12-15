@@ -446,7 +446,8 @@ internal sealed partial class BoostsController : SolaceControllerBase
 
         var results = new ResultsEF.Builder();
 
-        await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new BoostMiniActivatedEntryEF(accountId, requestStartedOn, MiniFigIdTranslator.ToGuid(productId)), cancellationToken);
+        var itemId = MiniFigIdTranslator.ToGuid(productId);
+        await ActivityLogUtils.AddEntryAsync(_earthDb, results, accountId, new BoostMiniActivatedEntryEF(accountId, requestStartedOn, itemId), cancellationToken);
 
         await _earthDb.SaveChangesAsync(cancellationToken);
 

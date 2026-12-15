@@ -70,7 +70,7 @@ internal sealed partial class ChallengeService
 
     public async Task<bool> EnsureDailyAndSignInChallengesAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var dailyChanged = await EnsureActiveDailyChallengesAsync(earthDb, profileId, now, results, cancellationToken);
         var signInChanged = await EnsureDailyLoginProgressAsync(earthDb, profileId, now, results, cancellationToken);
         var prunedTokens = await PruneStaleChallengeTokensAsync(earthDb, profileId, now, results, cancellationToken);
@@ -86,7 +86,7 @@ internal sealed partial class ChallengeService
 
     public async Task<bool> GenerateTimedChallengesAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var dailyChanged = await EnsureActiveDailyChallengesAsync(earthDb, profileId, now, results, cancellationToken);
         var prunedTokens = await PruneStaleChallengeTokensAsync(earthDb, profileId, now, results, cancellationToken);
 
@@ -567,7 +567,7 @@ internal sealed partial class ChallengeService
     private async Task<bool> AppendAssignmentChallengeRecordsAsync(EarthDbContext earthDb, Guid profileId, Dictionary<Guid, ChallengeRecord> challengeRecords, ResultsEF.Builder results, CancellationToken cancellationToken)
     {
         var anyUpdated = await EnsureDailyAndSignInChallengesAsync(earthDb, profileId, results, cancellationToken);
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
 
         var assignments = await earthDb.PlayerChallengeAssignments
             .AsNoTracking()
