@@ -75,6 +75,10 @@ public sealed class SolaceAllInOneOptions
     public string FabricJarName { get; set; } = "server-{{version}}.jar";
     public string ConnectorPluginJarName { get; set; } = "buildplate-connector-plugin-{{version}}-SNAPSHOT-jar-with-dependencies.jar";
 
+    // Challenges
+    public bool ResetDailyLoginStreakOnMissedDay { get; set; } = true;
+    public double TappableChallengeDropChance { get; set; } = 0.2;
+
     // TileRenderer & WebPortal
     public string TileJsonUrl { get; set; } = "https://tiles.openfreemap.org/planet";
     public string? TileDatabaseConnectionString { get; set; }

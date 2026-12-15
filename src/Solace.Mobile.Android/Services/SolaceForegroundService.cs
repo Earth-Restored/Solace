@@ -171,6 +171,8 @@ public sealed class SolaceForegroundService : Service
                 EnableBuildplates = enableBuildplates,
                 EnableBuildplateUpdater = false,
                 AcceptMinecraftEula = settings.AcceptMinecraftEula,
+                ResetDailyLoginStreakOnMissedDay = settings.ResetDailyLoginStreakOnMissedDay,
+                TappableChallengeDropChance = settings.TappableChallengeDropChance,
                 JavaExecutable = hasJava ? JavaRuntimeManager.GetLauncherPath(nativeLibDir) : null,
                 SetupJavaOptions = JavaRuntimeManager.SetupJavaOptions,
                 UpdaterJavaOptions = JavaRuntimeManager.UpdaterJavaOptions,

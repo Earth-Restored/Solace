@@ -243,6 +243,8 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
                             ["StaticDataPath"] = staticDataPath,
                             ["FixUpBuildplatesOnImport"] = _options.FixUpBuildplatesOnImport.ToString(),
                             ["Authentication:LocalLoginOnly"] = _options.LocalLoginOnly.ToString(),
+                            ["Challenges:ResetDailyLoginStreakOnMissedDay"] = _options.ResetDailyLoginStreakOnMissedDay.ToString(),
+                            ["Challenges:TappableChallengeDropChance"] = _options.TappableChallengeDropChance.ToString(CultureInfo.InvariantCulture),
                             ["services:event-bus:http:0"] = eventBusUrl,
                             ["services:object-store:http:0"] = objectStoreUrl,
                         },

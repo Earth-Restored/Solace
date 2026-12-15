@@ -12,6 +12,8 @@ public sealed class MobileSettings
     public bool AcceptMinecraftEula { get; set; }
     public bool EnableBuildplates { get; set; }
     public int BuildplateMaxMemoryMb { get; set; } = JavaRuntimeManager.DefaultBuildplateMaxMemoryMb;
+    public bool ResetDailyLoginStreakOnMissedDay { get; set; } = true;
+    public double TappableChallengeDropChance { get; set; } = 0.2;
     public bool OnboardingCompleted { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter<UpdateChannel>))]
