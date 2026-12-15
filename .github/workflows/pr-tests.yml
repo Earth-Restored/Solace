@@ -20,6 +20,12 @@ jobs:
           dotnet-version: '11.0.x'
           dotnet-quality: 'preview'
 
+      - name: Install Android workload
+        run: |
+          if ! dotnet workload list | grep -q '^android[[:space:]]'; then
+            dotnet workload install android
+          fi
+
       - name: Restore dependencies
         run: dotnet restore
 
