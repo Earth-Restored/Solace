@@ -102,6 +102,22 @@ public sealed partial class MainView : UserControl
             <= 1536 => 2,
             _ => 3,
         };
+        RefreshResourcePackStatus();
+    }
+
+    private void RefreshResourcePackStatus()
+    {
+        if (string.IsNullOrEmpty(_filesDir))
+        {
+            return;
+        }
+
+        GenoaPackStatusText.Text = ResourcePackImporter.IsGenoaPackImported(_filesDir)
+            ? "Genoa resource pack: Imported"
+            : "Genoa resource pack: Default stub";
+        MinecraftAssetsStatusText.Text = ResourcePackImporter.AreMinecraftAssetsImported(_filesDir)
+            ? "Minecraft 1.20.5 textures: Imported"
+            : "Minecraft 1.20.5 textures: Not imported";
     }
 
     private void ShowPanel(Control activePanel)
@@ -295,6 +311,108 @@ public sealed partial class MainView : UserControl
             _ => 1536,
         };
         MobileSettingsStore.Save(_filesDir, _settings);
+    }
+
+    private async void OnImportGenoaPackClick(object? sender, RoutedEventArgs e)
+    {
+        var activity = MainActivity.Current;
+        if (activity is null || string.IsNullOrEmpty(_filesDir))
+        {
+            return;
+        }
+
+        ImportGenoaPackButton.IsEnabled = false;
+        ImportMinecraftJarButton.IsEnabled = false;
+        ResourcePackStatusText.IsVisible = true;
+        ResourcePackStatusText.Text = "Select vanilla Genoa resource pack...";
+
+        string? pickedFile = null;
+        try
+        {
+            pickedFile = await activity.PickGenoaPackAsync();
+            if (string.IsNullOrEmpty(pickedFile))
+            {
+                ResourcePackStatusText.Text = "Import cancelled.";
+                return;
+            }
+
+            ResourcePackStatusText.Text = "Importing Genoa resource pack...";
+            await Task.Run(() => ResourcePackImporter.ImportGenoaPackAsync(pickedFile, _filesDir, CancellationToken.None));
+            RefreshResourcePackStatus();
+            ResourcePackStatusText.Text = "Genoa resource pack imported. Restart the server if it is currently running.";
+        }
+        catch (Exception exception)
+        {
+            SolaceServerController.Instance.AppendLog($"[ERR] Genoa pack import failed: {exception.Message}");
+            ResourcePackStatusText.Text = $"Genoa pack import failed: {exception.Message}";
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(pickedFile))
+            {
+                try
+                {
+                    File.Delete(pickedFile);
+                }
+                catch
+                {
+                }
+            }
+
+            ImportGenoaPackButton.IsEnabled = true;
+            ImportMinecraftJarButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnImportMinecraftJarClick(object? sender, RoutedEventArgs e)
+    {
+        var activity = MainActivity.Current;
+        if (activity is null || string.IsNullOrEmpty(_filesDir))
+        {
+            return;
+        }
+
+        ImportGenoaPackButton.IsEnabled = false;
+        ImportMinecraftJarButton.IsEnabled = false;
+        ResourcePackStatusText.IsVisible = true;
+        ResourcePackStatusText.Text = "Select Minecraft 1.20.5 client .jar...";
+
+        string? pickedFile = null;
+        try
+        {
+            pickedFile = await activity.PickMinecraftJarAsync();
+            if (string.IsNullOrEmpty(pickedFile))
+            {
+                ResourcePackStatusText.Text = "Import cancelled.";
+                return;
+            }
+
+            ResourcePackStatusText.Text = "Extracting Minecraft 1.20.5 textures (this may take a moment)...";
+            var count = await Task.Run(() => ResourcePackImporter.ImportMinecraftJarAsync(pickedFile, _filesDir, CancellationToken.None));
+            RefreshResourcePackStatus();
+            ResourcePackStatusText.Text = $"Imported {count} Minecraft 1.20.5 asset files.";
+        }
+        catch (Exception exception)
+        {
+            SolaceServerController.Instance.AppendLog($"[ERR] Minecraft .jar import failed: {exception.Message}");
+            ResourcePackStatusText.Text = $"Minecraft .jar import failed: {exception.Message}";
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(pickedFile))
+            {
+                try
+                {
+                    File.Delete(pickedFile);
+                }
+                catch
+                {
+                }
+            }
+
+            ImportGenoaPackButton.IsEnabled = true;
+            ImportMinecraftJarButton.IsEnabled = true;
+        }
     }
 
     private async void OnCheckUpdatesClick(object? sender, RoutedEventArgs e)

@@ -141,6 +141,18 @@
           </Border>
 
           <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Resource Packs (Optional)" FontWeight="SemiBold" />
+              <TextBlock Text="Import the vanilla Genoa resource pack for unpatched clients, or the Minecraft 1.20.5 client .jar for 3D buildplate preview textures in the WebPortal." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+              <TextBlock x:Name="GenoaPackStatusText" Text="Genoa resource pack: Default stub" FontSize="12" Opacity="0.75" />
+              <Button x:Name="ImportGenoaPackButton" Content="Import Genoa Resource Pack (.zip)" Click="OnImportGenoaPackClick" HorizontalAlignment="Left" />
+              <TextBlock x:Name="MinecraftAssetsStatusText" Text="Minecraft 1.20.5 textures: Not imported" FontSize="12" Opacity="0.75" />
+              <Button x:Name="ImportMinecraftJarButton" Content="Import Minecraft 1.20.5 Client (.jar)" Click="OnImportMinecraftJarClick" HorizontalAlignment="Left" />
+              <TextBlock x:Name="ResourcePackStatusText" IsVisible="False" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border BorderBrush="#333" BorderThickness="1" CornerRadius="10" Padding="14">
             <StackPanel Spacing="8">
               <TextBlock Text="Background Execution" FontWeight="SemiBold" />
               <TextBlock Text="Grant notification and unrestricted battery permissions so Android does not suspend the server." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />

@@ -17,12 +17,13 @@ namespace Solace.Mobile.Android;
 public sealed class MainActivity : AvaloniaMainActivity
 {
     private const int RequestNotificationPermissionCode = 2001;
-    private const int RequestBackupZipCode = 2002;
+    private const int RequestFilePickCode = 2002;
     private static readonly string[] BackupMimeTypes = ["application/zip", "application/octet-stream"];
 
     public static MainActivity? Current { get; private set; }
 
-    private TaskCompletionSource<string?>? _backupZipPickTcs;
+    private TaskCompletionSource<string?>? _filePickTcs;
+    private string _filePickExtension = ".zip";
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -146,30 +147,44 @@ public sealed class MainActivity : AvaloniaMainActivity
     }
 
     public Task<string?> PickBackupZipAsync()
+        => PickFileAsync("application/zip", BackupMimeTypes, ".zip");
+
+    public Task<string?> PickGenoaPackAsync()
+        => PickFileAsync("*/*", null, ".zip");
+
+    public Task<string?> PickMinecraftJarAsync()
+        => PickFileAsync("*/*", null, ".jar");
+
+    private Task<string?> PickFileAsync(string mimeType, string[]? extraMimeTypes, string extension)
     {
-        _backupZipPickTcs?.TrySetCanceled();
-        _backupZipPickTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _filePickTcs?.TrySetCanceled();
+        _filePickTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _filePickExtension = extension;
 
         var intent = new Intent(Intent.ActionOpenDocument);
         intent.AddCategory(Intent.CategoryOpenable);
-        intent.SetType("application/zip");
-        intent.PutExtra(Intent.ExtraMimeTypes, BackupMimeTypes);
-        StartActivityForResult(intent, RequestBackupZipCode);
+        intent.SetType(mimeType);
+        if (extraMimeTypes is { Length: > 0 })
+        {
+            intent.PutExtra(Intent.ExtraMimeTypes, extraMimeTypes);
+        }
 
-        return _backupZipPickTcs.Task;
+        StartActivityForResult(intent, RequestFilePickCode);
+        return _filePickTcs.Task;
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
 
-        if (requestCode != RequestBackupZipCode)
+        if (requestCode != RequestFilePickCode)
         {
             return;
         }
 
-        var tokenSource = _backupZipPickTcs;
-        _backupZipPickTcs = null;
+        var tokenSource = _filePickTcs;
+        var extension = _filePickExtension;
+        _filePickTcs = null;
         if (tokenSource is null)
         {
             return;
@@ -185,7 +200,7 @@ public sealed class MainActivity : AvaloniaMainActivity
         {
             var uri = data.Data;
             var cacheDir = CacheDir?.AbsolutePath ?? FilesDir?.AbsolutePath ?? Path.GetTempPath();
-            var targetZip = Path.Combine(cacheDir, $"import-v0-{Guid.NewGuid():N}.zip");
+            var targetPath = Path.Combine(cacheDir, $"import-{Guid.NewGuid():N}{extension}");
             using var input = ContentResolver?.OpenInputStream(uri);
             if (input is null)
             {
@@ -193,9 +208,9 @@ public sealed class MainActivity : AvaloniaMainActivity
                 return;
             }
 
-            using var output = File.Create(targetZip);
+            using var output = File.Create(targetPath);
             input.CopyTo(output);
-            tokenSource.TrySetResult(targetZip);
+            tokenSource.TrySetResult(targetPath);
         }
         catch (Exception exception)
         {

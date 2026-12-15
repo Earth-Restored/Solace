@@ -64,8 +64,17 @@ public static class AndroidAssetExtractor
         if (assetList.Contains("staticdata.tar.gz"))
         {
             var staticDataDir = Path.Combine(filesDir, "staticdata");
+            var preserveGenoa = ResourcePackImporter.IsGenoaPackImported(filesDir);
             log("Extracting staticdata (first launch only)...");
-            await ExtractTarGzAssetAsync(assets, "staticdata.tar.gz", staticDataDir, cleanFirst: false, cancellationToken);
+            await ExtractTarGzAssetAsync(
+                assets,
+                "staticdata.tar.gz",
+                staticDataDir,
+                cleanFirst: false,
+                cancellationToken,
+                skipPredicate: preserveGenoa
+                    ? static relativeName => string.Equals(relativeName, ResourcePackImporter.GenoaPackRelativePath, StringComparison.Ordinal)
+                    : null);
         }
 
         if (assetList.Contains("webportal-wwwroot.tar.gz"))
@@ -121,7 +130,13 @@ public static class AndroidAssetExtractor
         return "dev-1";
     }
 
-    private static async Task ExtractTarGzAssetAsync(AssetManager assets, string assetName, string destinationDir, bool cleanFirst, CancellationToken cancellationToken)
+    private static async Task ExtractTarGzAssetAsync(
+        AssetManager assets,
+        string assetName,
+        string destinationDir,
+        bool cleanFirst,
+        CancellationToken cancellationToken,
+        Func<string, bool>? skipPredicate = null)
     {
         if (cleanFirst && Directory.Exists(destinationDir))
         {
@@ -141,6 +156,11 @@ public static class AndroidAssetExtractor
 
             var relativeName = entry.Name.TrimStart('.', '/');
             if (string.IsNullOrEmpty(relativeName))
+            {
+                continue;
+            }
+
+            if (skipPredicate is not null && skipPredicate(relativeName))
             {
                 continue;
             }

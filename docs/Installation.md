@@ -37,6 +37,21 @@
 > [!TIP]
 > **Custom Docker Compose overrides:** Put your own Compose customizations (such as memory/CPU limits) in `docker-compose.override.yaml` - `solace setup` writes its generated ports to `docker-compose.solace.yaml` and automatically loads `docker-compose.override.yaml` without ever overwriting it.
 
+## Android Server App (Local Hosting)
+
+You can host Solace directly on an Android phone (Android 10+, no Docker or Termux required) for local play on the same device:
+
+1. Download `solace-<version>-android-arm64.apk` (or `android-x86_64.apk` for emulators) from [Releases](https://github.com/Earth-Restored/Solace/releases) and install it.
+2. Open **Solace Server** and complete initial setup:
+   * Set (or auto-generate) your admin password.
+   * Accept the Minecraft EULA and optionally enable Buildplates.
+   * Grant **Allow Background** (notifications + unrestricted battery) so Android does not suspend the server while you play.
+3. Tap **Start Server**. Once running, tap **Open WebPortal** to open `http://127.0.0.1:5000` (signed in automatically as `admin@solace.com`).
+4. *(Optional)* Open **⋮ --> Settings** to:
+   * Import the vanilla Genoa resource pack `.zip` or Minecraft 1.20.5 client `.jar` (for 3D buildplate preview textures in WebPortal).
+   * Adjust the Buildplate server RAM limit, check for in-app updates, or import a `< 1.0.0` backup (see [MigratePre1.0.0.md](MigratePre1.0.0.md)).
+5. View your admin password and localhost endpoints anytime under **⋮ --> Info**.
+
 ## Client Setup
 
 1. Download the [Minecraft Earth Patcher](https://github.com/Earth-Restored/Minecraft_Earth_Patcher/releases)
