@@ -16,6 +16,7 @@ internal sealed partial class ChallengeService : IDisposable
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticDataProvider _staticData;
     private readonly TimeProvider _timeProvider;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<ChallengeService> _logger;
 
     private List<ChallengeDefinitionEF>? _cachedJournalChallenges;
@@ -27,12 +28,14 @@ internal sealed partial class ChallengeService : IDisposable
         ObjectStoreClient objectStore,
         StaticDataProvider staticData,
         TimeProvider timeProvider,
+        IConfiguration configuration,
         ILogger<ChallengeService> logger)
     {
         _seasonService = seasonService;
         _objectStore = objectStore;
         _staticData = staticData;
         _timeProvider = timeProvider;
+        _configuration = configuration;
         _logger = logger;
     }
 
@@ -50,20 +53,37 @@ internal sealed partial class ChallengeService : IDisposable
                 return Task.CompletedTask;
             });
 
-    private Task HandleEvent(SubscriberEvent ev, CancellationToken cancellationToken)
+    private Task HandleEvent(SubscriberEvent ev, CancellationToken cancellationToken = default)
     {
         if (ev.Type is "challenges_data_updated")
         {
             LogChallengesDataUpdated(_logger);
             _cachedJournalChallenges = null;
+            InvalidateAssignmentDefinitionCaches();
         }
 
         return Task.CompletedTask;
     }
 
-    private async Task<List<ChallengeDefinitionEF>> GetJournalChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+    private Task<List<ChallengeDefinitionEF>> GetJournalChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
+        => GetOrLoadCachedDefinitionsAsync(
+            () => _cachedJournalChallenges,
+            value => _cachedJournalChallenges = value,
+            ct => earthDb.Challenges
+                .AsNoTracking()
+                .Where(challenge => challenge.Type == ChallengeTypeEF.Journal && challenge.IsEnabled)
+                .OrderBy(challenge => challenge.Order)
+                .ThenBy(challenge => challenge.Id)
+                .ToListAsync(ct),
+            cancellationToken);
+
+    private async Task<List<ChallengeDefinitionEF>> GetOrLoadCachedDefinitionsAsync(
+        Func<List<ChallengeDefinitionEF>?> getter,
+        Action<List<ChallengeDefinitionEF>> setter,
+        Func<CancellationToken, Task<List<ChallengeDefinitionEF>>> loader,
+        CancellationToken cancellationToken)
     {
-        var cached = _cachedJournalChallenges;
+        var cached = getter();
         if (cached is not null)
         {
             return cached;
@@ -72,26 +92,26 @@ internal sealed partial class ChallengeService : IDisposable
         await _cacheLock.WaitAsync(cancellationToken);
         try
         {
-            if (_cachedJournalChallenges is not null)
+            cached = getter();
+            if (cached is not null)
             {
-                return _cachedJournalChallenges;
+                return cached;
             }
 
-            var journalChallenges = await earthDb.Challenges
-                .AsNoTracking()
-                .Where(challenge => challenge.Type == ChallengeTypeEF.Journal && challenge.IsEnabled)
-                .OrderBy(challenge => challenge.Order)
-                .ThenBy(challenge => challenge.Id)
-                .ToListAsync(cancellationToken);
-
-            _cachedJournalChallenges = journalChallenges;
-            return journalChallenges;
+            var loaded = await loader(cancellationToken);
+            setter(loaded);
+            return loaded;
         }
         finally
         {
             _cacheLock.Release();
         }
     }
+
+    internal static int ComputePercentComplete(int currentCount, int totalThreshold, int zeroThresholdFallback = 0)
+        => totalThreshold > 0
+            ? int.Clamp(currentCount * 100 / totalThreshold, 0, 100)
+            : zeroThresholdFallback;
 
     public async Task<(ChallengesResponse Response, bool HasUpdates)> GetChallengesResponseAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
@@ -102,6 +122,13 @@ internal sealed partial class ChallengeService : IDisposable
         var journalUpdated = await AppendJournalChallengeRecordsAsync(earthDb, profileId, challengeRecords, seasonUnlockedJournalItems, results, cancellationToken);
 
         if (journalUpdated)
+        {
+            hasUpdates = true;
+        }
+
+        var assignmentsUpdated = await AppendAssignmentChallengeRecordsAsync(earthDb, profileId, challengeRecords, results, cancellationToken);
+
+        if (assignmentsUpdated)
         {
             hasUpdates = true;
         }
@@ -121,14 +148,17 @@ internal sealed partial class ChallengeService : IDisposable
         return success;
     }
 
-    public async Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+    public Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+        => TrackObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amount, contextMetadata: null, results, cancellationToken);
+
+    public async Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, string? contextMetadata, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
         if (amount <= 0)
         {
             return;
         }
 
-        await TrackObjectiveProgressCoreAsync(earthDb, profileId, objectiveType, targetId is { } id ? [id] : [], amount, results, cancellationToken);
+        await TrackObjectiveProgressCoreAsync(earthDb, profileId, objectiveType, targetId is { } id ? [id] : [], amount, contextMetadata, results, cancellationToken);
     }
 
     public async Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, IReadOnlyCollection<Guid> targetIds, ResultsEF.Builder results, CancellationToken cancellationToken = default)
@@ -138,10 +168,10 @@ internal sealed partial class ChallengeService : IDisposable
             return;
         }
 
-        await TrackObjectiveProgressCoreAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget: 1, results, cancellationToken);
+        await TrackObjectiveProgressCoreAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget: 1, contextMetadata: null, results, cancellationToken);
     }
 
-    private async Task TrackObjectiveProgressCoreAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, IReadOnlyCollection<Guid> targetIds, int amountPerTarget, ResultsEF.Builder results, CancellationToken cancellationToken)
+    private async Task TrackObjectiveProgressCoreAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, IReadOnlyCollection<Guid> targetIds, int amountPerTarget, string? contextMetadata, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
         var now = _timeProvider.GetUtcNow();
         var seasonUpdated = false;
@@ -149,7 +179,7 @@ internal sealed partial class ChallengeService : IDisposable
 
         if (targetIds.Count is 0)
         {
-            var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, null, amountPerTarget, results, now, cancellationToken);
+            var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, null, amountPerTarget, contextMetadata, results, now, cancellationToken);
 
             seasonUpdated = updated;
             unlockedJournalItems.AddRange(rewardUnlocks);
@@ -158,7 +188,7 @@ internal sealed partial class ChallengeService : IDisposable
         {
             foreach (var targetId in targetIds)
             {
-                var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amountPerTarget, results, now, cancellationToken);
+                var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amountPerTarget, contextMetadata, results, now, cancellationToken);
 
                 if (updated)
                 {
@@ -169,6 +199,8 @@ internal sealed partial class ChallengeService : IDisposable
             }
         }
 
+        var assignmentsUpdated = await TrackAssignmentObjectiveProgressAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget, contextMetadata, now, cancellationToken);
+
         if (objectiveType is ObjectiveTypeEF.JournalItemUnlocked && targetIds.Count > 0)
         {
             unlockedJournalItems.AddRange(targetIds);
@@ -178,9 +210,16 @@ internal sealed partial class ChallengeService : IDisposable
         if (unlockedJournalItems.Count > 0)
         {
             journalUpdated = await ProcessJournalItemUnlocksAsync(earthDb, profileId, unlockedJournalItems, results, now, cancellationToken);
+
+            // If rewards unlocked new journal items (and we weren't already tracking JournalItemUnlocked), also update Daily/Tappable JournalItemUnlocked challenges
+            if (objectiveType is not ObjectiveTypeEF.JournalItemUnlocked
+                && await TrackAssignmentObjectiveProgressAsync(earthDb, profileId, ObjectiveTypeEF.JournalItemUnlocked, unlockedJournalItems, amountPerTarget: 1, contextMetadata: null, now, cancellationToken))
+            {
+                assignmentsUpdated = true;
+            }
         }
 
-        if (seasonUpdated || journalUpdated)
+        if (seasonUpdated || journalUpdated || assignmentsUpdated)
         {
             results.Challenges();
             results.Tokens();
@@ -188,7 +227,7 @@ internal sealed partial class ChallengeService : IDisposable
         }
     }
 
-    private async Task<bool> AppendJournalChallengeRecordsAsync(EarthDbContext earthDb, Guid profileId, Dictionary<Guid, ChallengeRecord> challengeRecords, IReadOnlyCollection<Guid> newlyUnlockedItems, ResultsEF.Builder results, CancellationToken cancellationToken)
+    private async Task<bool> AppendJournalChallengeRecordsAsync(EarthDbContext earthDb, Guid profileId, Dictionary<Guid, ChallengeRecord> challengeRecords, IReadOnlyCollection<Guid> newlyUnlockedItems, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
         var journalChallenges = await GetJournalChallengesAsync(earthDb, cancellationToken);
         if (journalChallenges.Count is 0)
@@ -249,9 +288,6 @@ internal sealed partial class ChallengeService : IDisposable
             var state = EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
             var currentCount = progress?.CurrentCount ?? 0;
             var isComplete = state is ChallengeStateEF.Completed;
-            var percentComplete = challenge.TotalThreshold > 0
-                ? int.Clamp(currentCount * 100 / challenge.TotalThreshold, 0, 100)
-                : 0;
 
             var groupId = challenge.ObjectiveTarget
                 ?? _staticData.Catalog.ItemJournalGroupsCatalog.GetGroupId(challenge.CategoryKey)
@@ -269,7 +305,7 @@ internal sealed partial class ChallengeService : IDisposable
                 null,
                 ChallengeState.FromDb(state),
                 isComplete,
-                percentComplete,
+                ComputePercentComplete(currentCount, challenge.TotalThreshold),
                 currentCount,
                 challenge.TotalThreshold,
                 [.. challenge.PrerequisiteIds.Select(id => id.ToString())],
@@ -282,7 +318,7 @@ internal sealed partial class ChallengeService : IDisposable
         return anyUpdated;
     }
 
-    private async Task<bool> ProcessJournalItemUnlocksAsync(EarthDbContext earthDb, Guid profileId, IReadOnlyCollection<Guid> initialUnlockedItemIds, ResultsEF.Builder results, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<bool> ProcessJournalItemUnlocksAsync(EarthDbContext earthDb, Guid profileId, IReadOnlyCollection<Guid> initialUnlockedItemIds, ResultsEF.Builder results, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         var journalChallenges = await GetJournalChallengesAsync(earthDb, cancellationToken);
         if (journalChallenges.Count is 0)
@@ -362,7 +398,7 @@ internal sealed partial class ChallengeService : IDisposable
         return groups;
     }
 
-    private static async Task<HashSet<Guid>> GetPlayerDiscoveredItemIdsAsync(EarthDbContext earthDb, Guid profileId, IReadOnlyCollection<Guid> extraItemIds, CancellationToken cancellationToken)
+    private static async Task<HashSet<Guid>> GetPlayerDiscoveredItemIdsAsync(EarthDbContext earthDb, Guid profileId, IReadOnlyCollection<Guid> extraItemIds, CancellationToken cancellationToken = default)
     {
         var dbItemIds = await earthDb.JournalEntries
             .AsNoTracking()
@@ -388,7 +424,7 @@ internal sealed partial class ChallengeService : IDisposable
         return discovered;
     }
 
-    private async Task<bool> SyncJournalChallengesCoreAsync(EarthDbContext earthDb, Guid profileId, IReadOnlyList<ChallengeDefinitionEF> challengesToEvaluate, Dictionary<Guid, PlayerChallengeProgressEF> progressByChallengeId, Dictionary<Guid, ChallengeDefinitionEF> allChallengeDefs, HashSet<Guid> discoveredItemIds, ResultsEF.Builder results, DateTimeOffset now, List<Guid> newlyUnlockedJournalItems, CancellationToken cancellationToken)
+    private async Task<bool> SyncJournalChallengesCoreAsync(EarthDbContext earthDb, Guid profileId, IReadOnlyList<ChallengeDefinitionEF> challengesToEvaluate, Dictionary<Guid, PlayerChallengeProgressEF> progressByChallengeId, Dictionary<Guid, ChallengeDefinitionEF> allChallengeDefs, HashSet<Guid> discoveredItemIds, ResultsEF.Builder results, DateTimeOffset now, List<Guid> newlyUnlockedJournalItems, CancellationToken cancellationToken = default)
     {
         var anyUpdated = false;
 
@@ -461,14 +497,14 @@ internal sealed partial class ChallengeService : IDisposable
             }
             else
             {
-                await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, existing.CurrentCount, challenge.TotalThreshold, ChallengeCategoryEF.Journal, cancellationToken);
+                await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, existing.CurrentCount, challenge.TotalThreshold, ChallengeCategoryEF.Journal, referenceId: null, cancellationToken);
             }
         }
 
         return anyUpdated;
     }
 
-    internal static async Task CompleteChallengeCoreAsync(EarthDbContext earthDb, Guid profileId, ChallengeDefinitionEF challenge, int previousCount, int currentCount, ChallengeCategoryEF category, ChallengeDurationEF duration, DateTimeOffset? expirationTime, bool? isFinalSeasonChallenge, ResultsEF.Builder results, DateTimeOffset now, ObjectStoreClient objectStore, StaticDataProvider staticData, List<Guid> newlyUnlockedJournalItems, CancellationToken cancellationToken)
+    internal static async Task CompleteChallengeCoreAsync(EarthDbContext earthDb, Guid profileId, ChallengeDefinitionEF challenge, int previousCount, int currentCount, ChallengeCategoryEF category, ChallengeDurationEF duration, DateTimeOffset? expirationTime, bool? isFinalSeasonChallenge, ResultsEF.Builder results, DateTimeOffset now, ObjectStoreClient objectStore, StaticDataProvider staticData, List<Guid> newlyUnlockedJournalItems, CancellationToken cancellationToken = default)
     {
         var rewards = Rewards.FromDBRewardsModel(challenge.Rewards);
         await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, profileId, now, staticData, challengeService: null, newlyUnlockedJournalItemsCollector: newlyUnlockedJournalItems, cancellationToken: cancellationToken);
@@ -479,20 +515,12 @@ internal sealed partial class ChallengeService : IDisposable
 
         await ActivityLogUtils.AddEntryAsync(earthDb, results, profileId, activityLogEntry, cancellationToken);
 
-        await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, currentCount, challenge.TotalThreshold, category, cancellationToken);
+        await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, currentCount, challenge.TotalThreshold, category, referenceId: null, cancellationToken);
 
         earthDb.Tokens.Add(new ChallengeCompleteTokenEF(profileId, challenge.Id, expirationTime));
     }
 
-    internal static async Task UpsertChallengeProgressTokenAsync(
-        EarthDbContext earthDb,
-        Guid profileId,
-        Guid challengeId,
-        int previousCount,
-        int currentCount,
-        int totalThreshold,
-        ChallengeCategoryEF category,
-        CancellationToken cancellationToken)
+    internal static async Task UpsertChallengeProgressTokenAsync(EarthDbContext earthDb, Guid profileId, Guid challengeId, int previousCount, int currentCount, int totalThreshold, ChallengeCategoryEF category, Guid? referenceId, CancellationToken cancellationToken = default)
     {
         var existingTokens = await earthDb.Tokens
             .OfType<ChallengeProgressTokenEF>()
@@ -507,7 +535,7 @@ internal sealed partial class ChallengeService : IDisposable
             earthDb.Tokens.RemoveRange(existingTokens);
         }
 
-        earthDb.Tokens.Add(new ChallengeProgressTokenEF(profileId, challengeId, effectivePreviousCount, currentCount, totalThreshold, category));
+        earthDb.Tokens.Add(new ChallengeProgressTokenEF(profileId, challengeId, effectivePreviousCount, currentCount, totalThreshold, category, referenceId));
     }
 
     internal static ChallengeStateEF EvaluateChallengeState(ChallengeDefinitionEF challenge, Dictionary<Guid, PlayerChallengeProgressEF> progressByChallengeId, Dictionary<Guid, ChallengeDefinitionEF> allChallenges)

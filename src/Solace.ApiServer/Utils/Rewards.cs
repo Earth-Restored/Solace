@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Solace.ApiServer.Services;
+using Solace.ApiServer.Types.Common;
 using Solace.BuildplateImporter;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
@@ -18,7 +19,7 @@ internal sealed class Rewards
     private int? _level;
     private readonly Dictionary<Guid, int> _items = [];
     private readonly HashSet<Guid> _buildplates = [];
-    private readonly HashSet<Guid> _challenges = [];
+    private readonly List<Db.Earth.Models.Common.RewardChallengeEntry> _challenges = [];
     private readonly HashSet<Guid> _personaItems = [];
 
     public Rewards()
@@ -52,9 +53,13 @@ internal sealed class Rewards
         return this;
     }
 
-    public Rewards AddChallenge(Guid id)
+    public Rewards AddChallenge(Guid challengeId, Types.Common.Rarity rarity = Types.Common.Rarity.COMMON, Guid? challengeToRemoveId = null)
     {
-        _challenges.Add(id);
+        if (!_challenges.Any(existing => existing.ChallengeId == challengeId))
+        {
+            _challenges.Add(new Db.Earth.Models.Common.RewardChallengeEntry(challengeId, rarity.ToDb(), challengeToRemoveId));
+        }
+
         return this;
     }
 
@@ -198,7 +203,7 @@ internal sealed class Rewards
             _level,
             [.. _items.Select(item => new Types.Common.RewardsItem(item.Key, item.Value))],
             [.. _buildplates],
-            [.. _challenges.Select(challenge => new Types.Common.RewardsChallenge(challenge))],
+            [.. _challenges.Select(challenge => new Types.Common.RewardsChallenge(Types.Common.Rarity.FromDb(challenge.Rarity), challenge.ChallengeId, challenge.ChallengeToRemoveId))],
             [.. _personaItems],
             []
         );
@@ -223,9 +228,9 @@ internal sealed class Rewards
             rewards.AddBuildplate(id);
         }
 
-        foreach (var id in rewardsModel.Challenges)
+        foreach (var entry in rewardsModel.Challenges)
         {
-            rewards.AddChallenge(id);
+            rewards.AddChallenge(entry.ChallengeId, Types.Common.Rarity.FromDb(entry.Rarity), entry.ChallengeToRemoveId);
         }
 
         foreach (var id in rewardsModel.PersonaItems)
@@ -243,7 +248,7 @@ internal sealed class Rewards
             _level,
             _items.ToDictionary(item => item.Key, item => item.Value),
             [.. _buildplates],
-            [.. _challenges],
+            [.. _challenges.Select(entry => entry.DeepCopy())],
             [.. _personaItems]
         );
 }

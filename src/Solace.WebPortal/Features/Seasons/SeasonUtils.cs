@@ -312,6 +312,10 @@ internal static class SeasonUtils
             ChallengeObjectiveTypeDto.DefeatMob => ObjectiveTypeEF.DefeatMob,
             ChallengeObjectiveTypeDto.SeasonCapstone => ObjectiveTypeEF.SeasonCapstone,
             ChallengeObjectiveTypeDto.PlaceBlock => ObjectiveTypeEF.PlaceBlock,
+            ChallengeObjectiveTypeDto.JournalItemUnlocked => ObjectiveTypeEF.JournalItemUnlocked,
+            ChallengeObjectiveTypeDto.CollectItem => ObjectiveTypeEF.CollectItem,
+            ChallengeObjectiveTypeDto.UseBoost => ObjectiveTypeEF.UseBoost,
+            ChallengeObjectiveTypeDto.SignIn => ObjectiveTypeEF.SignIn,
             _ => ObjectiveTypeEF.TappableCollected,
         };
 
@@ -325,6 +329,10 @@ internal static class SeasonUtils
             ObjectiveTypeEF.DefeatMob => ChallengeObjectiveTypeDto.DefeatMob,
             ObjectiveTypeEF.SeasonCapstone => ChallengeObjectiveTypeDto.SeasonCapstone,
             ObjectiveTypeEF.PlaceBlock => ChallengeObjectiveTypeDto.PlaceBlock,
+            ObjectiveTypeEF.JournalItemUnlocked => ChallengeObjectiveTypeDto.JournalItemUnlocked,
+            ObjectiveTypeEF.CollectItem => ChallengeObjectiveTypeDto.CollectItem,
+            ObjectiveTypeEF.UseBoost => ChallengeObjectiveTypeDto.UseBoost,
+            ObjectiveTypeEF.SignIn => ChallengeObjectiveTypeDto.SignIn,
             _ => ChallengeObjectiveTypeDto.TappableCollected,
         };
 

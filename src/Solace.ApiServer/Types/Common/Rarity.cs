@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Text.Json.Serialization;
+using Solace.Db.Earth.Models.Common;
 
 namespace Solace.ApiServer.Types.Common;
 
@@ -52,6 +53,31 @@ internal static class RarityExtensions
                 Utils.TappablesManager.Encounter.RarityE.EPIC => Rarity.EPIC,
                 Utils.TappablesManager.Encounter.RarityE.LEGENDARY => Rarity.LEGENDARY,
                 _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(Utils.TappablesManager.Tappable)),
+            };
+
+        public static Rarity FromDb(RarityEF rarity)
+            => rarity switch
+            {
+                RarityEF.Common => Rarity.COMMON,
+                RarityEF.Uncommon => Rarity.UNCOMMON,
+                RarityEF.Rare => Rarity.RARE,
+                RarityEF.Epic => Rarity.EPIC,
+                RarityEF.Legendary => Rarity.LEGENDARY,
+                _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(RarityEF)),
+            };
+    }
+
+    extension(Rarity rarity)
+    {
+        public RarityEF ToDb()
+            => rarity switch
+            {
+                Rarity.COMMON => RarityEF.Common,
+                Rarity.UNCOMMON => RarityEF.Uncommon,
+                Rarity.RARE => RarityEF.Rare,
+                Rarity.EPIC => RarityEF.Epic,
+                Rarity.LEGENDARY => RarityEF.Legendary,
+                _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(Rarity)),
             };
     }
 }

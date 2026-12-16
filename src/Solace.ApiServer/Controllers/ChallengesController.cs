@@ -59,4 +59,36 @@ internal sealed class ChallengesController : SolaceControllerBase
 
         return TypedResults.Ok(new EarthApiResponse(new EarthUpdatesResponse(await results.BuildAsync(_earthDb, profileId, cancellationToken))));
     }
+
+    [HttpPost("challenges/timed/generate")]
+    public async Task<Results<Ok<EarthApiResponse>, BadRequest>> GenerateTimedChallenges(CancellationToken cancellationToken)
+    {
+        if (!TryGetProfileId(out var profileId))
+        {
+            return TypedResults.BadRequest();
+        }
+
+        var results = new ResultsEF.Builder();
+        await _challengeService.GenerateTimedChallengesAsync(_earthDb, profileId, results, cancellationToken);
+
+        return TypedResults.Ok(new EarthApiResponse(new EarthUpdatesResponse(await results.BuildAsync(_earthDb, profileId, cancellationToken))));
+    }
+
+    [HttpDelete("challenges/continuous/{id}/remove")]
+    public async Task<Results<Ok<EarthApiResponse>, BadRequest>> RemoveContinuousChallenge(Guid id, CancellationToken cancellationToken)
+    {
+        if (!TryGetProfileId(out var profileId))
+        {
+            return TypedResults.BadRequest();
+        }
+
+        var results = new ResultsEF.Builder();
+        var removed = await ChallengeService.RemoveContinuousChallengeAsync(_earthDb, profileId, id, results, cancellationToken);
+        if (!removed)
+        {
+            return TypedResults.BadRequest();
+        }
+
+        return TypedResults.Ok(new EarthApiResponse(new EarthUpdatesResponse(await results.BuildAsync(_earthDb, profileId, cancellationToken))));
+    }
 }

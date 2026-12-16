@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214101320_AddActivityLogEntryTypes";
+    public override string LastMigrationId => "20261215105507_AddDailyTappableAndSignInChallenges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -49,6 +49,9 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsFinalSeasonChallenge")
                     .HasColumnType("boolean");
 
+                b.Property<string>("ObjectiveMetadata")
+                    .HasColumnType("text");
+
                 b.Property<Guid?>("ObjectiveTarget")
                     .HasColumnType("uuid");
 
@@ -68,6 +71,9 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("PrerequisiteLogicalCondition")
                     .HasColumnType("integer");
 
+                b.Property<int?>("Rarity")
+                    .HasColumnType("integer");
+
                 b.Property<Guid?>("SeasonId")
                     .HasColumnType("uuid");
 
@@ -77,13 +83,77 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Type")
                     .HasColumnType("integer");
 
+                b.Property<int>("Weight")
+                    .HasColumnType("integer");
+
                 b.HasKey("Id");
 
                 b.HasIndex("SeasonId");
 
+                b.HasIndex("Duration", "IsEnabled");
+
                 b.HasIndex("Type", "IsEnabled");
 
                 b.ToTable("Challenges");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.PlayerChallengeAssignmentEF", b =>
+            {
+                b.Property<Guid>("ProfileId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("InstanceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AssignedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ChallengeId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ClaimedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("CurrentCount")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Duration")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("EndTimeUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("GroupId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsComplete")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("Order")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("ParentInstanceId")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<List<Guid>>("PrerequisiteInstanceIds")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
+
+                b.Property<int>("State")
+                    .HasColumnType("integer");
+
+                b.HasKey("ProfileId", "InstanceId");
+
+                b.HasIndex("ChallengeId");
+
+                b.HasIndex("ProfileId", "Duration");
+
+                b.HasIndex("ProfileId", "EndTimeUtc");
+
+                b.ToTable("PlayerChallengeAssignments");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.PlayerChallengeProgressEF", b =>
@@ -117,6 +187,28 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ChallengeId");
 
                 b.ToTable("PlayerChallengeProgresses");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.PlayerDailyLoginStateEF", b =>
+            {
+                b.Property<Guid>("ProfileId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("CurrentCycleId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("CurrentDay")
+                    .HasColumnType("integer");
+
+                b.Property<DateOnly?>("LastLoginDateUtc")
+                    .HasColumnType("date");
+
+                b.Property<Guid>("RootInstanceId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ProfileId");
+
+                b.ToTable("PlayerDailyLoginStates");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.PlayerSeasonProgressEF", b =>
@@ -818,6 +910,10 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("PreviousCount")
                     .HasColumnType("integer");
 
+                b.Property<Guid>("ReferenceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("ReferenceId");
+
                 b.Property<int>("TotalThreshold")
                     .HasColumnType("integer");
 
@@ -958,9 +1054,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                         b1.PrimitiveCollection<string>("Buildplates")
                             .IsRequired();
 
-                        b1.PrimitiveCollection<string>("Challenges")
-                            .IsRequired();
-
                         b1.Property<int>("ExperiencePoints");
 
                         b1.Property<string>("Items")
@@ -983,12 +1076,54 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                         b1.WithOwner()
                             .HasForeignKey("ChallengeDefinitionEFId");
+
+                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
+                            {
+                                b2.Property<Guid>("RewardsChallengeDefinitionEFId");
+
+                                b2.Property<int>("__synthesizedOrdinal")
+                                    .ValueGeneratedOnAdd();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+
+                                b2.HasKey("RewardsChallengeDefinitionEFId", "__synthesizedOrdinal");
+
+                                b2.ToTable("Challenges");
+
+                                b2.WithOwner()
+                                    .HasForeignKey("RewardsChallengeDefinitionEFId");
+                            });
+
+                        b1.Navigation("Challenges");
                     });
 
                 b.Navigation("Rewards")
                     .IsRequired();
 
                 b.Navigation("Season");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.PlayerChallengeAssignmentEF", b =>
+            {
+                b.HasOne("Solace.Db.Earth.Models.Challenges.ChallengeDefinitionEF", "Challenge")
+                    .WithMany()
+                    .HasForeignKey("ChallengeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Solace.Db.Earth.Models.ProfileEF", "Profile")
+                    .WithMany("ChallengeAssignments")
+                    .HasForeignKey("ProfileId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Challenge");
+
+                b.Navigation("Profile");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.PlayerChallengeProgressEF", b =>
@@ -1006,6 +1141,17 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Challenge");
+
+                b.Navigation("Profile");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.PlayerDailyLoginStateEF", b =>
+            {
+                b.HasOne("Solace.Db.Earth.Models.ProfileEF", "Profile")
+                    .WithOne("DailyLoginState")
+                    .HasForeignKey("Solace.Db.Earth.Models.Challenges.PlayerDailyLoginStateEF", "ProfileId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
                 b.Navigation("Profile");
             });
@@ -1038,9 +1184,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                         b1.PrimitiveCollection<string>("Buildplates")
                             .IsRequired();
 
-                        b1.PrimitiveCollection<string>("Challenges")
-                            .IsRequired();
-
                         b1.Property<int>("ExperiencePoints");
 
                         b1.Property<string>("Items")
@@ -1063,6 +1206,29 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                         b1.WithOwner()
                             .HasForeignKey("SeasonEFId");
+
+                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
+                            {
+                                b2.Property<Guid>("RewardsSeasonEFId");
+
+                                b2.Property<int>("__synthesizedOrdinal")
+                                    .ValueGeneratedOnAdd();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+
+                                b2.HasKey("RewardsSeasonEFId", "__synthesizedOrdinal");
+
+                                b2.ToTable("Seasons");
+
+                                b2.WithOwner()
+                                    .HasForeignKey("RewardsSeasonEFId");
+                            });
+
+                        b1.Navigation("Challenges");
                     });
 
                 b.Navigation("ExclusiveRewards");
@@ -1255,9 +1421,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                         b1.PrimitiveCollection<string>("Buildplates")
                             .IsRequired();
 
-                        b1.PrimitiveCollection<string>("Challenges")
-                            .IsRequired();
-
                         b1.Property<int>("ExperiencePoints");
 
                         b1.Property<string>("Items")
@@ -1280,6 +1443,31 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                         b1.WithOwner()
                             .HasForeignKey("RewardedActivityLogEntryEFProfileId", "RewardedActivityLogEntryEFEntryId");
+
+                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
+                            {
+                                b2.Property<Guid>("RewardsRewardedActivityLogEntryEFProfileId");
+
+                                b2.Property<long>("RewardsRewardedActivityLogEntryEFEntryId");
+
+                                b2.Property<int>("__synthesizedOrdinal")
+                                    .ValueGeneratedOnAdd();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+
+                                b2.HasKey("RewardsRewardedActivityLogEntryEFProfileId", "RewardsRewardedActivityLogEntryEFEntryId", "__synthesizedOrdinal");
+
+                                b2.ToTable("ActivityLogs");
+
+                                b2.WithOwner()
+                                    .HasForeignKey("RewardsRewardedActivityLogEntryEFProfileId", "RewardsRewardedActivityLogEntryEFEntryId");
+                            });
+
+                        b1.Navigation("Challenges");
                     });
 
                 b.Navigation("Rewards")
@@ -1295,9 +1483,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                         b1.Property<Guid>("RewardedTokenEFTokenId");
 
                         b1.PrimitiveCollection<string>("Buildplates")
-                            .IsRequired();
-
-                        b1.PrimitiveCollection<string>("Challenges")
                             .IsRequired();
 
                         b1.Property<int>("ExperiencePoints");
@@ -1322,6 +1507,31 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                         b1.WithOwner()
                             .HasForeignKey("RewardedTokenEFProfileId", "RewardedTokenEFTokenId");
+
+                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
+                            {
+                                b2.Property<Guid>("RewardsRewardedTokenEFProfileId");
+
+                                b2.Property<Guid>("RewardsRewardedTokenEFTokenId");
+
+                                b2.Property<int>("__synthesizedOrdinal")
+                                    .ValueGeneratedOnAdd();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+
+                                b2.HasKey("RewardsRewardedTokenEFProfileId", "RewardsRewardedTokenEFTokenId", "__synthesizedOrdinal");
+
+                                b2.ToTable("Tokens");
+
+                                b2.WithOwner()
+                                    .HasForeignKey("RewardsRewardedTokenEFProfileId", "RewardsRewardedTokenEFTokenId");
+                            });
+
+                        b1.Navigation("Challenges");
                     });
 
                 b.Navigation("Rewards")
@@ -1346,9 +1556,13 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                 b.Navigation("Buildplates");
 
+                b.Navigation("ChallengeAssignments");
+
                 b.Navigation("ChallengeProgresses");
 
                 b.Navigation("CraftingSlots");
+
+                b.Navigation("DailyLoginState");
 
                 b.Navigation("Hotbar");
 

@@ -43,6 +43,7 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
                 "Shared:PublicEndpoints:AuthServer=",
                 "Shared:PublicEndpoints:ApiServer=",
                 "Shared:PublicEndpoints:Cdn=",
+                "ApiServer:Challenges:TappableChallengeDropChance=1.0",
             ]);
 
         AuthServerClient = App.CreateHttpClient("auth-server", "http");

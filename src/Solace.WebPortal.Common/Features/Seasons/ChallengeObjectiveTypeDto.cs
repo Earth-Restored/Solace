@@ -9,4 +9,8 @@ public enum ChallengeObjectiveTypeDto
     DefeatMob = 5,
     SeasonCapstone = 6,
     PlaceBlock = 7,
+    JournalItemUnlocked = 8,
+    CollectItem = 9,
+    UseBoost = 10,
+    SignIn = 11,
 }

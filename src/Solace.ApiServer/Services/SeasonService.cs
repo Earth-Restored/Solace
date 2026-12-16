@@ -303,10 +303,6 @@ internal sealed partial class SeasonService : IDisposable
             var state = ChallengeService.EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
             var currentCount = progress?.CurrentCount ?? 0;
             var isComplete = state is ChallengeStateEF.Completed;
-            var percentComplete = challenge.TotalThreshold > 0
-                ? int.Clamp(currentCount * 100 / challenge.TotalThreshold, 0, 100)
-                : 0;
-
             var isFinal = challenge.IsFinalSeasonChallenge || challenge.ObjectiveType is ObjectiveTypeEF.SeasonCapstone;
             var clientProperties = new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -330,7 +326,7 @@ internal sealed partial class SeasonService : IDisposable
                 hasOrderZeroSeasonChallenge = true;
             }
 
-            var record = new ChallengeRecord(
+            challengeRecords[challenge.Id] = new ChallengeRecord(
                 challenge.Id.ToString(),
                 (challenge.ParentId ?? defaultParentAnchorId).ToString(),
                 groupId,
@@ -342,7 +338,7 @@ internal sealed partial class SeasonService : IDisposable
                 endTimeUtc,
                 ChallengeState.FromDb(state),
                 isComplete,
-                percentComplete,
+                ChallengeService.ComputePercentComplete(currentCount, challenge.TotalThreshold),
                 currentCount,
                 challenge.TotalThreshold,
                 [.. challenge.PrerequisiteIds.Select(id => id.ToString())],
@@ -350,8 +346,6 @@ internal sealed partial class SeasonService : IDisposable
                 Rewards.FromDBRewardsModel(challenge.Rewards).ToApiResponse(),
                 clientProperties
             );
-
-            challengeRecords[challenge.Id] = record;
         }
 
         if (!hasOrderZeroSeasonChallenge)
@@ -538,7 +532,7 @@ internal sealed partial class SeasonService : IDisposable
         return (true, newlyUnlockedJournalItems);
     }
 
-    public async Task<(bool AnyUpdated, List<Guid> NewlyUnlockedJournalItems)> TrackSeasonObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, ResultsEF.Builder results, DateTimeOffset now, CancellationToken cancellationToken = default)
+    public async Task<(bool AnyUpdated, List<Guid> NewlyUnlockedJournalItems)> TrackSeasonObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, string? contextMetadata, ResultsEF.Builder results, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         List<Guid> newlyUnlockedJournalItems = [];
         if (amount <= 0)
@@ -563,7 +557,7 @@ internal sealed partial class SeasonService : IDisposable
 
         var activeChallengeId = seasonProgress.ActiveSeasonChallengeId.Value;
         var matchingChallenges = activeSeason.Challenges
-            .Where(challenge => challenge.Id == activeChallengeId && challenge.ObjectiveType == objectiveType && (challenge.ObjectiveTarget == null || challenge.ObjectiveTarget == targetId))
+            .Where(challenge => challenge.Id == activeChallengeId && ChallengeService.MatchesObjective(challenge, objectiveType, targetId, contextMetadata, _staticData.Catalog))
             .ToList();
 
         if (matchingChallenges.Count is 0)
@@ -660,6 +654,7 @@ internal sealed partial class SeasonService : IDisposable
                     progress.CurrentCount,
                     challenge.TotalThreshold,
                     ChallengeCategoryEF.Season,
+                    referenceId: null,
                     cancellationToken);
             }
         }
@@ -785,7 +780,7 @@ internal sealed partial class SeasonService : IDisposable
         return (milestoneChallenge, capstoneChallenge);
     }
 
-    private static Guid GetSeasonSlotGuid(Guid seasonId, byte slotIndex)
+    internal static Guid GetSeasonSlotGuid(Guid seasonId, byte slotIndex)
     {
         Span<byte> bytes = stackalloc byte[16];
         seasonId.TryWriteBytes(bytes);

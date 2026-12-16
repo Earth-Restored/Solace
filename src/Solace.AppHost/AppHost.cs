@@ -220,6 +220,8 @@ var buildplateUpdater = builder.AddDotnetProject("buildplate-updater", "../Solac
 var apiPort = builder.Configuration.GetValue<int>("ApiServer:Port", 8089);
 
 var fixUpBuildplatesOnImport = builder.AddConfigParameter("Shared:FixUpBuildplatesOnImport");
+var resetDailyLoginStreakOnMissedDay = builder.AddConfigParameter("ApiServer:Challenges:ResetDailyLoginStreakOnMissedDay", defaultValue: "true");
+var tappableChallengeDropChance = builder.AddConfigParameter("ApiServer:Challenges:TappableChallengeDropChance", defaultValue: "0.2");
 
 var apiServer = builder.AddDotnetProject("api-server", "../Solace.ApiServer")
     .WithHttpEndpoint(port: apiPort, name: "http")
@@ -246,6 +248,8 @@ if (!testMode)
 
 apiServer
     .WithEnvironmentSection(builder.Configuration, "ApiServer:Authentication", prefixToRemove: "ApiServer:")
+    .WithEnvironmentParameter(resetDailyLoginStreakOnMissedDay, prefixToRemove: "ApiServer:")
+    .WithEnvironmentParameter(tappableChallengeDropChance, prefixToRemove: "ApiServer:")
     .WithEnvironmentParameter(fixUpBuildplatesOnImport, prefixToRemove: "Shared:")
     .WithEnvironment("StaticDataPath", staticDataPath)
     .PublishAsDockerComposeService((resource, service) =>

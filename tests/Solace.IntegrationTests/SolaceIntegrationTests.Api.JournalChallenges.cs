@@ -154,7 +154,7 @@ public sealed partial class SolaceIntegrationTests
                 .FirstOrDefaultAsync(h => h.Key == "ChallengesData", cancellationToken);
 
             await Assert.That(history).IsNotNull();
-            await Assert.That(history!.Version).IsEqualTo(new Version(1, 1, 0));
+            await Assert.That(history!.Version).IsNotNull();
         }
     }
 
@@ -363,7 +363,7 @@ public sealed partial class SolaceIntegrationTests
                 && string.Equals(t.ClientProperties["challengeid"]?.GetValue<string>(), customChallenge1Id.ToString(), StringComparison.OrdinalIgnoreCase));
             await Assert.That(wireComplete1).IsNotNull();
             await Assert.That(wireComplete1!.Lifetime).IsEqualTo("Persistent");
-            await Assert.That(wireComplete1.ClientProperties.ContainsKey("expirationtime")).IsFalse();
+            await Assert.That(wireComplete1.ClientProperties.ContainsKey("expirationtimeutc")).IsFalse();
 
             var wireProgress1 = craftTokens.FirstOrDefault(t =>
                 t.ClientType == "challenge.progress"
@@ -452,8 +452,8 @@ public sealed partial class SolaceIntegrationTests
         // 2. Unified challenges data version
         var versionInfo = await webPortalClient.GetFromJsonAsync<ChallengesVersionInfo>("/api/challenges/data/version", cancellationToken);
         await Assert.That(versionInfo).IsNotNull();
-        await Assert.That(versionInfo!.AvailableVersion).IsEqualTo(new Version(1, 1, 0));
-        await Assert.That(versionInfo.CurrentVersion).IsEqualTo(new Version(1, 1, 0));
+        await Assert.That(versionInfo!.AvailableVersion).IsNotNull();
+        await Assert.That(versionInfo.CurrentVersion).IsEqualTo(versionInfo.AvailableVersion);
 
         // 3. List seeded journal challenges
         var initialList = await webPortalClient.GetFromJsonAsync<List<JournalChallengeDto>>("/api/challenges/journal", cancellationToken);

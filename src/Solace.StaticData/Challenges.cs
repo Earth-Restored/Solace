@@ -10,6 +10,9 @@ public sealed class ChallengesCatalog
     public readonly FrozenDictionary<Guid, SeasonDefinition> Seasons;
     public readonly FrozenDictionary<Guid, SeasonChallengeDefinition> SeasonChallenges;
     public readonly FrozenDictionary<Guid, JournalChallengeDefinition> JournalChallenges;
+    public readonly FrozenDictionary<Guid, DailyChallengeDefinition> DailyChallenges;
+    public readonly FrozenDictionary<Guid, TappableChallengeDefinition> TappableChallenges;
+    public readonly FrozenDictionary<Guid, DailyLoginChallengeDefinition> DailyLoginChallenges;
 
     internal ChallengesCatalog(string dir)
     {
@@ -106,9 +109,116 @@ public sealed class ChallengesCatalog
             }
         }
 
+        var dailyChallengesList = new List<DailyChallengeDefinition>();
+        var dailyDir = Path.Combine(dir, "daily");
+        if (Directory.Exists(dailyDir))
+        {
+            foreach (var filePath in Directory.EnumerateFiles(dailyDir, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                using var stream = File.OpenRead(filePath);
+                var dailyChallenge = JsonSerializer.Deserialize(stream, AppJsonContext.Default.DailyChallengeDefinition);
+                if (dailyChallenge is null)
+                {
+                    continue;
+                }
+
+                var fileName = Path.GetFileNameWithoutExtension(filePath);
+                if (Guid.TryParse(fileName, out var fileGuid) && fileGuid != dailyChallenge.Id)
+                {
+                    throw new InvalidDataException($"Daily challenge file '{filePath}' id '{dailyChallenge.Id}' does not match filename '{fileName}'.");
+                }
+
+                if (string.IsNullOrWhiteSpace(dailyChallenge.Category))
+                {
+                    throw new InvalidDataException($"Daily challenge '{dailyChallenge.Id}' has an empty category.");
+                }
+
+                if (dailyChallenge.TotalThreshold < 1)
+                {
+                    throw new InvalidDataException($"Daily challenge '{dailyChallenge.Id}' must have totalThreshold >= 1.");
+                }
+
+                if (dailyChallenge.Weight < 1)
+                {
+                    throw new InvalidDataException($"Daily challenge '{dailyChallenge.Id}' must have weight >= 1.");
+                }
+
+                dailyChallengesList.Add(dailyChallenge with
+                {
+                    Category = dailyChallenge.Category.Trim().ToLowerInvariant(),
+                    ObjectiveMetadata = string.IsNullOrWhiteSpace(dailyChallenge.ObjectiveMetadata) ? null : dailyChallenge.ObjectiveMetadata.Trim(),
+                });
+            }
+        }
+
+        var tappableChallengesList = new List<TappableChallengeDefinition>();
+        var tappableDir = Path.Combine(dir, "tappable");
+        if (Directory.Exists(tappableDir))
+        {
+            foreach (var filePath in Directory.EnumerateFiles(tappableDir, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                using var stream = File.OpenRead(filePath);
+                var tappableChallenge = JsonSerializer.Deserialize(stream, AppJsonContext.Default.TappableChallengeDefinition);
+                if (tappableChallenge is null)
+                {
+                    continue;
+                }
+
+                var fileName = Path.GetFileNameWithoutExtension(filePath);
+                if (Guid.TryParse(fileName, out var fileGuid) && fileGuid != tappableChallenge.Id)
+                {
+                    throw new InvalidDataException($"Tappable challenge file '{filePath}' id '{tappableChallenge.Id}' does not match filename '{fileName}'.");
+                }
+
+                if (string.IsNullOrWhiteSpace(tappableChallenge.Category))
+                {
+                    throw new InvalidDataException($"Tappable challenge '{tappableChallenge.Id}' has an empty category.");
+                }
+
+                if (tappableChallenge.TotalThreshold < 1)
+                {
+                    throw new InvalidDataException($"Tappable challenge '{tappableChallenge.Id}' must have totalThreshold >= 1.");
+                }
+
+                if (tappableChallenge.Weight < 1)
+                {
+                    throw new InvalidDataException($"Tappable challenge '{tappableChallenge.Id}' must have weight >= 1.");
+                }
+
+                tappableChallengesList.Add(tappableChallenge with
+                {
+                    Category = tappableChallenge.Category.Trim().ToLowerInvariant(),
+                    ObjectiveMetadata = string.IsNullOrWhiteSpace(tappableChallenge.ObjectiveMetadata) ? null : tappableChallenge.ObjectiveMetadata.Trim(),
+                });
+            }
+        }
+
+        var dailyLoginChallengesList = new List<DailyLoginChallengeDefinition>();
+        var dailyLoginFile = Path.Combine(dir, "daily_login", "rewards.json");
+        if (File.Exists(dailyLoginFile))
+        {
+            using var stream = File.OpenRead(dailyLoginFile);
+            var definitions = JsonSerializer.Deserialize(stream, AppJsonContext.Default.DailyLoginChallengeDefinitionArray);
+            if (definitions is not null)
+            {
+                foreach (var definition in definitions)
+                {
+                    if (definition.TotalThreshold < 1)
+                    {
+                        throw new InvalidDataException($"Daily login challenge '{definition.Id}' must have totalThreshold >= 1.");
+                    }
+
+                    dailyLoginChallengesList.Add(definition);
+                }
+            }
+        }
+
         Seasons = seasonsList.ToFrozenDictionary(season => season.Id);
         SeasonChallenges = seasonChallengesList.ToFrozenDictionary(challenge => challenge.Id);
         JournalChallenges = journalChallengesList.ToFrozenDictionary(challenge => challenge.Id);
+        DailyChallenges = dailyChallengesList.ToFrozenDictionary(challenge => challenge.Id);
+        TappableChallenges = tappableChallengesList.ToFrozenDictionary(challenge => challenge.Id);
+        DailyLoginChallenges = dailyLoginChallengesList.ToFrozenDictionary(challenge => challenge.Id);
     }
 
     public sealed record SeasonDefinition(
@@ -206,23 +316,82 @@ public sealed class ChallengesCatalog
         public Rewards Rewards { get; init; } = Rewards ?? new();
 
         public IEnumerable<(string Language, string Key, string Value)> GetAllTranslations()
+            => EnumerateChallengeTranslations(Id, Translations);
+    }
+
+    public sealed record DailyChallengeDefinition(
+        Guid Id,
+        string Category,
+        int TotalThreshold,
+        ObjectiveType ObjectiveType,
+        IReadOnlyDictionary<string, ChallengeTranslation> Translations,
+        Guid? ObjectiveTarget = null,
+        string? ObjectiveMetadata = null,
+        int Weight = 1,
+        Rewards? Rewards = null
+    )
+    {
+        public Rewards Rewards { get; init; } = Rewards ?? new();
+
+        public IEnumerable<(string Language, string Key, string Value)> GetAllTranslations()
+            => EnumerateChallengeTranslations(Id, Translations);
+    }
+
+    public sealed record TappableChallengeDefinition(
+        Guid Id,
+        string Category,
+        ChallengeRarity Rarity,
+        int TotalThreshold,
+        ObjectiveType ObjectiveType,
+        IReadOnlyDictionary<string, ChallengeTranslation> Translations,
+        Guid? ObjectiveTarget = null,
+        string? ObjectiveMetadata = null,
+        int Weight = 1,
+        Rewards? Rewards = null
+    )
+    {
+        public Rewards Rewards { get; init; } = Rewards ?? new();
+
+        public IEnumerable<(string Language, string Key, string Value)> GetAllTranslations()
+            => EnumerateChallengeTranslations(Id, Translations);
+    }
+
+    public sealed record DailyLoginChallengeDefinition(
+        Guid Id,
+        int Order,
+        int TotalThreshold,
+        IReadOnlyDictionary<string, ChallengeTranslation> Translations,
+        Guid? ParentId = null,
+        IReadOnlyList<Guid>? PrerequisiteIds = null,
+        Rewards? Rewards = null
+    )
+    {
+        public IReadOnlyList<Guid> PrerequisiteIds { get; init; } = PrerequisiteIds ?? [];
+        public Rewards Rewards { get; init; } = Rewards ?? new();
+
+        public IEnumerable<(string Language, string Key, string Value)> GetAllTranslations()
+            => EnumerateChallengeTranslations(Id, Translations);
+    }
+
+    private static IEnumerable<(string Language, string Key, string Value)> EnumerateChallengeTranslations(
+        Guid id,
+        IReadOnlyDictionary<string, ChallengeTranslation> translations)
+    {
+        foreach (var (lang, translation) in translations)
         {
-            foreach (var (lang, translation) in Translations)
+            if (translation.Title is not null)
             {
-                if (translation.Title is not null)
-                {
-                    yield return (lang, $"challenge_{Id}.title", translation.Title);
-                }
+                yield return (lang, $"challenge_{id}.title", translation.Title);
+            }
 
-                if (translation.Description is not null)
-                {
-                    yield return (lang, $"challenge_{Id}.desc.single", translation.Description);
-                }
+            if (translation.Description is not null)
+            {
+                yield return (lang, $"challenge_{id}.desc.single", translation.Description);
+            }
 
-                if (translation.DescriptionMultiple is not null)
-                {
-                    yield return (lang, $"challenge_{Id}.desc.multiple", translation.DescriptionMultiple);
-                }
+            if (translation.DescriptionMultiple is not null)
+            {
+                yield return (lang, $"challenge_{id}.desc.multiple", translation.DescriptionMultiple);
             }
         }
     }

@@ -288,7 +288,7 @@ public sealed partial class SolaceIntegrationTests
 
         await Assert.That(node2CompleteToken).IsNotNull();
         await Assert.That(node2CompleteToken!.Lifetime).IsEqualTo("Persistent");
-        await Assert.That(node2CompleteToken.ClientProperties["expirationtime"]?.GetValue<string>()).IsNotNull();
+        await Assert.That(node2CompleteToken.ClientProperties["expirationtimeutc"]?.GetValue<string>()).IsNotNull();
 
         await Assert.That(slot1CompleteToken).IsNotNull();
         await Assert.That(slot1CompleteToken!.Lifetime).IsEqualTo("Persistent");

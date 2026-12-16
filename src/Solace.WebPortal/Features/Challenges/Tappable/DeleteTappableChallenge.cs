@@ -1,0 +1,49 @@
+using Immediate.Apis.Shared;
+using Immediate.Handlers.Shared;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Challenges;
+using Solace.EventBus.Client;
+using Solace.WebPortal.Common;
+
+namespace Solace.WebPortal.Features.Challenges.Tappable;
+
+[Handler]
+[MapDelete("tappable/{challengeId:guid}")]
+[MapGroup<ChallengesGroup>]
+[Authorize(Policy = Permissions.EditSeasonsAndChallenges)]
+public static partial class DeleteTappableChallenge
+{
+    public sealed record Command([property: FromRoute] Guid ChallengeId);
+
+    private static async ValueTask<Results<Ok, NotFound>> HandleAsync(
+        Command command,
+        EarthDbContext earthDb,
+        EventBusClient eventBus,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
+
+        var challenge = await earthDb.Challenges
+            .AsTracking()
+            .FirstOrDefaultAsync(challenge => challenge.Id == command.ChallengeId && challenge.Duration == ChallengeDurationEF.PersonalContinuous, cancellationToken);
+
+        if (challenge is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        await ChallengeUtils.DeleteChallengeDefinitionAndTokensAsync(earthDb, challenge, cancellationToken);
+
+        await earthDb.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await ChallengeUtils.PublishChallengeUpdateAsync(eventBus, cancellationToken);
+
+        return TypedResults.Ok();
+    }
+}

@@ -1,0 +1,13 @@
+@page "/Challenges/Daily/Create"
+@page "/Challenges/Daily/{Id:guid}"
+@using Microsoft.AspNetCore.Authorization
+@using Solace.WebPortal.Common
+@attribute [Authorize(Policy = Permissions.ViewSeasonsAndChallenges)]
+@rendermode InteractiveWebAssembly
+
+<PoolChallengeEditor Id="Id" IsTappable="false" />
+
+@code {
+    [Parameter]
+    public Guid? Id { get; set; }
+}

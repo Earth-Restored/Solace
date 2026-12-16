@@ -16,8 +16,13 @@ public sealed class ChallengeDefinitionEF
 
     public ChallengeTypeEF Type { get; set; } = ChallengeTypeEF.Regular;
 
-    // For journal challenges, holds the lowercase JournalGroup name (e.g. "chicken").
+    // For journal challenges, holds the lowercase JournalGroup name (e.g. "chicken")
+    // For daily/tappable challenges, holds the client category icon key ("building", "collection", "completion", "progression")
     public string? CategoryKey { get; set; }
+
+    public RarityEF? Rarity { get; set; }
+
+    public int Weight { get; set; } = 1;
 
     public bool IsEnabled { get; set; } = true;
 
@@ -35,6 +40,9 @@ public sealed class ChallengeDefinitionEF
     public ObjectiveTypeEF ObjectiveType { get; set; }
 
     public Guid? ObjectiveTarget { get; set; }
+
+    // Optional filter metadata for objectives (e.g. tappable type "tree"/"chest", item tag "common_mob", or fuel "fuel:charcoal")
+    public string? ObjectiveMetadata { get; set; }
 
     public bool IsFinalSeasonChallenge { get; set; }
 

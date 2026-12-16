@@ -559,8 +559,12 @@ internal sealed class WorkshopController : SolaceControllerBase
         var rewards = new Rewards();
         Guid? outputItemId = null;
         var collectedQuantity = 0;
+        var usedCharcoalFuel = false;
         if (smeltingSlot.ActiveJob is not null)
         {
+            usedCharcoalFuel = smeltingSlot.ActiveJob.AddedFuel?.Item.Id == ChallengeService.CharcoalItemId
+                || smeltingSlot.Burning?.Fuel.Item.Id == ChallengeService.CharcoalItemId;
+
             var state = SmeltingCalculator.CalculateState(requestStartedOn, smeltingSlot.ActiveJob, smeltingSlot.Burning, _staticData.Catalog);
 
             var quantity = state.AvailableRounds * state.Output.Count;
@@ -602,7 +606,7 @@ internal sealed class WorkshopController : SolaceControllerBase
         await rewards.ToRedeemQueryAsync(_earthDb, results, _objectStore, accountId, requestStartedOn, _staticData, _challengeService, cancellationToken: cancellationToken);
         if (collectedQuantity > 0)
         {
-            await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.SmeltItem, outputItemId, collectedQuantity, results, cancellationToken);
+            await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.SmeltItem, outputItemId, collectedQuantity, contextMetadata: usedCharcoalFuel ? "fuel:charcoal" : null, results, cancellationToken);
         }
 
         return TypedResults.Ok(new EarthApiResponse<CollectItemsResponse>(new(

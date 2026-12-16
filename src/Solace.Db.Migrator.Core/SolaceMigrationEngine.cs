@@ -705,7 +705,7 @@ public sealed class SolaceMigrationEngine
     }
 
     private static Rewards MapRewards(Old.Earth.Models.Common.Rewards rewards)
-        => new(rewards.Rubies, rewards.ExperiencePoints, rewards.Level, rewards.Items.ToDictionary(item => Guid.Parse(item.Key), item => item.Value ?? 0), [.. rewards.Buildplates.Select(Guid.Parse)], [.. rewards.Challenges.Select(Guid.Parse)]);
+        => new(rewards.Rubies, rewards.ExperiencePoints, rewards.Level, rewards.Items.ToDictionary(item => Guid.Parse(item.Key), item => item.Value ?? 0), [.. rewards.Buildplates.Select(Guid.Parse)], [.. rewards.Challenges.Select(id => new RewardChallengeEntry(Guid.Parse(id), RarityEF.Common))]);
 
     private long MapGuidToLong(Guid id)
     {
