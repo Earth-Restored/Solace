@@ -5,6 +5,7 @@
 
   <ItemGroup>
     <PackageReference Include="BitcoderCZ.Utils" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
   </ItemGroup>
