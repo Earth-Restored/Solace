@@ -12,13 +12,11 @@ public sealed class Publisher : IAsyncDisposable
         _client = client;
     }
 
-    public Task<bool> PublishAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
-        => _client.PublishAsync(new PublishRequest { QueueName = queueName, Type = type, StringData = data, }, cancellationToken: cancellationToken)
-            .ResponseAsync.ContinueWith(t => t.Result.Success, TaskContinuationOptions.ExecuteSynchronously);
+    public async Task<bool> PublishAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
+        => (await _client.PublishAsync(new PublishRequest { QueueName = queueName, Type = type, StringData = data, }, cancellationToken: cancellationToken).ResponseAsync).Success;
 
-    public Task<bool> PublishAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
-        => _client.PublishAsync(new PublishRequest { QueueName = queueName, Type = type, BinaryData = UnsafeByteOperations.UnsafeWrap(data), }, cancellationToken: cancellationToken)
-            .ResponseAsync.ContinueWith(t => t.Result.Success, TaskContinuationOptions.ExecuteSynchronously);
+    public async Task<bool> PublishAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
+        => (await _client.PublishAsync(new PublishRequest { QueueName = queueName, Type = type, BinaryData = UnsafeByteOperations.UnsafeWrap(data), }, cancellationToken: cancellationToken).ResponseAsync).Success;
 
     public async Task<bool> PublishAsync(string queueName, string type, Stream stream, CancellationToken cancellationToken = default)
     {

@@ -148,8 +148,8 @@ internal sealed partial class ChallengeService : IDisposable
         return success;
     }
 
-    public Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, ResultsEF.Builder results, CancellationToken cancellationToken = default)
-        => TrackObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amount, contextMetadata: null, results, cancellationToken);
+    public async Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+        => await TrackObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amount, contextMetadata: null, results, cancellationToken);
 
     public async Task TrackObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, Guid? targetId, int amount, string? contextMetadata, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {

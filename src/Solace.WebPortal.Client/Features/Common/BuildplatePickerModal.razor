@@ -184,6 +184,6 @@
     private Task SelectTemplateAsync(TemplateViewModel template)
         => OnBuildplateSelected.InvokeAsync(template);
 
-    public Task RefreshAsync()
-        => InvokeAsync(StateHasChanged);
+    public async Task RefreshAsync()
+        => await InvokeAsync(StateHasChanged);
 }

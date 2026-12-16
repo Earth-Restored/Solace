@@ -146,14 +146,14 @@ public sealed class MainActivity : AvaloniaMainActivity
         StartActivity(intent);
     }
 
-    public Task<string?> PickBackupZipAsync()
-        => PickFileAsync("application/zip", BackupMimeTypes, ".zip");
+    public async Task<string?> PickBackupZipAsync()
+        => await PickFileAsync("application/zip", BackupMimeTypes, ".zip");
 
-    public Task<string?> PickGenoaPackAsync()
-        => PickFileAsync("*/*", null, ".zip");
+    public async Task<string?> PickGenoaPackAsync()
+        => await PickFileAsync("*/*", null, ".zip");
 
-    public Task<string?> PickMinecraftJarAsync()
-        => PickFileAsync("*/*", null, ".jar");
+    public async Task<string?> PickMinecraftJarAsync()
+        => await PickFileAsync("*/*", null, ".jar");
 
     private Task<string?> PickFileAsync(string mimeType, string[]? extraMimeTypes, string extension)
     {

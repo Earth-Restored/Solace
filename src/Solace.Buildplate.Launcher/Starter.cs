@@ -114,7 +114,8 @@ internal sealed partial class Starter : IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    public Task WaitForServerReadyAsync() => _serverReadyTcs.Task;
+    public async Task WaitForServerReadyAsync()
+        => await _serverReadyTcs.Task;
 
     [SupportedOSPlatform("android")]
     [SupportedOSPlatform("linux")]

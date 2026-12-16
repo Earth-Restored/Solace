@@ -165,7 +165,7 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
         return (tappables, encounters);
     }
 
-    public Task RemoveInactiveTilesAsync(IEnumerable<ActiveTiles.ActiveTile> inactiveTiles)
+    public async Task RemoveInactiveTilesAsync(IEnumerable<ActiveTiles.ActiveTile> inactiveTiles)
     {
         foreach (var activeTile in inactiveTiles)
         {
@@ -174,8 +174,6 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
             _tappables.TryRemove(key, out _);
             _encounters.TryRemove(key, out _);
         }
-
-        return Task.CompletedTask;
     }
 
     public async ValueTask DisposeAsync()

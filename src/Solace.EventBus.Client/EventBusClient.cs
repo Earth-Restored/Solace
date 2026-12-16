@@ -147,46 +147,46 @@ public sealed partial class EventBusClient : IAsyncDisposable
         return handler;
     }
 
-    public Task<bool> PublishAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
+    public async Task<bool> PublishAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        return Publisher.PublishAsync(queueName, type, data, cancellationToken);
+        return await Publisher.PublishAsync(queueName, type, data, cancellationToken);
     }
 
-    public Task<bool> PublishAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
+    public async Task<bool> PublishAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        return Publisher.PublishAsync(queueName, type, data, cancellationToken);
+        return await Publisher.PublishAsync(queueName, type, data, cancellationToken);
     }
 
-    public Task<bool> PublishAsync(string queueName, string type, Stream stream, CancellationToken cancellationToken = default)
+    public async Task<bool> PublishAsync(string queueName, string type, Stream stream, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        return Publisher.PublishAsync(queueName, type, stream, cancellationToken);
+        return await Publisher.PublishAsync(queueName, type, stream, cancellationToken);
     }
 
-    public Task<MessagePayload?> RequestAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
+    public async Task<MessagePayload?> RequestAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        return RequestSender.RequestAsync(queueName, type, data, cancellationToken);
+        return await RequestSender.RequestAsync(queueName, type, data, cancellationToken);
     }
 
-    public Task<MessagePayload?> RequestAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
+    public async Task<MessagePayload?> RequestAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        return RequestSender.RequestAsync(queueName, type, data, cancellationToken);
+        return await RequestSender.RequestAsync(queueName, type, data, cancellationToken);
     }
 
-    public Task<MessagePayload?> RequestAsync(string queueName, string type, Stream stream, CancellationToken cancellationToken = default)
+    public async Task<MessagePayload?> RequestAsync(string queueName, string type, Stream stream, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        return RequestSender.RequestAsync(queueName, type, stream, cancellationToken);
+        return await RequestSender.RequestAsync(queueName, type, stream, cancellationToken);
     }
 
     private void ThrowIfDisposed()

@@ -14,11 +14,11 @@ public sealed class RequestSender : IAsyncDisposable
         _client = client;
     }
 
-    public Task<MessagePayload?> RequestAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
-        => RequestInternalAsync(new RequestMessage { QueueName = queueName, Type = type, StringData = data, }, cancellationToken);
+    public async Task<MessagePayload?> RequestAsync(string queueName, string type, string data, CancellationToken cancellationToken = default)
+        => await RequestInternalAsync(new RequestMessage { QueueName = queueName, Type = type, StringData = data, }, cancellationToken);
 
-    public Task<MessagePayload?> RequestAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
-        => RequestInternalAsync(new RequestMessage { QueueName = queueName, Type = type, BinaryData = UnsafeByteOperations.UnsafeWrap(data), }, cancellationToken);
+    public async Task<MessagePayload?> RequestAsync(string queueName, string type, byte[] data, CancellationToken cancellationToken = default)
+        => await RequestInternalAsync(new RequestMessage { QueueName = queueName, Type = type, BinaryData = UnsafeByteOperations.UnsafeWrap(data), }, cancellationToken);
 
     public async Task<MessagePayload?> RequestAsync(string queueName, string type, Stream stream, CancellationToken cancellationToken = default)
     {
