@@ -277,7 +277,7 @@ return await rootCommand.Parse(args).InvokeAsync();
 
 static async Task<string[]> LoadProjectPackageNamesAsync(FileInfo? manifestFile, string[] fallback, CancellationToken cancellationToken)
 {
-    string? candidatePath = manifestFile?.FullName;
+    var candidatePath = manifestFile?.FullName;
     if (candidatePath is null)
     {
         var repoCandidate = Path.Combine(Environment.CurrentDirectory, "scripts", "images.json");

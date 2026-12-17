@@ -110,7 +110,7 @@ public sealed partial class SolaceIntegrationTests
         }
 
         int initialRubies;
-        int initialBreadCount = 0;
+        var initialBreadCount = 0;
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
         {
             var profile = await earthDb.Profiles.FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken);

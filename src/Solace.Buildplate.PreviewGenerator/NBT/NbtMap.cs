@@ -318,10 +318,10 @@ public sealed class NbtMap// : IDictionary<string, object>
         var h = 0;
         foreach (var entry in _map)
         {
-            int keyHash = entry.Key?.GetHashCode(StringComparison.Ordinal) ?? 0;
-            int valueHash = ObjectUtils.GetDeepHashCode(entry.Value);
+            var keyHash = entry.Key?.GetHashCode(StringComparison.Ordinal) ?? 0;
+            var valueHash = ObjectUtils.GetDeepHashCode(entry.Value);
 
-            int entryHash = HashCode.Combine(keyHash, valueHash);
+            var entryHash = HashCode.Combine(keyHash, valueHash);
 
             h += entryHash;
         }

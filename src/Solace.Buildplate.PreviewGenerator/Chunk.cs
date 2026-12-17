@@ -169,7 +169,7 @@ internal sealed partial class Chunk
         var @out = new int[4096];
         var outIndex = 0;
 
-        long[] @in = longArrayTag.Value;
+        var @in = longArrayTag.Value;
         var inIndex = 0;
         int inSubIndex;
 
