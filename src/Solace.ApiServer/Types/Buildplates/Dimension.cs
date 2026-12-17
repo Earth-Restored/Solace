@@ -1,7 +1,9 @@
-﻿namespace Solace.ApiServer.Types.Buildplates;
+﻿using System.Runtime.InteropServices;
 
-// TODO: record struct?
-internal sealed record Dimension(
+namespace Solace.ApiServer.Types.Buildplates;
+
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct Dimension(
     int X,
     int Z
 );

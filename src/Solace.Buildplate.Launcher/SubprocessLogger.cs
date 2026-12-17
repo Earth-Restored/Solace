@@ -1,9 +1,12 @@
+using System.Buffers;
 using Microsoft.Extensions.Logging;
 
 namespace Solace.Buildplate.Launcher;
 
 internal sealed partial class SubprocessLogger
 {
+    private static readonly SearchValues<string> _levelMarkers = SearchValues.Create(["/FATAL]", "/ERROR]", "/WARN]", "/INFO]", "/DEBUG]", "/TRACE]"], StringComparison.OrdinalIgnoreCase);
+
     private readonly ILogger _logger;
 
     public SubprocessLogger(ILogger logger)
@@ -21,79 +24,64 @@ internal sealed partial class SubprocessLogger
             return;
         }
 
-        // todo: optimize this, SearchValues?
-        if (isErrorStream)
+        switch (DetectLogLevel(line, isErrorStream))
         {
-            if (line.StartsWith("SLF4J:", StringComparison.OrdinalIgnoreCase))
-            {
-                LogGenericWarning(line);
-                return;
-            }
-
-            if (line.Contains("/FATAL]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("FATAL", StringComparison.OrdinalIgnoreCase))
-            {
+            case LogLevel.Critical:
                 LogGenericCritical(line);
-                return;
-            }
-
-            if (line.Contains("/ERROR]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase))
-            {
+                break;
+            case LogLevel.Error:
                 LogGenericError(line);
-                return;
-            }
-
-            if (line.Contains("/WARN]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("WARN", StringComparison.OrdinalIgnoreCase))
-            {
+                break;
+            case LogLevel.Warning:
                 LogGenericWarning(line);
-                return;
-            }
-
-            if (line.Contains("/INFO]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("INFO", StringComparison.OrdinalIgnoreCase))
-            {
-                LogGenericInfo(line);
-                return;
-            }
-
-            if (line.Contains("/DEBUG]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("DEBUG", StringComparison.OrdinalIgnoreCase))
-            {
+                break;
+            case LogLevel.Debug:
                 LogGenericDebug(line);
-                return;
-            }
-
-            if (line.Contains("/TRACE]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("TRACE", StringComparison.OrdinalIgnoreCase))
-            {
+                break;
+            case LogLevel.Trace:
                 LogGenericTrace(line);
-                return;
+                break;
+            default:
+                LogGenericInfo(line);
+                break;
+        }
+    }
+
+    private static LogLevel DetectLogLevel(ReadOnlySpan<char> line, bool isErrorStream)
+    {
+        switch (line[0])
+        {
+            case 'S' or 's' when isErrorStream && line.StartsWith("SLF4J:", StringComparison.OrdinalIgnoreCase):
+                return LogLevel.Warning;
+            case 'F' or 'f' when line.StartsWith("FATAL", StringComparison.OrdinalIgnoreCase):
+                return LogLevel.Critical;
+            case 'E' or 'e' when line.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase):
+                return LogLevel.Error;
+            case 'W' or 'w' when line.StartsWith("WARN", StringComparison.OrdinalIgnoreCase):
+                return LogLevel.Warning;
+            case 'I' or 'i' when line.StartsWith("INFO", StringComparison.OrdinalIgnoreCase):
+                return LogLevel.Information;
+            case 'D' or 'd' when line.StartsWith("DEBUG", StringComparison.OrdinalIgnoreCase):
+                return LogLevel.Debug;
+            case 'T' or 't' when line.StartsWith("TRACE", StringComparison.OrdinalIgnoreCase):
+                return LogLevel.Trace;
+        }
+
+        var markerIndex = line.IndexOfAny(_levelMarkers);
+        if (markerIndex >= 0)
+        {
+            switch (line[markerIndex + 1])
+            {
+                case 'F' or 'f': return LogLevel.Critical;
+                case 'E' or 'e': return LogLevel.Error;
+                case 'W' or 'w': return LogLevel.Warning;
+                case 'I' or 'i': return LogLevel.Information;
+                case 'D' or 'd': return LogLevel.Debug;
+                case 'T' or 't': return LogLevel.Trace;
             }
-
-            LogGenericError(line);
-            return;
         }
 
-        if (line.Contains("/FATAL]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("FATAL", StringComparison.OrdinalIgnoreCase))
-        {
-            LogGenericCritical(line);
-        }
-        else if (line.Contains("/ERROR]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase))
-        {
-            LogGenericError(line);
-        }
-        else if (line.Contains("/WARN]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("WARN", StringComparison.OrdinalIgnoreCase))
-        {
-            LogGenericWarning(line);
-        }
-        else if (line.Contains("/DEBUG]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("DEBUG", StringComparison.OrdinalIgnoreCase))
-        {
-            LogGenericDebug(line);
-        }
-        else if (line.Contains("/TRACE]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("TRACE", StringComparison.OrdinalIgnoreCase))
-        {
-            LogGenericTrace(line);
-        }
-        else
-        {
-            LogGenericInfo(line);
-        }
+        return isErrorStream ? LogLevel.Error : LogLevel.Information;
     }
 
     [LoggerMessage(Level = LogLevel.Trace, Message = "{Message}")]

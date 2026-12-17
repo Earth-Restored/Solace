@@ -1,6 +1,5 @@
 namespace Solace.ApiServer.Types.Common;
 
-// TODO: determine format
 internal sealed record Rewards(
     int? Rubies,
     int? ExperiencePoints,

@@ -1,7 +1,9 @@
-﻿namespace Solace.ApiServer.Types.Buildplates;
+﻿using System.Runtime.InteropServices;
 
-// TODO: record struct?
-internal sealed record Offset(
+namespace Solace.ApiServer.Types.Buildplates;
+
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct Offset(
     int X,
     int Y,
     int Z

@@ -293,7 +293,7 @@ public sealed partial class GetObjects(
                             ["TypeString"] = query.Entity.Type,
                         },
                     }
-                )), "application/json"), // TODO
+                )), "application/json"), // TODO: proper type
             _ => TypedResults.BadRequest(),
         };
 #pragma warning restore MA0002 // IEqualityComparer<string> or IComparer<string> is missing
