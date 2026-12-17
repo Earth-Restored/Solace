@@ -54,7 +54,23 @@ You can host Solace directly on an Android phone (Android 10+, no Docker or Term
 
 ## Client Setup
 
-1. Download the [Minecraft Earth Patcher](https://github.com/Earth-Restored/Minecraft_Earth_Patcher/releases)
+### In web-portal
+
+1. Start the server.
+2. Obtain the required game package for your device:
+   * **Android:** Acquire a Minecraft Earth `.apk` file (e.g., dumped from your phone).
+   * **iOS:** Acquire a Minecraft Earth `.ipa` file.
+3. On the home page, click `Patch Online`.
+4. Select your platform.
+5. Select your `.apk` or `.ipa` file, for android, optionally the resourcepack.
+6. Click **Patch**.
+8. Download the patched file, transfer it to your mobile device and install it.
+   * *iOS Note:* AltStore is recommended.
+9. Once installed, open the patched app and play Minecraft Earth!
+
+### In app
+
+1. Download the [Minecraft Earth Patcher](https://github.com/Earth-Restored/Minecraft_Earth_Patcher/releases).
 2. Extract the downloaded archive.
 3. Obtain the required game package for your device:
    * **Android:** Acquire a Minecraft Earth `.apk` file (e.g., dumped from your phone).
