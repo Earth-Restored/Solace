@@ -6,6 +6,8 @@ namespace Solace.ApiServer.Utils;
 
 internal static class ActivityLogUtils
 {
+    private const int MaxActivityLogLength = 60;
+
     public static async Task AddEntryAsync(EarthDbContext earthDb, ResultsEF.Builder results, Guid accountId, ActivityLogEntryEF entry, CancellationToken cancellationToken = default)
     {
         _ = results;
@@ -18,7 +20,7 @@ internal static class ActivityLogUtils
             .Where(log => log.ProfileId == accountId)
             .OrderByDescending(log => log.Timestamp)
             .Select(log => log.Timestamp)
-            .Skip(39) // Skip the first 39 (0-indexed)
+            .Skip(MaxActivityLogLength - 1) // 0-indexed
             .FirstOrDefaultAsync(cancellationToken);
 
         if (thresholdTimestamp != default)
