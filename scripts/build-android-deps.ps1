@@ -402,6 +402,12 @@ foreach ($abi in $Abis) {
 
     $termuxPrefix = "data/data/com.termux/files/usr"
     $jdkRoot = Join-Path $jreWork "jdk/$termuxPrefix/lib/jvm/java-21-openjdk"
+    $jdkSecurityDir = Join-Path $jdkRoot "lib/security"
+    $jdkCacerts = Get-ChildItem -LiteralPath $jdkSecurityDir -Force | Where-Object Name -eq "cacerts"
+    if ($null -ne $jdkCacerts) {
+        Remove-Item -LiteralPath $jdkCacerts.FullName -Force
+    }
+
     Copy-Item (Join-Path $jdkRoot "lib") (Join-Path $jreStage "lib") -Recurse -Force
     Copy-Item (Join-Path $jdkRoot "conf") (Join-Path $jreStage "conf") -Recurse -Force
     Copy-Item (Join-Path $jdkRoot "release") (Join-Path $jreStage "release") -Force
