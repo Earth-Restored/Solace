@@ -39,7 +39,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         _requestSender = await eventBusClient.AddRequestSenderAsync();
     }
 
-    public async Task<Guid?> RequestBuildplateInstanceAsync(Guid? playerId, Guid? encounterId, Guid buildplateId, InstanceType type, DateTimeOffset shutdownTime, bool night, CancellationToken cancellationToken = default)
+    public async Task<Guid?> RequestBuildplateInstanceAsync(Guid? playerId, Guid? encounterId, Guid buildplateId, Guid? templateId, InstanceType type, DateTimeOffset shutdownTime, bool night, CancellationToken cancellationToken = default)
     {
         if (playerId is null && type is not InstanceType.ENCOUNTER)
         {
@@ -97,7 +97,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
 
         Debug.Assert(_requestSender is not null);
 
-        var instanceIdString = (await _requestSender.RequestAsync("buildplates", "start", Json.Serialize(new StartRequest(playerId, encounterId, buildplateId, night, type, shutdownTime)), cancellationToken))?.Value as string;
+        var instanceIdString = (await _requestSender.RequestAsync("buildplates", "start", Json.Serialize(new StartRequest(playerId, encounterId, buildplateId, templateId, night, type, shutdownTime)), cancellationToken))?.Value as string;
         if (!Guid.TryParse(instanceIdString, out var instanceId))
         {
             LogBuildplateStartRequestWasRejectedIgnored();
@@ -238,6 +238,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                                 startNotification.PlayerId,
                                 startNotification.EncounterId,
                                 startNotification.BuildplateId,
+                                startNotification.TemplateId,
                                 startNotification.Address,
                                 startNotification.Port,
                                 isReady,
@@ -282,17 +283,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                         LogBuildplateInstanceIsReady(instanceId);
                         if (instanceInfo is not null)
                         {
-                            _instances[instanceId] = new InstanceInfo(
-                                instanceInfo.Type,
-                                instanceInfo.InstanceId,
-                                instanceInfo.PlayerId,
-                                instanceInfo.EncounterId,
-                                instanceInfo.BuildplateId,
-                                instanceInfo.Address,
-                                instanceInfo.Port,
-                                true,
-                                instanceInfo.ShuttingDown
-                            );
+                            _instances[instanceId] = instanceInfo with { Ready = true, };
                         }
                         else
                         {
@@ -302,6 +293,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                                 null,
                                 null,
                                 default,
+                                null,
                                 "",
                                 0,
                                 true,
@@ -340,6 +332,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                                 instanceInfo.PlayerId,
                                 instanceInfo.EncounterId,
                                 instanceInfo.BuildplateId,
+                                instanceInfo.TemplateId,
                                 instanceInfo.Address,
                                 instanceInfo.Port,
                                 instanceInfo.Ready,
@@ -386,6 +379,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         Guid? PlayerId,
         Guid? EncounterId,
         Guid BuildplateId,
+        Guid? TemplateId,
         bool Night,
         InstanceType Type,
         DateTimeOffset ShutdownTime
@@ -401,6 +395,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         Guid? PlayerId,
         Guid? EncounterId,
         Guid BuildplateId,
+        Guid? TemplateId,
         string Address,
         int Port,
         InstanceType Type
@@ -426,6 +421,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         Guid? PlayerId,
         Guid? EncounterId,
         Guid BuildplateId,
+        Guid? TemplateId,
 
         string Address,
         int Port,

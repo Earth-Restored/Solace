@@ -46,6 +46,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         Guid? PlayerId,
         Guid? EncounterId,
         Guid BuildplateId,
+        Guid? TemplateId,
         bool Night,
         InstanceType Type,
         DateTimeOffset ShutdownTime
@@ -56,6 +57,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         Guid? PlayerId,
         Guid? EncounterId,
         Guid BuildplateId,
+        Guid? TemplateId,
         string Address,
         int Port,
         InstanceType Type
@@ -231,6 +233,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                         startRequest.PlayerId,
                         startRequest.EncounterId,
                         startRequest.BuildplateId,
+                        startRequest.TemplateId,
                         _starter.PublicAddress,
                         _starter.PublicPort,
                         startRequest.Type

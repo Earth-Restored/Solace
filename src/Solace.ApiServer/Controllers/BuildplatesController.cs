@@ -104,7 +104,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             var model = await previewDataReader.ReadToEndAsync(cancellationToken);
             return new OwnedBuildplate(
                 buildplate.Id.ToString(),
-                "00000000-0000-0000-0000-000000000000",
+                buildplate.TemplateId?.ToString() ?? "00000000-0000-0000-0000-000000000000",
                 new Dimension(buildplate.Size, buildplate.Size),
                 new Offset(0, buildplate.Offset, 0),
                 buildplate.BlocksPerMeter,
@@ -483,7 +483,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
         var buildplate = await _earthDb.PlayerBuildplates
             .AsNoTracking()
             .Where(buildplate => buildplate.Id == buildplateId && buildplate.ProfileId == profileId)
-            .Select(buildplate => new { buildplate.Night, })
+            .Select(buildplate => new { buildplate.Night, buildplate.TemplateId, })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (buildplate is null)
@@ -491,7 +491,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             return TypedResults.NotFound();
         }
 
-        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(profileId, null, buildplateId, type, DateTimeOffset.MinValue, buildplate.Night, cancellationToken);
+        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(profileId, null, buildplateId, buildplate.TemplateId, type, DateTimeOffset.MinValue, buildplate.Night, cancellationToken);
         if (instanceId is null)
         {
             return TypedResults.InternalServerError();
@@ -526,7 +526,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             return TypedResults.NotFound();
         }
 
-        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(profileId, null, sharedBuildplateId, type, DateTimeOffset.MinValue, sharedBuildplate.Night, cancellationToken);
+        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(profileId, null, sharedBuildplateId, null, type, DateTimeOffset.MinValue, sharedBuildplate.Night, cancellationToken);
         if (instanceId is null)
         {
             return TypedResults.InternalServerError();
@@ -560,7 +560,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             return TypedResults.NotFound();
         }
 
-        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(null, encounterId, encounter.EncounterBuildplateId, BuildplateInstancesManager.InstanceType.ENCOUNTER, encounter.SpawnTime + encounter.ValidFor, false, cancellationToken);
+        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(null, encounterId, encounter.EncounterBuildplateId, null, BuildplateInstancesManager.InstanceType.ENCOUNTER, encounter.SpawnTime + encounter.ValidFor, false, cancellationToken);
 
         if (instanceId is null)
         {
@@ -681,7 +681,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             "776932eeeb69",
             new BuildplateInstance.GameplayMetadataR(
                 instanceInfo.BuildplateId,
-                Guid.Empty, // TODO - grab from buildplate
+                instanceInfo.TemplateId ?? Guid.Empty,
                 instanceInfo.PlayerId,
                 "2020.1217.02",
                 "CK06Yzm2", // TODO
