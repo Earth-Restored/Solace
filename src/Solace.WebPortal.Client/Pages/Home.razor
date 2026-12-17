@@ -23,6 +23,10 @@
 
     @if (locatorInfo is not null && authServerInfo is not null)
     {
+        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Large" IconStart="@(new Icons.Regular.Size24.Wrench())" Style="width: 100%; max-width: 340px; padding: 14px 28px; font-size: 1.1rem; font-weight: 600;" OnClick="@(() => NavigationManager.NavigateTo("/Patcher"))">
+            Patch Online
+        </FluentButton>
+
         <FluentCard Style="width: 100%; padding: 24px;">
             <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="16px">
                 <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold">

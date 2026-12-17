@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using MCEPatcher.Blazor;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
@@ -181,6 +182,8 @@ internal sealed partial class Program2
             });
 
         builder.Services.AddFluentUIComponents();
+        builder.Services.AddHttpClient();
+        builder.Services.AddMcePatcher();
 
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddScoped<IdentityRedirectManager>();

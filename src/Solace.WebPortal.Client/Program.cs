@@ -1,3 +1,4 @@
+using MCEPatcher.Blazor;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Solace.WebPortal.Common;
@@ -12,6 +13,7 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthenticationStateDeserialization();
 
 builder.Services.AddFluentUIComponents();
+builder.Services.AddMcePatcher();
 
 builder.Services.AddScoped(sp => new HttpClient
 {

@@ -1,0 +1,621 @@
+@page "/Patcher"
+@using System.Globalization
+@using MCEPatcher.Blazor
+@using MCEPatcher.Core
+@using Solace.WebPortal.Common
+@inject PersistentComponentState ApplicationState
+@inject HttpClient Http
+@inject Microsoft.Extensions.Options.IOptions<PublicEndpointInfo> PublicEndpointInfo
+@inject McePatcherJsInterop JsInterop
+@inject McePatcherWasmService PatcherService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
+@inject INotificationService NotificationService
+@implements IAsyncDisposable
+
+<PageTitle>Patch Online</PageTitle>
+
+<FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="20px" Style="max-width: 760px; margin: 24px auto; width: 100%;">
+    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="4px">
+        <FluentText As="TextTag.H1" Size="TextSize.Size800" Weight="TextWeight.Bold">Minecraft Earth Patcher</FluentText>
+        @if (_locatorInfo is not null && _authServerInfo is not null)
+        {
+            <FluentText Size="TextSize.Size200" Style="opacity: 0.7; text-align: center;">
+                @_locatorInfo.Value.Protocol://@_locatorInfo.Value.Address · @_authServerInfo.Value.Protocol://@_authServerInfo.Value.Address
+            </FluentText>
+        }
+    </FluentStack>
+
+    @if (!_showProgressView)
+    {
+        <FluentCard Style="width: 100%; padding: 20px 24px;">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Style="width: 100%;">
+                <FluentTabs ActiveTabId="@_activeTab.ToString()" ActiveTabIdChanged="OnActiveTabChanged" Style="width: 100%;">
+                    <FluentTab Id="@nameof(Tab.Apk)" Header="Android (.apk)" IconStart="@(new Icons.Regular.Size20.Phone())" />
+                    <FluentTab Id="@nameof(Tab.Ipa)" Header="iOS (.ipa)" IconStart="@(new Icons.Regular.Size20.PhoneTablet())" />
+                </FluentTabs>
+
+                @if (_activeTab is Tab.Apk)
+                {
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Style="width: 100%;">
+                        <div class="patcher-file-field">
+                            <FluentText Weight="TextWeight.Semibold">Minecraft Earth APK</FluentText>
+                            <div class="patcher-file-row">
+                                <div class="patcher-file-picker">
+                                    <input type="file" accept=".apk,application/vnd.android.package-archive" disabled="@(!RendererInfo.IsInteractive || PatcherService.IsRunning)" @ref="_apkInput" @onchange="OnApkSelectedAsync" />
+                                    <span class="patcher-file-name">@(_selectedApk is not null ? $"{_selectedApk.Name} ({FormatSize(_selectedApk.Size)})" : "Choose Minecraft Earth .apk file...")</span>
+                                </div>
+                                @RenderHashBadge(_apkHashState)
+                            </div>
+                        </div>
+
+                        <div class="patcher-file-field">
+                            <FluentText Weight="TextWeight.Semibold">Resource Pack (optional)</FluentText>
+                            <div class="patcher-file-row">
+                                <div class="patcher-file-picker">
+                                    <input type="file" accept=".zip,application/zip" disabled="@(!RendererInfo.IsInteractive || PatcherService.IsRunning)" @ref="_rpInput" @onchange="OnResourcePackSelectedAsync" />
+                                    <span class="patcher-file-name">@(_selectedResourcePack is not null ? $"{_selectedResourcePack.Name} ({FormatSize(_selectedResourcePack.Size)})" : "Choose resource pack .zip (optional)...")</span>
+                                </div>
+                                @if (_selectedResourcePack is not null)
+                                {
+                                    @RenderHashBadge(_rpHashState)
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconOnly="true" Title="Clear resource pack" aria-label="Clear resource pack" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="ClearResourcePackAsync" />
+                                }
+                            </div>
+                        </div>
+
+                        <FluentNumberInput TValue="int" Label="Android OS Version" Min="8" Max="20" @bind-Value="_androidOsVersion" Disabled="@PatcherService.IsRunning" Style="width: 100%;" />
+
+                        <FluentAccordion MarkerPosition="AccordionItemMarkerPosition.End" Block="true" Style="width: 100%;">
+                            <FluentAccordionItem Header="Advanced options">
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Style="padding: 8px 0;">
+                                    <FluentTextInput Label="App Name" @bind-Value="_appName" Disabled="@PatcherService.IsRunning" Style="width: 100%;" />
+                                    <FluentTextInput Label="Package Name" @bind-Value="_packageName" Disabled="@PatcherService.IsRunning" Style="width: 100%;" />
+                                </FluentStack>
+                            </FluentAccordionItem>
+                        </FluentAccordion>
+                    </FluentStack>
+                }
+                else
+                {
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Style="width: 100%;">
+                        <div class="patcher-file-field">
+                            <FluentText Weight="TextWeight.Semibold">Minecraft Earth IPA</FluentText>
+                            <div class="patcher-file-row">
+                                <div class="patcher-file-picker">
+                                    <input type="file" accept=".ipa" disabled="@(!RendererInfo.IsInteractive || PatcherService.IsRunning)" @ref="_ipaInput" @onchange="OnIpaSelectedAsync" />
+                                    <span class="patcher-file-name">@(_selectedIpa is not null ? $"{_selectedIpa.Name} ({FormatSize(_selectedIpa.Size)})" : "Choose Minecraft Earth .ipa file...")</span>
+                                </div>
+                                @RenderHashBadge(_ipaHashState)
+                            </div>
+                        </div>
+
+                        <FluentCheckbox @bind-Value="_disableSpeedLimit" Label="Disable speed limit" Disabled="@PatcherService.IsRunning" />
+
+                        <FluentAccordion MarkerPosition="AccordionItemMarkerPosition.End" Block="true" Style="width: 100%;">
+                            <FluentAccordionItem Header="Advanced options">
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Style="padding: 8px 0;">
+                                    <FluentTextInput Label="App Name" @bind-Value="_appName" Disabled="@PatcherService.IsRunning" Style="width: 100%;" />
+                                </FluentStack>
+                            </FluentAccordionItem>
+                        </FluentAccordion>
+                    </FluentStack>
+                }
+
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center" Style="padding-top: 8px; width: 100%;">
+                    <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Large" Disabled="@(!CanStart)" IconStart="@(new Icons.Regular.Size20.Wrench())" OnClick="StartPatchAsync">
+                        @(_activeTab is Tab.Apk ? "Patch APK" : "Patch IPA")
+                    </FluentButton>
+                </FluentStack>
+            </FluentStack>
+        </FluentCard>
+    }
+    else
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Style="width: 100%;">
+            <FluentAccordion ExpandMode="AccordionExpandMode.Multi" MarkerPosition="AccordionItemMarkerPosition.End" Block="true" Style="width: 100%;">
+                @foreach (var step in PatcherService.Steps)
+                {
+                    <FluentAccordionItem @key="step" @bind-Expanded="step.IsExpanded" Style="margin-bottom: 6px;">
+                        <HeaderTemplate>
+                            <div class="patcher-step-header">
+                                <span class="patcher-step-icon">
+                                    @if (step.IsRunning)
+                                    {
+                                        <FluentSpinner Size="SpinnerSize.Tiny" />
+                                    }
+                                    else if (step.IsSucceeded)
+                                    {
+                                        <FluentIcon Value="@(new Icons.Filled.Size20.CheckmarkCircle())" Color="Color.Success" />
+                                    }
+                                    else
+                                    {
+                                        <FluentIcon Value="@(new Icons.Filled.Size20.DismissCircle())" Color="Color.Error" />
+                                    }
+                                </span>
+                                <span class="patcher-step-title">@step.Title</span>
+                                <span class="patcher-step-status">@step.StatusText</span>
+                            </div>
+                        </HeaderTemplate>
+                        <ChildContent>
+                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Style="width: 100%; padding-top: 4px;">
+                                @if (step.IsRunning)
+                                {
+                                    @if (step.Progress is { } progress)
+                                    {
+                                        <FluentProgressBar @key="@($"{step.Title}-det")" Min="0" Max="100" Value="@((int)(progress * 100))" Width="100%" />
+                                    }
+                                    else
+                                    {
+                                        <FluentProgressBar @key="@($"{step.Title}-indet")" Width="100%" />
+                                    }
+                                }
+
+                                @if (step.HasLogs)
+                                {
+                                    <div class="patcher-log-box">
+                                        @foreach (var line in step.Logs)
+                                        {
+                                            <div class="patcher-log-line @(line.IsError ? "log-error" : line.IsWarning ? "log-warning" : line.IsVerbose ? "log-verbose" : string.Empty)">@line.Text</div>
+                                        }
+                                    </div>
+                                    <div style="display: flex; justify-content: flex-end;">
+                                        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyTextAsync(step.GetLogText(), "Step log copied"))">
+                                            Copy log
+                                        </FluentButton>
+                                    </div>
+                                }
+                                else if (!step.IsRunning)
+                                {
+                                    <FluentText Size="TextSize.Size200" Style="opacity: 0.6; font-style: italic;">No output</FluentText>
+                                }
+                            </FluentStack>
+                        </ChildContent>
+                    </FluentAccordionItem>
+                }
+            </FluentAccordion>
+
+            @if (PatcherService.IsFinished)
+            {
+                <FluentCard Style="width: 100%; padding: 20px 24px; margin-top: 6px;">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px">
+                            @if (PatcherService.IsSuccess)
+                            {
+                                <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Success" />
+                                <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold">Patching complete</FluentText>
+                            }
+                            else
+                            {
+                                <FluentIcon Value="@(new Icons.Filled.Size24.DismissCircle())" Color="Color.Error" />
+                                <FluentText As="TextTag.H2" Size="TextSize.Size500" Weight="TextWeight.Semibold">Patching failed</FluentText>
+                            }
+                        </FluentStack>
+
+                        @if (PatcherService.IsSuccess)
+                        {
+                            <FluentText>Your patched @(_activeTab is Tab.Apk ? "APK" : "IPA") is ready to download.</FluentText>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(PatcherService.ErrorMessage))
+                        {
+                            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                                @PatcherService.ErrorMessage
+                            </FluentMessageBar>
+                        }
+
+                        <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="8px" VerticalGap="8px">
+                            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowLeft())" OnClick="BackToOptions">
+                                Back
+                            </FluentButton>
+
+                            @if (PatcherService.HasPendingDownload)
+                            {
+                                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.ArrowDownload())" OnClick="DownloadOutputAsync">
+                                    Download @OutputFileName
+                                </FluentButton>
+                            }
+
+                            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Copy())" OnClick="@(() => CopyTextAsync(PatcherService.GetAllLogsText(), "All logs copied"))">
+                                Copy all logs
+                            </FluentButton>
+                        </FluentStack>
+                    </FluentStack>
+                </FluentCard>
+            }
+        </FluentStack>
+    }
+
+    @if (_activeTab is Tab.Apk)
+    {
+        <FluentText Size="TextSize.Size200" Style="opacity: 0.7;">
+            <a href="https://cheerpj.com" target="_blank" rel="noopener noreferrer">Built with CheerpJ</a>
+        </FluentText>
+    }
+</FluentStack>
+
+@code {
+    private enum HashCheckState
+    {
+        None,
+        Checking,
+        Valid,
+        Mismatch
+    }
+
+    private (string Protocol, string Address)? _locatorInfo;
+    private (string Protocol, string Address)? _authServerInfo;
+    private PersistingComponentStateSubscription _subscription;
+
+    private Tab _activeTab = Tab.Apk;
+    private bool _showProgressView;
+
+    private int _androidOsVersion = 15;
+    private bool _disableSpeedLimit = true;
+    private string _appName = "Solace";
+    private string _packageName = "com.github.earth_restored.solace";
+
+    private ElementReference _apkInput;
+    private ElementReference _rpInput;
+    private ElementReference _ipaInput;
+
+    private SelectedBrowserFile? _selectedApk;
+    private SelectedBrowserFile? _selectedResourcePack;
+    private SelectedBrowserFile? _selectedIpa;
+
+    private HashCheckState _apkHashState = HashCheckState.None;
+    private HashCheckState _rpHashState = HashCheckState.None;
+    private HashCheckState _ipaHashState = HashCheckState.None;
+
+    private CancellationTokenSource? _apkHashCts;
+    private CancellationTokenSource? _rpHashCts;
+    private CancellationTokenSource? _ipaHashCts;
+
+    private string OutputFileName
+    {
+        get
+        {
+            var safeName = string.IsNullOrWhiteSpace(_appName) ? "Solace" : _appName.Trim();
+            return _activeTab is Tab.Apk ? $"{safeName}.apk" : $"{safeName}.ipa";
+        }
+    }
+
+    private bool CanStart => !PatcherService.IsRunning
+        && _locatorInfo is not null
+        && _authServerInfo is not null
+        && (_activeTab is Tab.Apk ? _selectedApk is not null : _selectedIpa is not null);
+
+    protected override async Task OnInitializedAsync()
+    {
+        PatcherService.StateChanged += OnPatcherStateChanged;
+        _subscription = ApplicationState.RegisterOnPersisting(PersistConfig);
+
+        if (ApplicationState.TryTakeFromJson<PublicEndpointInfo>("patcher-public-endpoint-info", out var restored) && restored is not null)
+        {
+            _locatorInfo = ParseEndpoint(restored.Locator);
+            _authServerInfo = ParseEndpoint(restored.AuthServer);
+        }
+        else if (!RendererInfo.IsInteractive)
+        {
+            var serverConfig = PublicEndpointInfo.Value;
+            _locatorInfo = ParseEndpoint(serverConfig.Locator);
+            _authServerInfo = ParseEndpoint(serverConfig.AuthServer);
+        }
+        else
+        {
+            var config = await Http.GetFromJsonAsync<PublicEndpointInfo>("api/config/public-endpoints");
+            if (config is not null)
+            {
+                _locatorInfo = ParseEndpoint(config.Locator);
+                _authServerInfo = ParseEndpoint(config.AuthServer);
+            }
+        }
+
+        if (_locatorInfo is null || _authServerInfo is null)
+        {
+            NavigationManager.NavigateTo("/", replace: true);
+        }
+    }
+
+    private void OnPatcherStateChanged()
+        => _ = InvokeAsync(StateHasChanged);
+
+    private void OnActiveTabChanged(string tabId)
+    {
+        if (!PatcherService.IsRunning && Enum.TryParse<Tab>(tabId, ignoreCase: true, out var tab))
+        {
+            _activeTab = tab;
+        }
+    }
+
+    private async Task OnApkSelectedAsync()
+    {
+        CancelAndDispose(ref _apkHashCts);
+        if (_selectedApk is not null)
+        {
+            await JsInterop.ReleaseFileHandleAsync(_selectedApk.HandleId);
+        }
+
+        _selectedApk = await JsInterop.CaptureInputFileAsync(_apkInput);
+        if (_selectedApk is null)
+        {
+            _apkHashState = HashCheckState.None;
+            return;
+        }
+
+        _apkHashState = HashCheckState.Checking;
+        _apkHashCts = new CancellationTokenSource();
+        var file = _selectedApk;
+        var cancellationToken = _apkHashCts.Token;
+        _ = VerifyHashInBackgroundAsync(
+            () => PatcherService.VerifyApkHashAsync(file, cancellationToken: cancellationToken),
+            state => _apkHashState = state,
+            cancellationToken);
+    }
+
+    private async Task OnResourcePackSelectedAsync()
+    {
+        CancelAndDispose(ref _rpHashCts);
+        if (_selectedResourcePack is not null)
+        {
+            await JsInterop.ReleaseFileHandleAsync(_selectedResourcePack.HandleId);
+        }
+
+        _selectedResourcePack = await JsInterop.CaptureInputFileAsync(_rpInput);
+        if (_selectedResourcePack is null)
+        {
+            _rpHashState = HashCheckState.None;
+            return;
+        }
+
+        _rpHashState = HashCheckState.Checking;
+        _rpHashCts = new CancellationTokenSource();
+        var file = _selectedResourcePack;
+        var cancellationToken = _rpHashCts.Token;
+        _ = VerifyHashInBackgroundAsync(
+            () => PatcherService.VerifyResourcePackHashAsync(file, cancellationToken: cancellationToken),
+            state => _rpHashState = state,
+            cancellationToken);
+    }
+
+    private async Task ClearResourcePackAsync()
+    {
+        CancelAndDispose(ref _rpHashCts);
+        if (_selectedResourcePack is not null)
+        {
+            await JsInterop.ReleaseFileHandleAsync(_selectedResourcePack.HandleId);
+            _selectedResourcePack = null;
+            _rpHashState = HashCheckState.None;
+        }
+    }
+
+    private async Task OnIpaSelectedAsync()
+    {
+        CancelAndDispose(ref _ipaHashCts);
+        if (_selectedIpa is not null)
+        {
+            await JsInterop.ReleaseFileHandleAsync(_selectedIpa.HandleId);
+        }
+
+        _selectedIpa = await JsInterop.CaptureInputFileAsync(_ipaInput);
+        if (_selectedIpa is null)
+        {
+            _ipaHashState = HashCheckState.None;
+            return;
+        }
+
+        _ipaHashState = HashCheckState.Checking;
+        _ipaHashCts = new CancellationTokenSource();
+        var file = _selectedIpa;
+        var cancellationToken = _ipaHashCts.Token;
+        _ = VerifyHashInBackgroundAsync(
+            () => PatcherService.VerifyIpaHashAsync(file, cancellationToken: cancellationToken),
+            state => _ipaHashState = state,
+            cancellationToken);
+    }
+
+    private async Task VerifyHashInBackgroundAsync(Func<Task<bool>> verifyAsync, Action<HashCheckState> setState, CancellationToken ct)
+    {
+        try
+        {
+            var valid = await verifyAsync();
+            if (!ct.IsCancellationRequested)
+            {
+                setState(valid ? HashCheckState.Valid : HashCheckState.Mismatch);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                setState(HashCheckState.None);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private static void CancelAndDispose(ref CancellationTokenSource? cts)
+    {
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+            cts = null;
+        }
+    }
+
+    private async Task StartPatchAsync()
+    {
+        if (_locatorInfo is null || _authServerInfo is null)
+        {
+            return;
+        }
+
+        CancelAndDispose(ref _apkHashCts);
+        CancelAndDispose(ref _rpHashCts);
+        CancelAndDispose(ref _ipaHashCts);
+        _showProgressView = true;
+
+        var appName = string.IsNullOrWhiteSpace(_appName) ? "Solace" : _appName.Trim();
+        var packageName = string.IsNullOrWhiteSpace(_packageName) ? "com.github.earth_restored.solace" : _packageName.Trim();
+
+        var config = new WasmServerConfig
+        {
+            LocatorProtocol = _locatorInfo.Value.Protocol.Equals("http", StringComparison.OrdinalIgnoreCase) ? PatchProtocol.Http : PatchProtocol.Https,
+            LocatorHostname = _locatorInfo.Value.Address,
+            LoginServerProtocol = _authServerInfo.Value.Protocol.Equals("http", StringComparison.OrdinalIgnoreCase) ? PatchProtocol.Http : PatchProtocol.Https,
+            LoginServerHostname = _authServerInfo.Value.Address,
+            AppName = appName,
+            AppNameShort = appName,
+            PackageName = packageName,
+            AndroidOSVersion = _androidOsVersion,
+            DisableSpeedLimit = _disableSpeedLimit,
+            ArCoreArchiveStreamProvider = cancellationToken => Http.GetStreamAsync("api/patcher/arcore.aar", cancellationToken),
+        };
+
+        if (_activeTab is Tab.Apk)
+        {
+            await PatcherService.PatchApkAsync(_selectedApk!, _selectedResourcePack, config);
+        }
+        else
+        {
+            await PatcherService.PatchIpaAsync(_selectedIpa!, config);
+        }
+    }
+
+    private Task DownloadOutputAsync()
+        => PatcherService.TriggerDownloadAsync(OutputFileName);
+
+    private void BackToOptions()
+    {
+        if (!PatcherService.IsRunning)
+        {
+            _showProgressView = false;
+        }
+    }
+
+    private async Task CopyTextAsync(string text, string toastMessage)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("copyTextDirect", text);
+            await NotificationService.ShowSuccessToastAsync(toastMessage, lifetime: 2);
+        }
+        catch (JSException)
+        {
+            await NotificationService.ShowErrorToastAsync("Failed to copy to clipboard");
+        }
+    }
+
+    private RenderFragment RenderHashBadge(HashCheckState state) => builder =>
+    {
+        switch (state)
+        {
+            case HashCheckState.Checking:
+                builder.OpenElement(0, "span");
+                builder.AddAttribute(1, "class", "patcher-hash-badge");
+                builder.AddAttribute(2, "title", "Verifying SHA-256...");
+                builder.OpenComponent<FluentSpinner>(3);
+                builder.AddAttribute(4, "Size", SpinnerSize.Tiny);
+                builder.CloseComponent();
+                builder.CloseElement();
+                break;
+
+            case HashCheckState.Valid:
+                builder.OpenElement(5, "span");
+                builder.AddAttribute(6, "class", "patcher-hash-badge");
+                builder.AddAttribute(7, "title", "SHA-256 verified");
+                builder.OpenComponent<FluentIcon<Icons.Filled.Size20.CheckmarkCircle>>(8);
+                builder.AddAttribute(9, "Value", new Icons.Filled.Size20.CheckmarkCircle());
+                builder.AddAttribute(10, "Color", Color.Success);
+                builder.CloseComponent();
+                builder.CloseElement();
+                break;
+
+            case HashCheckState.Mismatch:
+                builder.OpenElement(11, "span");
+                builder.AddAttribute(12, "class", "patcher-hash-badge");
+                builder.AddAttribute(13, "title", "SHA-256 mismatch — this may not be the expected Minecraft Earth file");
+                builder.OpenComponent<FluentIcon<Icons.Filled.Size20.Warning>>(14);
+                builder.AddAttribute(15, "Value", new Icons.Filled.Size20.Warning());
+                builder.AddAttribute(16, "Color", Color.Warning);
+                builder.CloseComponent();
+                builder.CloseElement();
+                break;
+        }
+    };
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes >= 1024L * 1024L)
+        {
+            return $"{(bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture)} MB";
+        }
+
+        if (bytes >= 1024L)
+        {
+            return $"{(bytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture)} KB";
+        }
+
+        return $"{bytes.ToString(CultureInfo.InvariantCulture)} B";
+    }
+
+    private Task PersistConfig()
+    {
+        ApplicationState.PersistAsJson("patcher-public-endpoint-info", PublicEndpointInfo.Value);
+        return Task.CompletedTask;
+    }
+
+    private static (string Protocol, string Address)? ParseEndpoint(string? endpointUrl)
+    {
+        if (string.IsNullOrWhiteSpace(endpointUrl))
+        {
+            return null;
+        }
+
+        if (Uri.TryCreate(endpointUrl, UriKind.Absolute, out var uri))
+        {
+            var protocol = uri.Scheme;
+            var address = endpointUrl[(protocol.Length + 3)..].TrimEnd('/');
+            return (protocol, address);
+        }
+
+        return null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        CancelAndDispose(ref _apkHashCts);
+        CancelAndDispose(ref _rpHashCts);
+        CancelAndDispose(ref _ipaHashCts);
+        PatcherService.StateChanged -= OnPatcherStateChanged;
+        _subscription.Dispose();
+
+        if (RendererInfo.IsInteractive)
+        {
+            if (_selectedApk is not null)
+            {
+                await JsInterop.ReleaseFileHandleAsync(_selectedApk.HandleId);
+            }
+
+            if (_selectedResourcePack is not null)
+            {
+                await JsInterop.ReleaseFileHandleAsync(_selectedResourcePack.HandleId);
+            }
+
+            if (_selectedIpa is not null)
+            {
+                await JsInterop.ReleaseFileHandleAsync(_selectedIpa.HandleId);
+            }
+        }
+    }
+
+    private enum Tab
+    {
+        Apk,
+        Ipa,
+    }
+}

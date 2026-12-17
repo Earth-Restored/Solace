@@ -1,0 +1,117 @@
+.patcher-file-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+
+.patcher-file-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.patcher-file-picker {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: var(--borderRadiusMedium);
+    border: 1px solid var(--colorNeutralStroke1);
+    background: var(--colorNeutralBackground2);
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.patcher-file-picker:hover {
+    border-color: var(--colorBrandStroke1);
+    background: var(--colorNeutralBackground2Hover);
+}
+
+.patcher-file-picker input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+}
+
+.patcher-file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.9rem;
+}
+
+.patcher-hash-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.patcher-step-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding-right: 8px;
+}
+
+.patcher-step-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.patcher-step-title {
+    flex: 1;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.patcher-step-status {
+    font-size: 0.8rem;
+    opacity: 0.7;
+    flex-shrink: 0;
+}
+
+.patcher-log-box {
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 8px 10px;
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground3);
+    font-family: "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.patcher-log-line {
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding-bottom: 2px;
+}
+
+.patcher-log-line.log-verbose {
+    opacity: 0.6;
+}
+
+.patcher-log-line.log-warning {
+    color: var(--colorPaletteMarigoldForeground1, #d29922);
+}
+
+.patcher-log-line.log-error {
+    color: var(--colorPaletteRedForeground1, #e5534b);
+}
