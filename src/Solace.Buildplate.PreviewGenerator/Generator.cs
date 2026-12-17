@@ -5,6 +5,7 @@ using System.Text.Json;
 
 namespace Solace.Buildplate.PreviewGenerator;
 
+// todo: use the impl in the bridge (re-add it, see if we fixed any stuff in the C# impl), since it has the FabricRegistryManager
 public static partial class Generator
 {
     private const int CHUNK_RADIUS = 2;

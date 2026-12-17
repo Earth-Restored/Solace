@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
+using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using BitcoderCZ.IO;
 
@@ -107,21 +108,49 @@ public static class IOExtenions
 
         public bool CanExecute()
         {
-            // TODO: implement
+            if (!file.Exists)
+            {
+                return false;
+            }
 
             try
             {
-                if (!file.Exists)
+                if (OperatingSystem.IsWindows())
                 {
-                    return false;
+                    return IsWindowsExecutable(file);
                 }
 
-                return true;
+                return file.IsUnixExecutable();
             }
             catch (IOException)
             {
                 return false;
             }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        private bool IsWindowsExecutable()
+        {
+            if (string.IsNullOrEmpty(file.Extension))
+            {
+                return false;
+            }
+
+            var pathExt = Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD";
+            var extensions = pathExt.Split(';', StringSplitOptions.RemoveEmptyEntries);
+
+            return extensions.Any(extension => file.ExtensionSpan.Equals(extension.AsSpan().Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        [UnsupportedOSPlatform("windows")]
+        private bool IsUnixExecutable()
+        {
+            const UnixFileMode ExecuteFlags = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+
+            return (file.UnixFileMode & ExecuteFlags) != UnixFileMode.None;
         }
     }
 
@@ -153,22 +182,6 @@ public static class IOExtenions
             {
                 return false;
             }
-        }
-
-        public bool CanRead()
-        {
-            // TODO: implement
-            if (!directory.Exists)
-            {
-                return false;
-            }
-
-            if (Environment.OSVersion.Platform != PlatformID.Win32NT)
-            {
-                return true;
-            }
-
-            return true;
         }
 
         public void SafeDelete(bool recursive)

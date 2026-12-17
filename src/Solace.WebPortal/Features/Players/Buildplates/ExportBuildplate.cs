@@ -39,6 +39,7 @@ public sealed partial class ExportBuildplate(
     {
         var buildplate = await earthDb.PlayerBuildplates
             .AsNoTracking()
+            .Include(buildplate => buildplate.Template)
             .FirstOrDefaultAsync(buildplate => buildplate.ProfileId == query.PlayerId && buildplate.Id == query.BuildplateId, cancellationToken);
 
         if (buildplate is null)
@@ -118,7 +119,7 @@ public sealed partial class ExportBuildplate(
                         false,
                         false,
                         1, // todo
-                        1,
+                        buildplate.Template?.RequiredLevel ?? 1,
                         buildplate.TemplateId ?? Guid.Empty,
                         MCeToJava.Models.MCE.Buildplate.Gamemode.Survival,
                         await dataReader.ReadToEndAsync(cancellationToken),
@@ -126,7 +127,7 @@ public sealed partial class ExportBuildplate(
                         new MCeToJava.Models.MCE.Buildplate.Flat2(buildplate.Size, buildplate.Size),
                         buildplate.BlocksPerMeter,
                         MCeToJava.Models.MCE.Buildplate.Orientation.Horizontal,
-                        0
+                        buildplate.Template?.Order ?? 1
                     );
 
                     fileStream = new MemoryStream();

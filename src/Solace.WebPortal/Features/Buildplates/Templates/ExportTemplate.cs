@@ -117,7 +117,7 @@ public sealed partial class ExportTemplate(
                         false,
                         false,
                         1, // todo
-                        1,
+                        template.RequiredLevel ?? 1,
                         template.Id,
                         MCeToJava.Models.MCE.Buildplate.Gamemode.Survival,
                         await dataReader.ReadToEndAsync(cancellationToken),
@@ -125,7 +125,7 @@ public sealed partial class ExportTemplate(
                         new MCeToJava.Models.MCE.Buildplate.Flat2(template.Size, template.Size),
                         template.BlocksPerMeter,
                         MCeToJava.Models.MCE.Buildplate.Orientation.Horizontal,
-                        0
+                        template.Order ?? 0
                     );
 
                     fileStream = new MemoryStream();
