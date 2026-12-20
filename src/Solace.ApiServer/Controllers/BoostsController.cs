@@ -311,7 +311,7 @@ internal sealed partial class BoostsController : SolaceControllerBase
     }
 
     [HttpPost("boosts/minifigs/{productId}/{id}/activate")]
-    public async Task<Results<Ok<EarthApiResponse>, BadRequest>> ActivateMiniFig(string productId, string id, CancellationToken cancellationToken)
+    public async Task<Results<Ok<EarthApiResponse<Types.Boost.BoostActivationResult>>, BadRequest>> ActivateMiniFig(string productId, string id, CancellationToken cancellationToken)
     {
         if (!TryGetProfileId(out var accountId))
         {
@@ -376,7 +376,7 @@ internal sealed partial class BoostsController : SolaceControllerBase
             && existingProductRecords.TryGetValue(id, out var existingRecord)
             && existingRecord.NextActivation > requestStartedOn)
         {
-            return TypedResults.Ok(EarthApiResponse.Default);
+            return TypedResults.Ok(new EarthApiResponse<Types.Boost.BoostActivationResult>(new(null)));
         }
 
         var targetIndex = -1;
@@ -406,7 +406,7 @@ internal sealed partial class BoostsController : SolaceControllerBase
             var existingLevel = existingMiniFig.BoostMetadata.Level ?? 0;
             if (newLevel < existingLevel)
             {
-                return TypedResults.Ok(EarthApiResponse.Default);
+                return TypedResults.Ok(new EarthApiResponse<Types.Boost.BoostActivationResult>(new(null)));
             }
 
             targetIndex = index;
@@ -416,7 +416,7 @@ internal sealed partial class BoostsController : SolaceControllerBase
 
         if (targetIndex is -1)
         {
-            return TypedResults.Ok(EarthApiResponse.Default);
+            return TypedResults.Ok(new EarthApiResponse<Types.Boost.BoostActivationResult>(new(null)));
         }
 
         if (extendExisting)
@@ -456,7 +456,7 @@ internal sealed partial class BoostsController : SolaceControllerBase
         results.Boosts();
         results.Profile(profileChanged);
 
-        return TypedResults.Ok(new EarthApiResponse(new EarthUpdatesResponse(await results.BuildAsync(_earthDb, accountId, cancellationToken))));
+        return TypedResults.Ok(new EarthApiResponse<Types.Boost.BoostActivationResult>(new(null), new EarthUpdatesResponse(await results.BuildAsync(_earthDb, accountId, cancellationToken))));
     }
 
     [HttpDelete("boosts/{instanceId}")]

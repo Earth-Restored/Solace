@@ -15,6 +15,7 @@ using Solace.ApiServer.Types.Workshop;
 namespace Solace.ApiServer;
 
 [JsonSourceGenerationOptions(WriteIndented = false, PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(BoostActivationResult))]
 [JsonSerializable(typeof(Boosts))]
 [JsonSerializable(typeof(BuildplateInstance))]
 [JsonSerializable(typeof(BuildplatesController.EncounterInstanceRequest))]
