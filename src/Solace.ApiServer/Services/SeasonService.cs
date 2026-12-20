@@ -242,6 +242,7 @@ internal sealed partial class SeasonService : IDisposable
 
         if (activeSeason is null || seasonProgress is null)
         {
+            AppendNoActiveSeasonFallbackRecords(challengeRecords);
             return (Guid.Empty, tokensChanged, newlyUnlockedJournalItems);
         }
 
@@ -443,6 +444,60 @@ internal sealed partial class SeasonService : IDisposable
         }
 
         return (seasonProgress.ActiveSeasonChallengeId ?? Guid.Empty, hasUpdates, newlyUnlockedJournalItems);
+    }
+
+    private static readonly Guid FallbackSeasonChallenge1Id = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private static readonly Guid FallbackSeasonChallenge2Id = Guid.Parse("00000000-0000-0000-0000-000000000002");
+    private static readonly Guid FallbackSeasonPersonaItem1Id = Guid.Parse("230f5996-04b2-4f0e-83e5-4056c7f1d946");
+    private static readonly Guid FallbackSeasonPersonaItem2Id = Guid.Parse("d7725840-4376-44fc-9220-585f45775371");
+
+    private void AppendNoActiveSeasonFallbackRecords(Dictionary<Guid, ChallengeRecord> challengeRecords)
+    {
+        // Stub required for the client's journal screen to load properly when no season is active.
+        var endTimeUtc = TimeFormatter.FormatTime(_timeProvider.GetUtcNow().AddDays(1));
+        var groupId = FallbackSeasonChallenge1Id.ToString();
+
+        challengeRecords[FallbackSeasonChallenge1Id] = new ChallengeRecord(
+            FallbackSeasonChallenge1Id.ToString(),
+            null,
+            groupId,
+            ChallengeDuration.Season,
+            ChallengeType.Regular,
+            "season_1",
+            null,
+            0,
+            endTimeUtc,
+            ChallengeState.Locked,
+            false,
+            0,
+            0,
+            1,
+            [],
+            Types.Challenges.LogicalCondition.And,
+            new Types.Common.Rewards(null, null, null, [], [], [], [FallbackSeasonPersonaItem1Id], []),
+            [with(StringComparer.Ordinal)]
+        );
+
+        challengeRecords[FallbackSeasonChallenge2Id] = new ChallengeRecord(
+            FallbackSeasonChallenge2Id.ToString(),
+            null,
+            groupId,
+            ChallengeDuration.Season,
+            ChallengeType.Regular,
+            "season_1",
+            null,
+            0,
+            endTimeUtc,
+            ChallengeState.Locked,
+            false,
+            0,
+            0,
+            1,
+            [],
+            Types.Challenges.LogicalCondition.And,
+            new Types.Common.Rewards(null, null, null, [], [], [], [FallbackSeasonPersonaItem2Id], []),
+            [with(StringComparer.Ordinal)]
+        );
     }
 
     public async Task<(bool Success, List<Guid> NewlyUnlockedJournalItems)> SetActiveSeasonChallengeAsync(EarthDbContext earthDb, Guid profileId, Guid challengeId, ResultsEF.Builder results, CancellationToken cancellationToken = default)

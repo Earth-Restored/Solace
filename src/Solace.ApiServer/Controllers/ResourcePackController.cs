@@ -1,7 +1,6 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
-using Solace.ApiServer.Authentication;
 using Solace.ApiServer.Services;
 using Solace.ApiServer.Utils;
 
@@ -11,7 +10,6 @@ namespace Solace.ApiServer.Controllers;
 [Route("api/v{version:apiVersion}/resourcepacks/2020.1217.02/default")]
 [Route("1/api/v{version:apiVersion}/resourcepacks/2020.1217.02/default")]
 [ApiController]
-[DisableETag]
 internal sealed partial class ResourcePackController : ControllerBase
 {
     internal sealed record ResourcePackResponse(int Order, int[] ParsedResourcePackVersion, string RelativePath, string ResourcePackVersion, string ResourcePackId);

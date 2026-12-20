@@ -195,7 +195,7 @@ public sealed partial class SolaceIntegrationTests
     }
 
     [Test, NotInParallel]
-    public async Task Seasons_NoActiveSeason_GetChallengesReturnsEmpty(CancellationToken cancellationToken)
+    public async Task Seasons_NoActiveSeason_GetChallengesReturnsFallbackStub(CancellationToken cancellationToken)
     {
         await using var helper = new SeasonTestHelper(_fixture);
         await helper.ClearPlayerSeasonStateAsync(_fixture.ProfileId, cancellationToken);
@@ -210,7 +210,9 @@ public sealed partial class SolaceIntegrationTests
         var challenges = (result!["challenges"] ?? result["Challenges"]) as JsonObject;
         await Assert.That(challenges).IsNotNull();
         var seasonChallengeCount = CountSeasonChallenges(challenges!);
-        await Assert.That(seasonChallengeCount).IsEqualTo(0);
+        await Assert.That(seasonChallengeCount).IsEqualTo(2);
+        await Assert.That(challenges!.ContainsKey("00000000-0000-0000-0000-000000000001")).IsTrue();
+        await Assert.That(challenges.ContainsKey("00000000-0000-0000-0000-000000000002")).IsTrue();
 
         var activeChallengeId = (result["activeSeasonChallenge"] ?? result["ActiveSeasonChallenge"])?.GetValue<string>();
         await Assert.That(activeChallengeId).IsEqualTo(Guid.Empty.ToString());
@@ -660,7 +662,8 @@ public sealed partial class SolaceIntegrationTests
         SetTimeOffset(client, TimeSpan.FromMinutes(10));
         var json = await GetChallengesJsonAsync(client, cancellationToken);
         var challenges = ((json["result"] ?? json["Result"]) as JsonObject)!["challenges"] as JsonObject;
-        await Assert.That(CountSeasonChallenges(challenges!)).IsEqualTo(0);
+        await Assert.That(challenges!.ContainsKey(expiredSeason.SeasonId.ToString())).IsFalse();
+        await Assert.That(CountSeasonChallenges(challenges)).IsEqualTo(2);
 
         await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
         var seasonInDb = await earthDb.Seasons.AsNoTracking().FirstAsync(season => season.Id == expiredSeason.SeasonId, cancellationToken);

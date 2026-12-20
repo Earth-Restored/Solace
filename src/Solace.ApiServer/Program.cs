@@ -251,8 +251,6 @@ internal static partial class App
         app.UseAuthentication();
         app.UseAuthorization();
 
-        app.UseETagger();
-
         app.UseResponseCaching();
         app.UseResponseCompression();
 
