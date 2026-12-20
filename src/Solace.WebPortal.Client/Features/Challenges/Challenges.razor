@@ -37,31 +37,6 @@
                 <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowCounterclockwise())" Style="border-color: var(--colorStatusWarningBorder2); color: var(--colorStatusWarningForeground1);" OnClick="OpenResetDialogAsync">
                     Reset Data
                 </FluentButton>
-
-                @if (activeTab is ChallengeTab.Seasons)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Seasons/Create")'>
-                        Create Season
-                    </FluentButton>
-                }
-                else if (activeTab is ChallengeTab.Journal)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Journal/Create")'>
-                        Create Journal Challenge
-                    </FluentButton>
-                }
-                else if (activeTab is ChallengeTab.Daily)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Daily/Create")'>
-                        Create Daily Challenge
-                    </FluentButton>
-                }
-                else if (activeTab is ChallengeTab.Tappable)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Tappable/Create")'>
-                        Create Tappable Challenge
-                    </FluentButton>
-                }
             }
         </div>
     </div>
@@ -93,6 +68,36 @@
             <FluentBadge Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small">@(dailyLoginConfig?.Days.Count ?? 0)</FluentBadge>
         </button>
     </div>
+
+    @if (HasPermission(Permissions.EditSeasonsAndChallenges) && activeTab is not ChallengeTab.DailyLogin)
+    {
+        <div class="challenges-tab-actions">
+            @if (activeTab is ChallengeTab.Seasons)
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Seasons/Create")'>
+                    Create Season
+                </FluentButton>
+            }
+            else if (activeTab is ChallengeTab.Journal)
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Journal/Create")'>
+                    Create Journal Challenge
+                </FluentButton>
+            }
+            else if (activeTab is ChallengeTab.Daily)
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Daily/Create")'>
+                    Create Daily Challenge
+                </FluentButton>
+            }
+            else if (activeTab is ChallengeTab.Tappable)
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size16.Add())" OnClick='() => Navigation.NavigateTo("/Challenges/Tappable/Create")'>
+                    Create Tappable Challenge
+                </FluentButton>
+            }
+        </div>
+    }
 
     @if (isLoading)
     {

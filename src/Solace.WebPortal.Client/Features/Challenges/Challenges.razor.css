@@ -25,6 +25,7 @@
     gap: 8px;
     padding: 8px 14px;
     border: none;
+    border-radius: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
     color: var(--colorNeutralForeground2);
@@ -42,6 +43,13 @@
 .challenges-tab.active {
     color: var(--colorBrandForeground1);
     border-bottom-color: var(--colorBrandStroke1);
+}
+
+.challenges-tab-actions {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px;
 }
 
 .item-card-row {
