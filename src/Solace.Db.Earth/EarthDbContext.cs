@@ -78,6 +78,8 @@ public sealed class EarthDbContext : DbContext
 
     public DbSet<SeedingHistory> SeedingHistory { get; set; }
 
+    public DbSet<SeededEntity> SeededEntities { get; set; }
+
     public DbSet<SynthesizedResourcePackEF> SynthesizedResourcePacks { get; set; }
 
     public DbSet<ResourcePackAssetEF> ResourcePackAssets { get; set; }
@@ -467,53 +469,53 @@ public sealed class EarthDbContext : DbContext
             .Metadata.SetValueComparer(new ArrayValueComparer<SharedBuildplateEF.HotbarItem>());
 
         // seasons
-        modelBuilder.Entity<SeasonEF>(b =>
+        modelBuilder.Entity<SeasonEF>(builder =>
         {
-            b.HasKey(s => s.Id);
-            b.HasIndex(s => s.SeasonNumber).IsUnique();
-            b.HasIndex(s => s.IsActive);
-            b.HasMany(s => s.Challenges)
+            builder.HasKey(s => s.Id);
+            builder.HasIndex(s => s.SeasonNumber).IsUnique();
+            builder.HasIndex(s => s.IsActive);
+            builder.HasMany(s => s.Challenges)
                 .WithOne(c => c.Season)
                 .HasForeignKey(c => c.SeasonId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            b.OwnsOne(s => s.ExclusiveRewards, ConfigureRewardsJson);
+            builder.OwnsOne(s => s.ExclusiveRewards, ConfigureRewardsJson);
         });
 
         // challenges
-        modelBuilder.Entity<ChallengeDefinitionEF>(b =>
+        modelBuilder.Entity<ChallengeDefinitionEF>(builder =>
         {
-            b.HasKey(c => c.Id);
-            b.HasIndex(c => c.SeasonId);
-            b.HasIndex(c => new { c.Type, c.IsEnabled });
-            b.HasIndex(c => new { c.Duration, c.IsEnabled });
+            builder.HasKey(c => c.Id);
+            builder.HasIndex(c => c.SeasonId);
+            builder.HasIndex(c => new { c.Type, c.IsEnabled });
+            builder.HasIndex(c => new { c.Duration, c.IsEnabled });
 
-            b.OwnsOne(c => c.Rewards, ConfigureRewardsJson);
+            builder.OwnsOne(c => c.Rewards, ConfigureRewardsJson);
         });
 
         // player season progress
-        modelBuilder.Entity<PlayerSeasonProgressEF>(b =>
+        modelBuilder.Entity<PlayerSeasonProgressEF>(builder =>
         {
-            b.HasKey(p => new { p.ProfileId, p.SeasonId });
-            b.HasOne(p => p.Profile)
+            builder.HasKey(p => new { p.ProfileId, p.SeasonId });
+            builder.HasOne(p => p.Profile)
                 .WithMany(p => p.SeasonProgresses)
                 .HasForeignKey(p => p.ProfileId)
                 .OnDelete(DeleteBehavior.Cascade);
-            b.HasOne(p => p.Season)
+            builder.HasOne(p => p.Season)
                 .WithMany()
                 .HasForeignKey(p => p.SeasonId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
         // player challenge progress
-        modelBuilder.Entity<PlayerChallengeProgressEF>(b =>
+        modelBuilder.Entity<PlayerChallengeProgressEF>(builder =>
         {
-            b.HasKey(p => new { p.ProfileId, p.ChallengeId });
-            b.HasOne(p => p.Profile)
+            builder.HasKey(p => new { p.ProfileId, p.ChallengeId });
+            builder.HasOne(p => p.Profile)
                 .WithMany(p => p.ChallengeProgresses)
                 .HasForeignKey(p => p.ProfileId)
                 .OnDelete(DeleteBehavior.Cascade);
-            b.HasOne(p => p.Challenge)
+            builder.HasOne(p => p.Challenge)
                 .WithMany()
                 .HasForeignKey(p => p.ChallengeId)
                 .OnDelete(DeleteBehavior.Cascade);
@@ -546,34 +548,39 @@ public sealed class EarthDbContext : DbContext
         });
 
         // seeding history
-        modelBuilder.Entity<SeedingHistory>(b =>
+        modelBuilder.Entity<SeedingHistory>(builder =>
         {
-            b.HasKey(h => h.Key);
+            builder.HasKey(h => h.Key);
 
-            b.Property(e => e.Version)
+            builder.Property(e => e.Version)
                 .HasConversion(
                     v => v.ToString(),
                     v => Version.Parse(v)
                 );
         });
 
-        // synthesized resource packs
-        modelBuilder.Entity<SynthesizedResourcePackEF>(b =>
+        modelBuilder.Entity<SeededEntity>(builder =>
         {
-            b.HasKey(p => p.Id);
-            b.HasIndex(p => p.BuildNumber);
+            builder.HasKey(e => new { e.EntityType, e.EntityKey });
+        });
+
+        // synthesized resource packs
+        modelBuilder.Entity<SynthesizedResourcePackEF>(builder =>
+        {
+            builder.HasKey(p => p.Id);
+            builder.HasIndex(p => p.BuildNumber);
         });
 
         // resource pack assets
-        modelBuilder.Entity<ResourcePackAssetEF>(b =>
+        modelBuilder.Entity<ResourcePackAssetEF>(builder =>
         {
-            b.HasKey(a => a.Path);
+            builder.HasKey(a => a.Path);
         });
 
         // resource pack translations
-        modelBuilder.Entity<ResourcePackTranslationEF>(b =>
+        modelBuilder.Entity<ResourcePackTranslationEF>(builder =>
         {
-            b.HasKey(t => new { t.Language, t.Key });
+            builder.HasKey(t => new { t.Language, t.Key });
         });
 #pragma warning restore CS8622 // Nullability of reference types in type of parameter doesn't match the target delegate (possibly because of nullability attributes).
 #pragma warning restore CS8621 // Nullability of reference types in return type doesn't match the target delegate (possibly because of nullability attributes).

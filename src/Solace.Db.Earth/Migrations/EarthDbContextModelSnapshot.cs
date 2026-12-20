@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215105507_AddDailyTappableAndSignInChallenges";
+    public override string LastMigrationId => "20261220190406_AddSeededEntities";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -777,6 +777,23 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BuildNumber");
 
                 b.ToTable("SynthesizedResourcePacks");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.SeededEntity", b =>
+            {
+                b.Property<string>("EntityType")
+                    .HasColumnType("text");
+
+                b.Property<string>("EntityKey")
+                    .HasColumnType("text");
+
+                b.Property<string>("ContentHash")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("EntityType", "EntityKey");
+
+                b.ToTable("SeededEntities");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.SeedingHistory", b =>

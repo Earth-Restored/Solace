@@ -22,13 +22,6 @@
         <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold" Style="margin: 0;">Store</FluentText>
 
         <div class="store-header-actions">
-            @if (hasUpdateAvailable)
-            {
-                <FluentButton Appearance="ButtonAppearance.Primary" BackgroundColor="var(--colorStatusSuccessBackground3)" Color="var(--colorNeutralForegroundOnBrand)" IconStart="@(new Icons.Regular.Size16.ArrowCircleUp().WithColor("var(--colorNeutralForegroundOnBrand)"))" Disabled="@(!HasPermission(Permissions.EditStore))" OnClick="OpenUpdateDialogAsync">
-                    @(HasPermission(Permissions.EditStore) ? $"Update to v{latestVersion}" : $"An update to v{latestVersion} is available")
-                </FluentButton>
-            }
-
             @if (HasPermission(Permissions.EditStore))
             {
                 <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowCounterclockwise())" Style="border-color: var(--colorStatusWarningBorder2); color: var(--colorStatusWarningForeground1);" OnClick="OpenResetDialogAsync">
@@ -144,8 +137,6 @@
 </FluentStack>
 
 @code {
-    public sealed record StoreVersionInfo(Version? CurrentVersion, Version AvailableVersion);
-
     private ClaimsPrincipal? _user;
 
     private List<TabSummaryDto>? tabs;
@@ -154,10 +145,6 @@
     private string? errorMessage;
 
     private HashSet<int> expandedTabIndices = [];
-
-    private bool hasUpdateAvailable;
-    private string? currentVersion;
-    private string latestVersion = string.Empty;
 
     private RenderFragment RenderStoreItemRow(ItemSummaryDto item) => __builder =>
     {
@@ -229,24 +216,11 @@
 
             var tabsTask = Http.GetFromJsonAsync<List<TabSummaryDto>>("api/store/tabs/summary?includeItems=true");
             var itemsTask = Http.GetFromJsonAsync<List<ItemSummaryDto>>("api/store/items/summary");
-            var versionTask = Http.GetFromJsonAsync<StoreVersionInfo>("api/store/data/version");
 
-            await Task.WhenAll(tabsTask, itemsTask, versionTask);
+            await Task.WhenAll(tabsTask, itemsTask);
 
             tabs = await tabsTask ?? [];
             items = await itemsTask ?? [];
-
-            var versionInfo = await versionTask;
-            if (versionInfo?.AvailableVersion is not null)
-            {
-                currentVersion = versionInfo.CurrentVersion?.ToString();
-                latestVersion = versionInfo.AvailableVersion.ToString();
-                hasUpdateAvailable = versionInfo.CurrentVersion is null || versionInfo.AvailableVersion > versionInfo.CurrentVersion;
-            }
-            else
-            {
-                hasUpdateAvailable = false;
-            }
         }
         catch
         {
@@ -277,22 +251,6 @@
         {
             await LoadStoreDataAsync();
             await NotificationService.ShowSuccessToastAsync("Store data reset to defaults.");
-        }
-    }
-
-    private async Task OpenUpdateDialogAsync()
-    {
-        var result = await DialogService.ShowDialogAsync<StoreUpdateDialog>(options =>
-        {
-            options.Modal = true;
-            options.Parameters.Add(nameof(StoreUpdateDialog.CurrentVersion), currentVersion);
-            options.Parameters.Add(nameof(StoreUpdateDialog.LatestVersion), latestVersion);
-        });
-
-        if (!result.Cancelled)
-        {
-            await LoadStoreDataAsync();
-            await NotificationService.ShowSuccessToastAsync($"Store data updated to v{latestVersion}.");
         }
     }
 

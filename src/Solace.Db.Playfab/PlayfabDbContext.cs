@@ -17,6 +17,8 @@ public sealed class PlayfabDbContext : DbContext
 
     public DbSet<SeedingHistory> SeedingHistory { get; set; }
 
+    public DbSet<SeededEntity> SeededEntities { get; set; }
+
     public DbSet<ItemEF> Items { get; set; }
 
     public DbSet<ItemDataEF> ItemData { get; set; }
@@ -53,6 +55,11 @@ public sealed class PlayfabDbContext : DbContext
                     v => v.ToString(),
                     v => Version.Parse(v)
                 );
+        });
+
+        modelBuilder.Entity<SeededEntity>(builder =>
+        {
+            builder.HasKey(e => new { e.EntityType, e.EntityKey });
         });
 
         modelBuilder.Entity<ItemEF>(builder =>

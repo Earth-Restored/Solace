@@ -449,13 +449,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(chickenGroup!.ItemCount).IsGreaterThanOrEqualTo(5);
         await Assert.That(groups.Any(g => string.Equals(g.Name, "food", StringComparison.Ordinal))).IsTrue();
 
-        // 2. Unified challenges data version
-        var versionInfo = await webPortalClient.GetFromJsonAsync<ChallengesVersionInfo>("/api/challenges/data/version", cancellationToken);
-        await Assert.That(versionInfo).IsNotNull();
-        await Assert.That(versionInfo!.AvailableVersion).IsNotNull();
-        await Assert.That(versionInfo.CurrentVersion).IsEqualTo(versionInfo.AvailableVersion);
-
-        // 3. List seeded journal challenges
+        // 2. List seeded journal challenges
         var initialList = await webPortalClient.GetFromJsonAsync<List<JournalChallengeDto>>("/api/challenges/journal", cancellationToken);
         await Assert.That(initialList).IsNotNull();
         await Assert.That(initialList!.Count).IsGreaterThanOrEqualTo(5);

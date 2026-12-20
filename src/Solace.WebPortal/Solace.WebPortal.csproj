@@ -32,7 +32,7 @@
 
   <ItemGroup>
     <Compile Include="../Shared/BoostUtils.cs" Link="BoostUtils.cs" />
-    <Compile Include="../Solace.AuthServer/Utils/DataSeedUtils.cs" Link="DataSeedUtils.cs" />
+    <Compile Include="../Solace.AuthServer/Utils/DataSeedUtils*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

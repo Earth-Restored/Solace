@@ -25,13 +25,6 @@
         <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold" Style="margin: 0;">Challenges</FluentText>
 
         <div class="challenges-header-actions">
-            @if (hasUpdateAvailable)
-            {
-                <FluentButton Appearance="ButtonAppearance.Primary" BackgroundColor="var(--colorStatusSuccessBackground3)" Color="var(--colorNeutralForegroundOnBrand)" IconStart="@(new Icons.Regular.Size16.ArrowCircleUp().WithColor("var(--colorNeutralForegroundOnBrand)"))" Disabled="@(!HasPermission(Permissions.EditSeasonsAndChallenges))" OnClick="OpenUpdateDialogAsync">
-                    @(HasPermission(Permissions.EditSeasonsAndChallenges) ? $"Update to v{latestVersion}" : $"Update to v{latestVersion} available")
-                </FluentButton>
-            }
-
             @if (HasPermission(Permissions.EditSeasonsAndChallenges))
             {
                 <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowCounterclockwise())" Style="border-color: var(--colorStatusWarningBorder2); color: var(--colorStatusWarningForeground1);" OnClick="OpenResetDialogAsync">
@@ -441,10 +434,6 @@
     private string? actionErrorMessage;
     private ClaimsPrincipal? user;
 
-    private bool hasUpdateAvailable;
-    private string? currentVersion;
-    private string? latestVersion;
-
     private List<SeasonPreviewDto> seasons = [];
     private List<JournalChallengeDto> journalChallenges = [];
     private List<DailyChallengeDto> dailyChallenges = [];
@@ -517,7 +506,6 @@
             isLoading = true;
             errorMessage = null;
 
-            var versionTask = Http.GetFromJsonAsync<ChallengesVersionInfo>("api/challenges/data/version");
             var seasonsTask = Http.GetFromJsonAsync<List<SeasonPreviewDto>>("api/seasons");
             var journalTask = Http.GetFromJsonAsync<List<JournalChallengeDto>>("api/challenges/journal");
             var dailyTask = Http.GetFromJsonAsync<List<DailyChallengeDto>>("api/challenges/daily");
@@ -525,16 +513,7 @@
             var dailyLoginResponseTask = Http.GetAsync("api/challenges/daily-login");
             var groupsTask = Http.GetFromJsonAsync<List<JournalGroupDto>>("api/catalog/journal-groups");
 
-            await Task.WhenAll(versionTask, seasonsTask, journalTask, dailyTask, tappableTask, dailyLoginResponseTask, groupsTask);
-
-            var versionInfo = await versionTask;
-            if (versionInfo is not null)
-            {
-                currentVersion = versionInfo.CurrentVersion?.ToString();
-                latestVersion = versionInfo.AvailableVersion?.ToString();
-                hasUpdateAvailable = versionInfo.AvailableVersion is not null
-                    && (versionInfo.CurrentVersion is null || versionInfo.AvailableVersion > versionInfo.CurrentVersion);
-            }
+            await Task.WhenAll(seasonsTask, journalTask, dailyTask, tappableTask, dailyLoginResponseTask, groupsTask);
 
             seasons = await seasonsTask ?? [];
             journalChallenges = await journalTask ?? [];
@@ -737,22 +716,6 @@
         {
             await LoadDataAsync();
             await NotificationService.ShowSuccessToastAsync("Challenges data reset to defaults.");
-        }
-    }
-
-    private async Task OpenUpdateDialogAsync()
-    {
-        var result = await DialogService.ShowDialogAsync<ChallengesUpdateDialog>(options =>
-        {
-            options.Modal = true;
-            options.Parameters.Add(nameof(ChallengesUpdateDialog.CurrentVersion), currentVersion);
-            options.Parameters.Add(nameof(ChallengesUpdateDialog.LatestVersion), latestVersion ?? string.Empty);
-        });
-
-        if (!result.Cancelled)
-        {
-            await LoadDataAsync();
-            await NotificationService.ShowSuccessToastAsync($"Challenges data updated to v{latestVersion}.");
         }
     }
 
