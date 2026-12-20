@@ -9,7 +9,7 @@ namespace Solace.IntegrationTests;
 
 public sealed partial class SolaceIntegrationTests
 {
-    [Test]
+    [Test, NotInParallel("tokens")]
     public async Task Tokens_Get_ReturnsTokens(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
@@ -27,7 +27,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(tokens).IsNotNull();
     }
 
-    [Test]
+    [Test, NotInParallel("tokens")]
     public async Task Tokens_Redeem_InvalidTokenId_ReturnsBadRequest(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
@@ -38,7 +38,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Test, NotInParallel("profile_rubies")]
+    [Test, NotInParallel(["tokens", "journal", "profile_rubies"])]
     public async Task Tokens_Redeem_ValidLevelUpToken_GivesRewardsAndDeletesToken(CancellationToken cancellationToken)
     {
         Guid testTokenId;
