@@ -33,7 +33,10 @@ internal static class StartCommand
         if (!File.Exists(Path.Combine(workingDirectory, ".env")) ||
             !File.Exists(Path.Combine(workingDirectory, "Caddyfile")))
         {
-            AnsiConsole.MarkupLine("[bold yellow]Solace is not configured yet.[/] Run [bold green]solace setup[/] first.");
+            var setupInstruction = Program.IsInteractiveMenu
+                ? "Select [bold green]First-Time Setup[/] first."
+                : "Run [bold green]solace setup[/] first.";
+            AnsiConsole.MarkupLine($"[bold yellow]Solace is not configured yet.[/] {setupInstruction}");
             return 1;
         }
 

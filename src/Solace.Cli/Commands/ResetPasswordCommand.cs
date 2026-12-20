@@ -68,7 +68,10 @@ internal static class ResetPasswordCommand
 
         if (!await DockerComposeService.IsStackRunningAsync(workingDirectory, cancellationToken))
         {
-            AnsiConsole.MarkupLine("[bold yellow]Solace containers are not running.[/] Start the server first with [bold green]solace start[/], then run [bold green]solace reset-password[/].");
+            var notRunningInstruction = Program.IsInteractiveMenu
+                ? "Select [bold green]Start Server[/] first, then select [bold green]Reset Admin Password[/]."
+                : "Start the server first with [bold green]solace start[/], then run [bold green]solace reset-password[/].";
+            AnsiConsole.MarkupLine($"[bold yellow]Solace containers are not running.[/] {notRunningInstruction}");
             return 1;
         }
 
@@ -121,7 +124,9 @@ internal static class ResetPasswordCommand
                         if (combined.Contains("Failed to update initial owner user password", StringComparison.Ordinal) ||
                             combined.Contains("Failed to create initial owner user", StringComparison.Ordinal))
                         {
-                            resetFailure = "web-portal rejected the password (check `solace logs web-portal` for details).";
+                            resetFailure = Program.IsInteractiveMenu
+                                ? "web-portal rejected the password (select 'View Logs' -> 'web-portal' for details)."
+                                : "web-portal rejected the password (check `solace logs web-portal` for details).";
                             return;
                         }
                     }
@@ -144,7 +149,10 @@ internal static class ResetPasswordCommand
 
         if (!resetConfirmed)
         {
-            AnsiConsole.MarkupLine("[bold yellow]Timed out waiting for web-portal to confirm the password reset.[/] Check `solace logs web-portal`.");
+            var logsHint = Program.IsInteractiveMenu
+                ? "Select [bold green]View Logs[/] -> [cyan]web-portal[/] for details."
+                : "Check `solace logs web-portal`.";
+            AnsiConsole.MarkupLine($"[bold yellow]Timed out waiting for web-portal to confirm the password reset.[/] {logsHint}");
             return 1;
         }
 

@@ -73,7 +73,10 @@ internal static class UpdateCommand
                 AnsiConsole.MarkupLine($"[bold yellow]No compatible {channelLabel} (>= 1.0.0) with assets for [cyan]{Markup.Escape(UpdateService.GetCurrentRid())}[/] is available yet.[/]");
                 if (!includePrerelease)
                 {
-                    AnsiConsole.MarkupLine("[grey]Tip: pass --prerelease to check pre-releases.[/]");
+                    var prereleaseTip = Program.IsInteractiveMenu
+                        ? "[grey]Tip: run 'solace update --prerelease' to check pre-releases.[/]"
+                        : "[grey]Tip: pass --prerelease to check pre-releases.[/]";
+                    AnsiConsole.MarkupLine(prereleaseTip);
                 }
             }
 
@@ -153,7 +156,10 @@ internal static class UpdateCommand
         if (!dockerReady)
         {
             AnsiConsole.MarkupLine($"[bold green]Files updated to {Markup.Escape(targetRelease.TagName)}![/]");
-            AnsiConsole.MarkupLine("Start Docker and run [bold green]solace start[/] to pull and start the updated containers.");
+            var startInstruction = Program.IsInteractiveMenu
+                ? "Start Docker and select [bold green]Start Server[/] to pull and start the updated containers."
+                : "Start Docker and run [bold green]solace start[/] to pull and start the updated containers.";
+            AnsiConsole.MarkupLine(startInstruction);
             return 0;
         }
 
@@ -161,7 +167,10 @@ internal static class UpdateCommand
         var pullCode = await DockerComposeService.PullImagesWithRetryAsync(workingDirectory, cancellationToken);
         if (pullCode is not 0)
         {
-            AnsiConsole.MarkupLine("[bold yellow]Warning:[/] `docker compose pull` exited with errors. You can retry with `solace start`.");
+            var retryInstruction = Program.IsInteractiveMenu
+                ? "You can retry by selecting [bold green]Start Server[/]."
+                : "You can retry with `solace start`.";
+            AnsiConsole.MarkupLine($"[bold yellow]Warning:[/] `docker compose pull` exited with errors. {retryInstruction}");
             return pullCode;
         }
 
@@ -178,7 +187,10 @@ internal static class UpdateCommand
         AnsiConsole.MarkupLine($"[bold green]Solace updated to {Markup.Escape(targetRelease.TagName)}![/]");
         if (!wasRunning)
         {
-            AnsiConsole.MarkupLine("Run [bold green]solace start[/] when you're ready to launch the server.");
+            var launchInstruction = Program.IsInteractiveMenu
+                ? "Select [bold green]Start Server[/] when you're ready to launch the server."
+                : "Run [bold green]solace start[/] when you're ready to launch the server.";
+            AnsiConsole.MarkupLine(launchInstruction);
         }
 
         return 0;

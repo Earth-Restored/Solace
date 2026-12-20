@@ -7,6 +7,8 @@ namespace Solace.Cli;
 
 internal static class Program
 {
+    public static bool IsInteractiveMenu { get; private set; }
+
     private static async Task<int> Main(string[] args)
     {
         UpdateService.CleanupOldWindowsExecutable();
@@ -42,6 +44,7 @@ internal static class Program
 
     private static async Task<int> RunInteractiveMenuAsync()
     {
+        IsInteractiveMenu = true;
         var workingDirectory = Environment.CurrentDirectory;
 
         AnsiConsole.Write(new FigletText("Solace").LeftJustified().Color(Color.Green));
@@ -173,9 +176,13 @@ internal static class Program
         var installed = await UpdateService.LoadInstalledManifestAsync(workingDirectory);
         var current = installed?.Version ?? "current";
 
+        var updateInstruction = IsInteractiveMenu
+            ? "Select [bold green]Update Server[/] to update."
+            : "Run [bold green]solace update[/] to update.";
+
         AnsiConsole.Write(new Panel(
             $"A new version of Solace is available: [cyan]{Markup.Escape(current)}[/] -> [bold green]{Markup.Escape(newerTag)}[/]\n" +
-            "Run [bold green]solace update[/] to update.")
+            updateInstruction)
         {
             Header = new PanelHeader("[bold yellow] Update Available [/]"),
             Border = BoxBorder.Rounded,

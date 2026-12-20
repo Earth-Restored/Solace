@@ -212,10 +212,14 @@ internal static partial class DockerComposeService
 
     private static void ShowIPv6PullHintPanel()
     {
+        var retryAction = Program.IsInteractiveMenu
+            ? "Retry by selecting [bold green]Start Server[/]"
+            : "Retry [bold green]solace start[/]";
+
         string hint;
         if (OperatingSystem.IsLinux())
         {
-            hint = """
+            hint = $"""
                 Docker's image pull was reset over [yellow]IPv6[/].
 
                 [bold]Fix (prefer IPv4 over IPv6):[/]
@@ -223,17 +227,17 @@ internal static partial class DockerComposeService
                    [bold white]precedence ::ffff:0:0/96  100[/]
                 2. Restart Docker:
                    [bold white]sudo systemctl restart docker[/]
-                3. Retry [bold green]solace start[/].
+                3. {retryAction}.
                 """;
         }
         else
         {
-            hint = """
+            hint = $"""
                 "Docker's image pull was reset over [yellow]IPv6[/].
                 
                 "[bold]Suggestions:[/]
                 "- Disable IPv6 in your network adapter or router, or switch to a network/VPN with working IPv6.
-                "- Retry [bold green]solace start[/] (already-downloaded layers are cached and will resume).
+                "- {retryAction} (already-downloaded layers are cached and will resume).
                 """;
         }
 

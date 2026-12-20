@@ -573,7 +573,10 @@ internal static class SetupCommand
         if (!generatedNewOidcCerts)
         {
             summary.AppendLine();
-            summary.AppendLine("[grey]Existing OIDC certificates were preserved (pass --regenerate-certs to rotate).[/]");
+            var rotateCertsHint = Program.IsInteractiveMenu
+                ? "run 'solace setup --regenerate-certs' to rotate"
+                : "pass --regenerate-certs to rotate";
+            summary.AppendLine($"[grey]Existing OIDC certificates were preserved ({rotateCertsHint}).[/]");
         }
 
         AnsiConsole.Write(new Panel(summary.ToString().TrimEnd())
@@ -587,7 +590,10 @@ internal static class SetupCommand
         AnsiConsole.MarkupLine("- Download [link]https://cdn.mceserv.net/availableresourcepack/resourcepacks/dba38e59-091a-4826-b76a-a08d7de5a9e2-1301b0c257a311678123b9e7325d0d6c61db3c35[/] via Wayback Machine.");
         AnsiConsole.MarkupLine("- Replace the file in [cyan]staticdata/resourcepacks/genoa/[/] with the downloaded file.");
         AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine("Run [bold green]solace start[/] to launch the server!");
+        var startInstruction = Program.IsInteractiveMenu
+            ? "Select [bold green]Start Server[/] to launch the server!"
+            : "Run [bold green]solace start[/] to launch the server!";
+        AnsiConsole.MarkupLine(startInstruction);
 
         return 0;
     }

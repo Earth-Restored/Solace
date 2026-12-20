@@ -54,7 +54,10 @@ internal static class StatusCommand
         var entries = await DockerComposeService.GetPsAsync(workingDirectory, cancellationToken);
         if (entries.Count is 0)
         {
-            AnsiConsole.MarkupLine("[yellow]No Solace containers are currently created.[/] Run [bold green]solace start[/] to start the server.");
+            var startInstruction = Program.IsInteractiveMenu
+                ? "Select [bold green]Start Server[/] to start the server."
+                : "Run [bold green]solace start[/] to start the server.";
+            AnsiConsole.MarkupLine($"[yellow]No Solace containers are currently created.[/] {startInstruction}");
             return 0;
         }
 
