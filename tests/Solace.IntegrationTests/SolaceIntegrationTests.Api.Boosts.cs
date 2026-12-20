@@ -405,7 +405,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(deactivateResp).IsOk();
     }
 
-    [Test, NotInParallel("boosts")]
+    [Test, NotInParallel(["boosts", "profile_rubies"])]
     public async Task Boosts_MiniFig_PerInstanceCooldown_ExtendsSameBoostType_AndDeactivates(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -421,10 +421,28 @@ public sealed partial class SolaceIntegrationTests
         var tagA = "inst-a-" + Guid.NewGuid().ToString("N")[..8];
         var tagB = "inst-b-" + Guid.NewGuid().ToString("N")[..8];
 
+        int xpBefore;
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            xpBefore = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Experience;
+        }
+
         // 1. Scan Seeking Dolphin (tappable_radius lvl 1, 10m, +35m -> 105m) with instance tagA
         using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{SeekingDolphinMiniFigProductId}/{tagA}/activate", null, cancellationToken))
         {
             await Assert.That(resp).IsOk();
+            var activateJson = await resp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+            var activateResult = (activateJson!["result"] ?? activateJson["Result"]) as JsonObject;
+            await Assert.That(activateResult).IsNotNull();
+            var rewardsObj = (activateResult!["rewards"] ?? activateResult["Rewards"]) as JsonObject;
+            await Assert.That(rewardsObj).IsNotNull();
+            await Assert.That((rewardsObj!["experiencePoints"] ?? rewardsObj["ExperiencePoints"])!.GetValue<int>()).IsEqualTo(100);
+        }
+
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var xpAfterFirstScan = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Experience;
+            await Assert.That(xpAfterFirstScan).IsEqualTo(xpBefore + 100);
         }
 
         var boosts1 = await GetBoostsResultAsync(client, cancellationToken);
@@ -497,9 +515,25 @@ public sealed partial class SolaceIntegrationTests
             await earthDb.SaveChangesAsync(cancellationToken);
         }
 
+        int xpBeforeRescan;
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            xpBeforeRescan = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Experience;
+        }
+
         using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{SeekingDolphinMiniFigProductId}/{tagA}/activate", null, cancellationToken))
         {
             await Assert.That(resp).IsOk();
+            var activateJson = await resp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
+            var activateResult = (activateJson!["result"] ?? activateJson["Result"]) as JsonObject;
+            await Assert.That(activateResult).IsNotNull();
+            await Assert.That(activateResult!["rewards"] ?? activateResult["Rewards"]).IsNull();
+        }
+
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            var xpAfterRescan = (await earthDb.Profiles.AsNoTracking().FirstAsync(p => p.Id == _fixture.ProfileId, cancellationToken)).Experience;
+            await Assert.That(xpAfterRescan).IsEqualTo(xpBeforeRescan);
         }
 
         var boosts4 = await GetBoostsResultAsync(client, cancellationToken);

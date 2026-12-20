@@ -8,6 +8,7 @@ using Solace.ApiServer.Utils;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Player;
+using Solace.ObjectStore.Client;
 using Solace.StaticData;
 using Effect = Solace.ApiServer.Types.Common.Effect;
 using Microsoft.EntityFrameworkCore;
@@ -23,14 +24,18 @@ internal sealed partial class BoostsController : SolaceControllerBase
     private static readonly TimeSpan DefaultMiniFigCooldown = TimeSpan.FromHours(18);
 
     private readonly EarthDbContext _earthDb;
+    private readonly StaticDataProvider _staticData;
     private readonly Catalog _catalog;
+    private readonly ObjectStoreClient _objectStore;
     private readonly ChallengeService _challengeService;
     private readonly ILogger<BoostsController> _logger;
 
-    public BoostsController(EarthDbContext earthDB, StaticDataProvider staticData, ChallengeService challengeService, ILogger<BoostsController> logger)
+    public BoostsController(EarthDbContext earthDB, StaticDataProvider staticData, ObjectStoreClient objectStore, ChallengeService challengeService, ILogger<BoostsController> logger)
     {
         _earthDb = earthDB;
+        _staticData = staticData;
         _catalog = staticData.Catalog;
+        _objectStore = objectStore;
         _challengeService = challengeService;
         _logger = logger;
     }
@@ -436,7 +441,8 @@ internal sealed partial class BoostsController : SolaceControllerBase
             }
         }
 
-        if (!boosts.MiniFigRecords.TryGetValue(productId, out var productRecords))
+        var isFirstScanOfType = !boosts.MiniFigRecords.TryGetValue(productId, out var productRecords) || productRecords.Count is 0;
+        if (productRecords is null)
         {
             productRecords = [with(StringComparer.Ordinal)];
             boosts.MiniFigRecords[productId] = productRecords;
@@ -451,12 +457,83 @@ internal sealed partial class BoostsController : SolaceControllerBase
 
         await _earthDb.SaveChangesAsync(cancellationToken);
 
+        Types.Common.Rewards? activationRewards = null;
+        if (isFirstScanOfType && TryCreateMiniFigRewards(miniFig.Rewards) is { } firstScanRewards)
+        {
+            await firstScanRewards.ToRedeemQueryAsync(
+                _earthDb,
+                results,
+                _objectStore,
+                accountId,
+                requestStartedOn,
+                _staticData,
+                _challengeService,
+                cancellationToken: cancellationToken);
+            activationRewards = firstScanRewards.ToApiResponse();
+        }
+
         await _challengeService.TrackObjectiveProgressAsync(_earthDb, accountId, ObjectiveTypeEF.UseBoost, itemId, 1, results, cancellationToken);
 
         results.Boosts();
         results.Profile(profileChanged);
 
-        return TypedResults.Ok(new EarthApiResponse<Types.Boost.BoostActivationResult>(new(null), new EarthUpdatesResponse(await results.BuildAsync(_earthDb, accountId, cancellationToken))));
+        return TypedResults.Ok(new EarthApiResponse<Types.Boost.BoostActivationResult>(new(activationRewards), new EarthUpdatesResponse(await results.BuildAsync(_earthDb, accountId, cancellationToken))));
+    }
+
+    private static Rewards? TryCreateMiniFigRewards(Catalog.NFCBoostsCatalogR.Rewards? staticRewards)
+    {
+        if (staticRewards is null)
+        {
+            return null;
+        }
+
+        var hasAny = staticRewards.Rubies is > 0
+            || staticRewards.ExperiencePoints is > 0
+            || staticRewards.Inventory is { Length: > 0 }
+            || staticRewards.Buildplates is { Length: > 0 }
+            || staticRewards.PersonaItems is { Length: > 0 };
+
+        if (!hasAny)
+        {
+            return null;
+        }
+
+        var rewards = new Rewards();
+        if (staticRewards.Rubies is > 0)
+        {
+            rewards.AddRubies(staticRewards.Rubies.Value);
+        }
+
+        if (staticRewards.ExperiencePoints is > 0)
+        {
+            rewards.AddExperiencePoints(staticRewards.ExperiencePoints.Value);
+        }
+
+        if (staticRewards.Inventory is not null)
+        {
+            foreach (var item in staticRewards.Inventory)
+            {
+                rewards.AddItem(item.Id, item.Amount);
+            }
+        }
+
+        if (staticRewards.Buildplates is not null)
+        {
+            foreach (var buildplateId in staticRewards.Buildplates)
+            {
+                rewards.AddBuildplate(buildplateId);
+            }
+        }
+
+        if (staticRewards.PersonaItems is not null)
+        {
+            foreach (var personaItemId in staticRewards.PersonaItems)
+            {
+                rewards.AddPersonaItem(personaItemId);
+            }
+        }
+
+        return rewards;
     }
 
     [HttpDelete("boosts/{instanceId}")]
