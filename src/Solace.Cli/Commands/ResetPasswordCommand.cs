@@ -18,7 +18,7 @@ internal static class ResetPasswordCommand
             passwordOption,
         };
 
-        command.SetAction(async (parseResult, cancellationToken) => await RunAsync(Environment.CurrentDirectory, parseResult.GetValue(passwordOption), cancellationToken));
+        command.SetAction(async (parseResult, cancellationToken) => await RunAsync(InstallDirectory.Resolve(), parseResult.GetValue(passwordOption), cancellationToken));
 
         return command;
     }

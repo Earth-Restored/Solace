@@ -37,7 +37,7 @@ internal static class MigrateCommand
                 AutoConfirm = parseResult.GetValue(yesOption),
             };
 
-            return await RunAsync(Environment.CurrentDirectory, settings, cancellationToken);
+            return await RunAsync(InstallDirectory.Resolve(), settings, cancellationToken);
         });
 
         return command;
@@ -109,8 +109,30 @@ internal static class MigrateCommand
 
         try
         {
-            AnsiConsole.MarkupLine("[cyan]Stopping running Solace containers...[/]");
-            await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["down"], cancellationToken: cancellationToken);
+            var stoppedViaSystemd = false;
+            var systemdUnit = await SystemdService.GetManagedUnitAsync(workingDirectory, cancellationToken);
+            if (systemdUnit is not null)
+            {
+                var systemdStatus = await SystemdService.GetUnitStatusAsync(systemdUnit, cancellationToken);
+                if (systemdStatus.IsActive)
+                {
+                    AnsiConsole.MarkupLine($"[cyan]Stopping Solace via systemd ({Markup.Escape(systemdUnit.ServiceName)}.service)...[/]");
+                    var stopCode = await SystemdService.StopUnitAsync(systemdUnit, workingDirectory, cancellationToken);
+                    if (stopCode is not 0)
+                    {
+                        AnsiConsole.MarkupLine($"[bold red]Failed to stop {Markup.Escape(systemdUnit.ServiceName)}.service.[/]");
+                        return stopCode;
+                    }
+
+                    stoppedViaSystemd = true;
+                }
+            }
+
+            if (!stoppedViaSystemd)
+            {
+                AnsiConsole.MarkupLine("[cyan]Stopping running Solace containers...[/]");
+                await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["down"], cancellationToken: cancellationToken);
+            }
 
             await File.WriteAllTextAsync(tempOverridePath, tempOverrideContent + "\n", new UTF8Encoding(false), cancellationToken);
 

@@ -33,6 +33,10 @@
 | `./solace reset-password` | Reset the `admin@solace.com` password |
 | `./solace logs [service]` | Follow container logs (`--all` for full history, `--no-follow` to print and exit) |
 | `./solace migrate` | Migrate data from a pre-1.0 Solace installation (see [MigratePre1.0.0.md](MigratePre1.0.0.md)) |
+| `./solace service install [--user]` | *(Linux)* Install and enable a `systemd` service (`solace.service`) so Solace starts on boot and can be controlled via `systemctl` |
+| `./solace service uninstall` | *(Linux)* Stop, disable, and remove the `systemd` service |
+| `./solace service status` | *(Linux)* Show the installed `systemd` service status |
+| `./solace service print [--user]` | *(Linux)* Print the generated `systemd` unit file to stdout |
 
 > [!TIP]
 > **Custom Docker Compose overrides:** Put your own Compose customizations (such as memory/CPU limits) in `docker-compose.override.yaml` - `solace setup` writes its generated ports to `docker-compose.solace.yaml` and automatically loads `docker-compose.override.yaml` without ever overwriting it.
@@ -64,9 +68,9 @@ You can host Solace directly on an Android phone (Android 10+, no Docker or Term
 4. Select your platform.
 5. Select your `.apk` or `.ipa` file, for android, optionally the resourcepack.
 6. Click **Patch**.
-8. Download the patched file, transfer it to your mobile device and install it.
+7. Download the patched file, transfer it to your mobile device and install it.
    * *iOS Note:* AltStore is recommended.
-9. Once installed, open the patched app and play Minecraft Earth!
+8. Once installed, open the patched app and play Minecraft Earth!
 
 ### In app
 

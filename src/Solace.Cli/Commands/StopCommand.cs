@@ -10,7 +10,7 @@ internal static class StopCommand
     {
         var command = new Command("stop", "Stop the Solace server.");
         command.SetAction(async (_, cancellationToken) =>
-            await RunAsync(Environment.CurrentDirectory, cancellationToken));
+            await RunAsync(InstallDirectory.Resolve(), cancellationToken));
         return command;
     }
 
@@ -19,6 +19,19 @@ internal static class StopCommand
         if (!await DockerComposeService.EnsureDockerReadyAsync(cancellationToken))
         {
             return 1;
+        }
+
+        var systemdUnit = await SystemdService.GetManagedUnitAsync(workingDirectory, cancellationToken);
+        if (systemdUnit is not null)
+        {
+            AnsiConsole.MarkupLine($"[cyan]Stopping Solace via systemd ({Markup.Escape(systemdUnit.ServiceName)}.service)...[/]");
+            var systemdExitCode = await SystemdService.StopUnitAsync(systemdUnit, workingDirectory, cancellationToken);
+            if (systemdExitCode is 0)
+            {
+                AnsiConsole.MarkupLine("[bold green]Solace stopped.[/]");
+            }
+
+            return systemdExitCode;
         }
 
         AnsiConsole.MarkupLine("[cyan]Stopping Solace containers...[/]");

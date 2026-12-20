@@ -19,11 +19,12 @@ internal static class Program
         }
 
         if (!string.Equals(args[0], "update", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(args[0], "service", StringComparison.OrdinalIgnoreCase) &&
             !args.Contains("--help", StringComparer.OrdinalIgnoreCase) &&
             !args.Contains("-h", StringComparer.OrdinalIgnoreCase) &&
             !args.Contains("--version", StringComparer.OrdinalIgnoreCase))
         {
-            await ShowUpdateBannerIfUpdateAvailableAsync(Environment.CurrentDirectory);
+            await ShowUpdateBannerIfUpdateAvailableAsync(InstallDirectory.Resolve());
         }
 
         var rootCommand = new RootCommand("Solace server management CLI")
@@ -37,6 +38,7 @@ internal static class Program
             ResetPasswordCommand.CreateCommand(),
             LogsCommand.CreateCommand(),
             MigrateCommand.CreateCommand(),
+            ServiceCommand.CreateCommand(),
         };
 
         return await rootCommand.Parse(args).InvokeAsync();
@@ -45,7 +47,7 @@ internal static class Program
     private static async Task<int> RunInteractiveMenuAsync()
     {
         IsInteractiveMenu = true;
-        var workingDirectory = Environment.CurrentDirectory;
+        var workingDirectory = InstallDirectory.Resolve();
 
         AnsiConsole.Write(new FigletText("Solace").LeftJustified().Color(Color.Green));
 
@@ -60,7 +62,7 @@ internal static class Program
                 ? $"Update Server [bold yellow]({Markup.Escape(availableUpdate)} available!)[/]"
                 : "Update Server";
 
-            string[] choices = isConfigured
+            List<string> choices = isConfigured
                 ? [
                     "Start Server",
                     "Stop Server",
@@ -70,21 +72,27 @@ internal static class Program
                     "Reset Admin Password",
                     "View Logs",
                     "Migrate Pre-1.0 Data",
-                    "Exit",
                 ]
                 : [
                     "First-Time Setup",
                     "Status & Connection Info",
                     updateLabel,
                     "Migrate Pre-1.0 Data",
-                    "Exit",
                 ];
+
+            if (isConfigured && SystemdService.IsSystemdAvailable())
+            {
+                choices.Add("Systemd Service");
+            }
+
+            choices.Add("Exit");
 
             AnsiConsole.WriteLine();
             var choice = AnsiConsole.Prompt(
                 new SelectionPrompt<string>()
                     .Title("[bold cyan]What would you like to do?[/]")
-                    .AddChoices(choices));
+                    .AddChoices(choices)
+                    .WrapAround());
 
             AnsiConsole.WriteLine();
 
@@ -112,7 +120,7 @@ internal static class Program
             else if (choice.StartsWith("Update Server", StringComparison.Ordinal))
             {
                 var code = await UpdateCommand.RunAsync(workingDirectory, new UpdateSettings(), CancellationToken.None);
-                if (code == 0)
+                if (code is 0)
                 {
                     availableUpdate = null;
                 }
@@ -161,6 +169,10 @@ internal static class Program
             else if (choice is "Migrate Pre-1.0 Data")
             {
                 await MigrateCommand.RunAsync(workingDirectory, new MigrateSettings(), CancellationToken.None);
+            }
+            else if (choice is "Systemd Service")
+            {
+                await ServiceCommand.RunInteractiveMenuAsync(workingDirectory, CancellationToken.None);
             }
         }
     }

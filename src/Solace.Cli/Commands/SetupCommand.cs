@@ -58,7 +58,7 @@ internal static class SetupCommand
                 RegenerateCerts = parseResult.GetValue(regenerateCertsOption),
             };
 
-            return await RunAsync(Environment.CurrentDirectory, settings, cancellationToken);
+            return await RunAsync(InstallDirectory.Resolve(), settings, cancellationToken);
         });
 
         return command;
@@ -589,6 +589,20 @@ internal static class SetupCommand
         AnsiConsole.MarkupLine("[bold yellow]Optional Resource Pack (for clients without a patched pack):[/]");
         AnsiConsole.MarkupLine("- Download [link]https://cdn.mceserv.net/availableresourcepack/resourcepacks/dba38e59-091a-4826-b76a-a08d7de5a9e2-1301b0c257a311678123b9e7325d0d6c61db3c35[/] via Wayback Machine.");
         AnsiConsole.MarkupLine("- Replace the file in [cyan]staticdata/resourcepacks/genoa/[/] with the downloaded file.");
+
+        if (useDomain && string.IsNullOrWhiteSpace(settings.Mode) && SystemdService.IsSystemdAvailable())
+        {
+            var existingUnit = await SystemdService.FindInstalledUnitAsync(workingDirectory, cancellationToken);
+            if (existingUnit is null)
+            {
+                AnsiConsole.WriteLine();
+                if (AnsiConsole.Confirm("Install a [bold cyan]systemd service[/] to manage Solace with systemctl and start on boot?", defaultValue: true))
+                {
+                    await ServiceCommand.PromptInstallAsync(workingDirectory, cancellationToken);
+                }
+            }
+        }
+
         AnsiConsole.WriteLine();
         var startInstruction = Program.IsInteractiveMenu
             ? "Select [bold green]Start Server[/] to launch the server!"

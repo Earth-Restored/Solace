@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Solace.Cli.Services;
+using Spectre.Console;
 
 namespace Solace.Cli.Commands;
 
@@ -18,7 +19,7 @@ internal static class RestartCommand
             serviceArg,
         };
 
-        command.SetAction(async (parseResult, cancellationToken) => await RunAsync(Environment.CurrentDirectory, parseResult.GetValue(serviceArg), cancellationToken));
+        command.SetAction(async (parseResult, cancellationToken) => await RunAsync(InstallDirectory.Resolve(), parseResult.GetValue(serviceArg), cancellationToken));
 
         return command;
     }
@@ -28,6 +29,16 @@ internal static class RestartCommand
         if (!await DockerComposeService.EnsureDockerReadyAsync(cancellationToken))
         {
             return 1;
+        }
+
+        if (string.IsNullOrWhiteSpace(service))
+        {
+            var systemdUnit = await SystemdService.GetManagedUnitAsync(workingDirectory, cancellationToken);
+            if (systemdUnit is not null)
+            {
+                AnsiConsole.MarkupLine($"[cyan]Restarting Solace via systemd ({Markup.Escape(systemdUnit.ServiceName)}.service)...[/]");
+                return await SystemdService.RestartUnitAsync(systemdUnit, workingDirectory, cancellationToken);
+            }
         }
 
         string[] args = string.IsNullOrWhiteSpace(service)

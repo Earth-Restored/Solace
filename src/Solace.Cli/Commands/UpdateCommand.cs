@@ -45,7 +45,7 @@ internal static class UpdateCommand
                 AutoConfirm = parseResult.GetValue(yesOption),
             };
 
-            return await RunAsync(Environment.CurrentDirectory, settings, cancellationToken);
+            return await RunAsync(InstallDirectory.Resolve(), settings, cancellationToken);
         });
 
         return command;

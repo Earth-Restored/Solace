@@ -18,7 +18,7 @@ internal static class StartCommand
             noWaitOption,
         };
 
-        command.SetAction(async (parseResult, cancellationToken) => await RunAsync(Environment.CurrentDirectory, parseResult.GetValue(noWaitOption), cancellationToken));
+        command.SetAction(async (parseResult, cancellationToken) => await RunAsync(InstallDirectory.Resolve(), parseResult.GetValue(noWaitOption), cancellationToken));
 
         return command;
     }
@@ -40,38 +40,53 @@ internal static class StartCommand
             return 1;
         }
 
-        // Keep COMPOSE_FILE in .env synced in case the user added docker-compose.override.yaml after setup
         var envPath = Path.Combine(workingDirectory, ".env");
         var env = await EnvFile.LoadOrCreateAsync(envPath, cancellationToken);
-        var composeFiles = DockerComposeService.GetComposeFiles(workingDirectory);
-        if (composeFiles.Count > 0)
+
+        var systemdUnit = await SystemdService.GetManagedUnitAsync(workingDirectory, cancellationToken);
+        if (systemdUnit is not null)
         {
-            var expectedComposeFile = string.Join(":", composeFiles);
-            if (!string.Equals(env.GetOrDefault("COMPOSE_FILE"), expectedComposeFile, StringComparison.Ordinal))
+            AnsiConsole.MarkupLine($"[cyan]Starting Solace via systemd ({Markup.Escape(systemdUnit.ServiceName)}.service)...[/]");
+            var systemdExitCode = await SystemdService.StartUnitAsync(systemdUnit, workingDirectory, cancellationToken);
+            if (systemdExitCode != 0)
             {
-                env.Set("COMPOSE_PATH_SEPARATOR", ":");
-                env.Set("COMPOSE_FILE", expectedComposeFile);
-                await env.SaveAsync(envPath, cancellationToken);
+                AnsiConsole.MarkupLine($"[bold red]Failed to start {Markup.Escape(systemdUnit.ServiceName)}.service.[/] Check [grey]{Markup.Escape(SystemdService.GetJournalHint(systemdUnit))}[/].");
+                return systemdExitCode;
             }
         }
-
-        if (await DockerComposeService.AreAnyComposeImagesMissingAsync(workingDirectory, cancellationToken))
+        else
         {
-            AnsiConsole.MarkupLine("[cyan]Pulling missing container images...[/]");
-            var pullCode = await DockerComposeService.PullImagesWithRetryAsync(workingDirectory, cancellationToken);
-            if (pullCode is not 0)
+            // Keep COMPOSE_FILE in .env synced in case the user added docker-compose.override.yaml after setup
+            var composeFiles = DockerComposeService.GetComposeFiles(workingDirectory);
+            if (composeFiles.Count > 0)
             {
-                AnsiConsole.MarkupLine("[bold red]Failed to pull Solace container images.[/]");
-                return pullCode;
+                var expectedComposeFile = string.Join(":", composeFiles);
+                if (!string.Equals(env.GetOrDefault("COMPOSE_FILE"), expectedComposeFile, StringComparison.Ordinal))
+                {
+                    env.Set("COMPOSE_PATH_SEPARATOR", ":");
+                    env.Set("COMPOSE_FILE", expectedComposeFile);
+                    await env.SaveAsync(envPath, cancellationToken);
+                }
             }
-        }
 
-        AnsiConsole.MarkupLine("[cyan]Starting Solace containers...[/]");
-        var exitCode = await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["up", "-d"], cancellationToken: cancellationToken);
-        if (exitCode != 0)
-        {
-            AnsiConsole.MarkupLine("[bold red]Failed to start Solace containers.[/]");
-            return exitCode;
+            if (await DockerComposeService.AreAnyComposeImagesMissingAsync(workingDirectory, cancellationToken))
+            {
+                AnsiConsole.MarkupLine("[cyan]Pulling missing container images...[/]");
+                var pullCode = await DockerComposeService.PullImagesWithRetryAsync(workingDirectory, cancellationToken);
+                if (pullCode is not 0)
+                {
+                    AnsiConsole.MarkupLine("[bold red]Failed to pull Solace container images.[/]");
+                    return pullCode;
+                }
+            }
+
+            AnsiConsole.MarkupLine("[cyan]Starting Solace containers...[/]");
+            var exitCode = await DockerComposeService.RunComposeStreamingAsync(workingDirectory, ["up", "-d"], cancellationToken: cancellationToken);
+            if (exitCode != 0)
+            {
+                AnsiConsole.MarkupLine("[bold red]Failed to start Solace containers.[/]");
+                return exitCode;
+            }
         }
 
         if (!noWait)

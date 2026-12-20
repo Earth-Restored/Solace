@@ -13,7 +13,7 @@ internal static class StatusCommand
     {
         var command = new Command("status", "Show container status, version, endpoints, and optional asset checks.");
         command.SetAction(async (_, cancellationToken) =>
-            await RunAsync(Environment.CurrentDirectory, cancellationToken));
+            await RunAsync(InstallDirectory.Resolve(), cancellationToken));
         return command;
     }
 
@@ -38,6 +38,17 @@ internal static class StatusCommand
 
         infoGrid.AddRow("[grey]Genoa Resource Pack:[/]", genoaStatus);
         infoGrid.AddRow("[grey]MC 1.20.5 Assets:[/]", mcAssetsPresent ? "[green]Present[/]" : "[grey]Not extracted (optional)[/]");
+
+        var systemdUnit = await SystemdService.FindInstalledUnitAsync(workingDirectory, cancellationToken);
+        if (systemdUnit is not null)
+        {
+            var systemdStatus = await SystemdService.GetUnitStatusAsync(systemdUnit, cancellationToken);
+            var activeColor = systemdStatus.IsActive ? "green" : "yellow";
+            var scopeLabel = systemdUnit.Scope is SystemdScope.User ? "user" : "system";
+            infoGrid.AddRow(
+                "[grey]Systemd Service:[/]",
+                $"[{activeColor}]{Markup.Escape(systemdStatus.ActiveState)}[/] ([grey]{Markup.Escape(systemdStatus.UnitFileState)}, {scopeLabel}: {Markup.Escape(systemdUnit.ServiceName)}.service[/])");
+        }
 
         AnsiConsole.Write(new Panel(infoGrid)
         {

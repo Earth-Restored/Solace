@@ -40,7 +40,7 @@ internal static class LogsCommand
 
         command.SetAction(async (parseResult, cancellationToken) =>
             await RunAsync(
-                Environment.CurrentDirectory,
+                InstallDirectory.Resolve(),
                 parseResult.GetValue(serviceArg),
                 showAll: parseResult.GetValue(allOption),
                 tailLines: parseResult.GetValue(tailOption),
