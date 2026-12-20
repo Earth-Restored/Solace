@@ -655,9 +655,20 @@ internal sealed partial class Program2
 
             if (updateResult.Succeeded)
             {
+                await userManager.SetTwoFactorEnabledAsync(ownerUser, false);
+                await userManager.RemoveAuthenticationTokenAsync(ownerUser, "[AspNetUserStore]", "AuthenticatorKey");
+                await userManager.RemoveAuthenticationTokenAsync(ownerUser, "[AspNetUserStore]", "RecoveryCodes");
+
+                var passkeys = await userManager.GetPasskeysAsync(ownerUser);
+                foreach (var passkey in passkeys)
+                {
+                    await userManager.RemovePasskeyAsync(ownerUser, passkey.CredentialId);
+                }
+
                 logger.LogWarning("==================================================");
                 logger.LogWarning("Initial owner account password updated!");
                 logger.LogWarning("Email: {Email}", OwnerEmail);
+                logger.LogWarning("Two-factor authentication (TOTP) and passkeys ({PasskeyCount}) removed.", passkeys.Count);
                 logger.LogWarning("==================================================");
             }
             else
