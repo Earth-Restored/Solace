@@ -49,8 +49,8 @@
                     {
                         <div class="file-item">
                             <div class="file-header">
-                                <FluentText Weight="TextWeight.Semibold" Style="word-break: break-all;">@file.File.Name</FluentText>
-                                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px">
+                                <FluentText Weight="TextWeight.Semibold" Style="flex: 1; min-width: 0; word-break: break-all;">@file.File.Name</FluentText>
+                                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Width="auto" Style="flex-shrink: 0;">
                                     @if (file.HasError && !isImporting)
                                     {
                                         <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" OnClick="@(() => RetryFile(file))">
