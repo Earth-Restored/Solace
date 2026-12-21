@@ -7,7 +7,6 @@ namespace Solace.Buildplate.Launcher;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(bool?))]
-[JsonSerializable(typeof(Buildplate.PreviewGenerator.PreviewModel))]
 [JsonSerializable(typeof(ConnectorPluginArg))]
 [JsonSerializable(typeof(CreateDimensionRequest))]
 [JsonSerializable(typeof(UnloadDimensionRequest))]

@@ -47,6 +47,8 @@ internal sealed partial class Starter : IAsyncDisposable
     private Subscriber? _fabricSubscriber;
 
     public string PublicAddress => _publicAddress;
+    public string JavaCmd => _javaCmd;
+    public string FountainBridgeJarPath => _fountainBridgeJar.Value;
 
     public Starter(EventBusClient eventBusClient, string eventBusConnectionString, string publicAddress, ushort publicPort, string javaCmd, string bridgeJar, AbsoluteDirectory serverTemplateDir, string fabricJarName, string connectorPluginJar, ILoggerFactory loggerFactory, ILogger<Starter> logger, string? runtimeDirectory = null, IReadOnlyList<string>? fabricJavaOptions = null, IReadOnlyList<string>? bridgeJavaOptions = null)
     {

@@ -40,7 +40,7 @@ internal static partial class Program
 {
     internal static AbsoluteDirectory StaticDataPath = new RelativeDirectory("staticdata").ToAbsolute();
 
-    public static readonly Version MinimumFountainBridgeVersion = new(0, 2, 0);
+    public static readonly Version MinimumFountainBridgeVersion = new(0, 3, 0);
     public static readonly Version MinimumBuildplateConnectorPluginVersion = new(1, 0, 0);
 
     private static async Task<int> Main(string[] args)

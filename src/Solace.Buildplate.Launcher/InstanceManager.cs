@@ -266,7 +266,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                     }
 
                     LogGeneratingBuildplatePreview();
-                    var preview = PreviewGenerator.GeneratePreview(serverData, previewRequest.Night, Program.StaticDataPath.Value, _logger);
+                    var preview = await PreviewGenerator.GeneratePreviewAsync(serverData, previewRequest.Night, _starter.JavaCmd, _starter.FountainBridgeJarPath, _logger, cancellationToken);
                     if (preview is null)
                     {
                         LogCouldNotGeneratePreviewForBuildplate();
