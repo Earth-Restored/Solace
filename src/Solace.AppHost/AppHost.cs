@@ -22,9 +22,16 @@ builder.AddDockerComposeEnvironment("solace-prod")
     {
         foreach (var service in composeFile.Services.Values)
         {
-            if (service.DependsOn.TryGetValue("postgres", out var postgresDep))
+            foreach (var (depName, dep) in service.DependsOn)
             {
-                postgresDep.Condition = "service_healthy";
+                if (string.Equals(depName, "buildplate-server-setup", StringComparison.Ordinal))
+                {
+                    dep.Condition = "service_completed_successfully";
+                }
+                else if (composeFile.Services.TryGetValue(depName, out var depService) && depService.Healthcheck is not null)
+                {
+                    dep.Condition = "service_healthy";
+                }
             }
         }
     });
@@ -76,6 +83,7 @@ var objectStore = builder.AddDotnetProject("object-store", "../Solace.ObjectStor
         });
 
         service.Environment["DataDirectory"] = "/app/data/object_store";
+        service.Healthcheck = CreateHealthcheck("ObjectStoreServer", isAot: true, useHttp2: true);
     });
 
 builder.Services.AddHealthChecks()
@@ -112,7 +120,11 @@ if (migrationMode)
 
 var eventBus = builder.AddDotnetProject("event-bus", "../Solace.EventBus.Server")
     .WithHttpEndpoint(name: "http")
-    .WithHealthCheck("event-bus-health-check");
+    .WithHealthCheck("event-bus-health-check")
+    .PublishAsDockerComposeService((resource, service) =>
+    {
+        service.Healthcheck = CreateHealthcheck("EventBusServer", isAot: true, useHttp2: true);
+    });
 
 builder.Services.AddHealthChecks()
     .AddAsyncCheck("event-bus-health-check", async (cancellationToken) =>
@@ -153,6 +165,8 @@ var buildplateServerSetup = builder.AddDotnetProject("buildplate-server-setup", 
     .WithEnvironment("StaticDataPath", staticDataPath)
     .PublishAsDockerComposeService((resource, service) =>
     {
+        service.Restart = "no";
+
         service.AddVolume(new Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
         {
             Name = "static-data-volume",
@@ -192,6 +206,7 @@ var buildplateLauncher = builder.AddDotnetProject("buildplate-launcher", "../Sol
         });
 
         service.Environment["StaticDataPath"] = "/app/static-data";
+        service.Healthcheck = CreateHealthcheck("BuildplateLauncher", isAot: true, retries: 90, startPeriod: "10s");
     });
 
 var buildplateUpdater = builder.AddDotnetProject("buildplate-updater", "../Solace.Buildplate.Updater")
@@ -215,6 +230,7 @@ var buildplateUpdater = builder.AddDotnetProject("buildplate-updater", "../Solac
         });
 
         service.Environment["StaticDataPath"] = "/app/static-data";
+        service.Healthcheck = CreateHealthcheck("BuildplateUpdater", isAot: true);
     });
 
 var apiPort = builder.Configuration.GetValue<int>("ApiServer:Port", 8089);
@@ -273,6 +289,8 @@ apiServer
             Target = "/home/app/.aspnet/DataProtection-Keys",
             ReadOnly = false,
         });
+
+        service.Healthcheck = CreateHealthcheck("ApiServer", isAot: false, retries: 90);
     });
 
 var cdnPort = builder.Configuration.GetValue<int>("Cdn:Port", 8090);
@@ -303,6 +321,7 @@ var cdn = builder.AddDotnetProject("cdn", "../Solace.Cdn")
         });
 
         service.Environment["StaticDataPath"] = "/app/static-data";
+        service.Healthcheck = CreateHealthcheck("Cdn", isAot: false);
     });
 
 var authServerPort = builder.Configuration.GetValue<int>("AuthServer:Port", 8088);
@@ -363,6 +382,7 @@ var authServer = builder.AddDotnetProject("auth-server", "../Solace.AuthServer")
         });
 
         service.Environment["StaticDataPath"] = "/app/static-data";
+        service.Healthcheck = CreateHealthcheck("Solace.AuthServer", isAot: false);
     });
 
 var locatorPort = builder.Configuration.GetValue<int>("Locator:Port", 8080);
@@ -385,6 +405,7 @@ var locator = builder.AddDotnetProject("locator", "../Solace.Locator")
     .WithEnvironmentParameter(cdnPublicEndpoint, prefixToRemove: "Shared:")
     .PublishAsDockerComposeService((resource, service) =>
     {
+        service.Healthcheck = CreateHealthcheck("Locator", isAot: true);
     });
 
 var tappableGenerator = builder.AddDotnetProject("tappable-generator", "../Solace.TappablesGenerator")
@@ -405,6 +426,7 @@ var tappableGenerator = builder.AddDotnetProject("tappable-generator", "../Solac
         });
 
         service.Environment["StaticDataPath"] = "/app/static-data";
+        service.Healthcheck = CreateHealthcheck("TappablesGenerator", isAot: true);
     });
 
 var tileJsonUrl = builder.AddConfigParameter("TileRenderer:TileSource:TileJsonUrl", isOptional: true);
@@ -430,6 +452,7 @@ var tileRenderer = builder.AddDotnetProject("tile-renderer", "../Solace.TileRend
         });
 
         service.Environment["StaticDataPath"] = "/app/static-data";
+        service.Healthcheck = CreateHealthcheck("TileRenderer", isAot: true);
     });
 
 var locatorPublicEndpoint = builder.AddConfigParameter("Shared:PublicEndpoints:Locator", isOptional: true);
@@ -526,6 +549,8 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
             Target = "/home/app/.aspnet/DataProtection-Keys",
             ReadOnly = false,
         });
+
+        service.Healthcheck = CreateHealthcheck("Solace.WebPortal", isAot: false);
     });
 
 authServer.WithReference(webPortal);
@@ -555,3 +580,24 @@ builder.AddContainer("caddy", "caddy", "2-alpine")
 var app = builder.Build();
 
 await app.RunAsync();
+
+static Aspire.Hosting.Docker.Resources.ServiceNodes.Healthcheck CreateHealthcheck(string executableName, bool isAot, bool useHttp2 = false, int retries = 30, string startPeriod = "5s")
+{
+    List<string> test = isAot
+        ? ["CMD", $"./{executableName}", "--healthcheck"]
+        : ["CMD", "dotnet", $"{executableName}.dll", "--healthcheck"];
+
+    if (useHttp2)
+    {
+        test.Add("--http2");
+    }
+
+    return new Aspire.Hosting.Docker.Resources.ServiceNodes.Healthcheck
+    {
+        Test = test,
+        Interval = "2s",
+        Timeout = "5s",
+        Retries = retries,
+        StartPeriod = startPeriod,
+    };
+}

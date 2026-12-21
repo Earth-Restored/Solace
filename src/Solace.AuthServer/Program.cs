@@ -30,7 +30,7 @@ namespace Solace.AuthServer;
 
 internal static class Program
 {
-    private static async Task Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
 #if USE_SHARED_LIBS
         AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
@@ -47,7 +47,13 @@ internal static class Program
         };
 #endif
 
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         await Program2.Run(args);
+        return 0;
     }
 }
 

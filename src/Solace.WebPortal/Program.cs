@@ -34,7 +34,7 @@ namespace Solace.WebPortal;
 
 internal static class Program
 {
-    private static Task Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
 #if USE_SHARED_LIBS
         AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
@@ -51,7 +51,13 @@ internal static class Program
         };
 #endif
 
-        return Program2.RunAsync(args);
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
+        await Program2.RunAsync(args);
+        return 0;
     }
 }
 

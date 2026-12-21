@@ -64,8 +64,13 @@ public static partial class BuildplateUpdaterHost
 
 internal sealed partial class Program
 {
-    private static async Task Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         if (!Debugger.IsAttached)
         {
             AppDomain.CurrentDomain.UnhandledException += (sender, e) =>
@@ -93,7 +98,7 @@ internal sealed partial class Program
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid())
         {
             Console.WriteLine("Unsupported OS, supported: windows, linux, android");
-            return;
+            return 1;
         }
 
         var builder = WebApplication.CreateSlimBuilder(args);
@@ -101,7 +106,7 @@ internal sealed partial class Program
         if (!builder.Configuration.GetValue<bool>("AcceptMinecraftEula", false))
         {
             Console.Write("Error: you must accept the minecraft eula, change AcceptMinecraftEula to true");
-            return;
+            return 1;
         }
 
         builder.AddServiceDefaults();
@@ -134,7 +139,7 @@ internal sealed partial class Program
         {
             LogConnectToEventBusError(programLogger, exception);
             loggerFactory.Dispose();
-            return;
+            return 1;
         }
 
         LogConnectedToEventBus(programLogger);
@@ -144,6 +149,7 @@ internal sealed partial class Program
         startupDeps.EventBus = eventBusClient;
 
         await app.RunAsync();
+        return 0;
     }
 
     internal sealed class StartupDependencies

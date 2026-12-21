@@ -35,6 +35,11 @@ internal static class Program
         };
 #endif
 
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return Task.FromResult(healthCheckExitCode);
+        }
+
         return App.RunAsync(args);
     }
 }

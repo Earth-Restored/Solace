@@ -12,7 +12,7 @@ namespace Solace.Locator;
 
 internal static class Program
 {
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
 #if USE_SHARED_LIBS
         AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
@@ -29,7 +29,13 @@ internal static class Program
         };
 #endif
 
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         App.Run(args);
+        return 0;
     }
 }
 
