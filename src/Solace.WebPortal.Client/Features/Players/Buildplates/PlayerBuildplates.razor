@@ -59,91 +59,117 @@ else
             <div class="buildplate-grid">
                 @foreach (var buildplate in data)
                 {
-                    <FluentCard @key="@buildplate.Id" Class="@(buildplate.IsBusy ? "bp-card bp-card-busy" : "bp-card")" Style="padding: 0; overflow: hidden;">
-                        <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@buildplate.Id" IsTemplate="false" PlayerId="@AccountId" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
+                    <div @key="@buildplate.Id" style="min-width: 0;">
+                        <FluentCard Class="@(buildplate.IsBusy ? "bp-card bp-card-busy" : "bp-card")" Style="padding: 0; overflow: hidden;">
+                            <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@buildplate.Id" IsTemplate="false" PlayerId="@AccountId" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
 
-                        <div class="bp-card-body">
-                            @if (!string.IsNullOrEmpty(buildplate.ErrorMessage))
-                            {
-                                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
-                                    <ChildContent>@buildplate.ErrorMessage</ChildContent>
-                                    <ActionsTemplate>
-                                        <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => buildplate.ErrorMessage = null)">
-                                            Dismiss
-                                        </FluentButton>
-                                    </ActionsTemplate>
-                                </FluentMessageBar>
-                            }
-
-                            @if (buildplate.RequiredLevel is not null || buildplate.Locked)
-                            {
-                                <div class="bp-badges">
-                                    @if (buildplate.RequiredLevel is { } requiredLevel)
-                                    {
-                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">
-                                            Level @requiredLevel
-                                        </FluentBadge>
-                                    }
-                                    @if (buildplate.Locked)
-                                    {
-                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">
-                                            Locked
-                                        </FluentBadge>
-                                    }
-                                </div>
-                            }
-
-                            <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
-
-                            <div class="bp-meta-row">
-                                <div class="bp-meta-item">
-                                    <span class="bp-meta-label">Size</span>
-                                    <span class="bp-meta-value">@(buildplate.Size)x@(buildplate.Size)</span>
-                                </div>
-                                <div class="bp-meta-item">
-                                    <FluentNumberInput Label="BPM" @bind-Value="buildplate.BlocksPerMeter" Min="1" Max="100" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="bp-card-footer">
-                            <div class="bp-footer-row">
-                                @if (HasPermission(Permissions.ManagePlayers))
+                            <div class="bp-card-body">
+                                @if (!string.IsNullOrEmpty(buildplate.ErrorMessage))
                                 {
-                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Delete())" Disabled="@buildplate.IsBusy" OnClick="@(() => DeleteBuildplateAsync(buildplate))" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);">
-                                        Delete
-                                    </FluentButton>
+                                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                                        <ChildContent>@buildplate.ErrorMessage</ChildContent>
+                                        <ActionsTemplate>
+                                            <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="@(() => buildplate.ErrorMessage = null)">
+                                                Dismiss
+                                            </FluentButton>
+                                        </ActionsTemplate>
+                                    </FluentMessageBar>
                                 }
 
+                                <div class="bp-name-block">
+                                    <div class="bp-card-top-row">
+                                        <div class="bp-badges">
+                                            @if (buildplate.RequiredLevel is { } requiredLevel)
+                                            {
+                                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">
+                                                    Level @requiredLevel
+                                                </FluentBadge>
+                                            }
+                                            @if (buildplate.Locked)
+                                            {
+                                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">
+                                                    Locked
+                                                </FluentBadge>
+                                            }
+                                            @if (buildplate.RequiredLevel is null && !buildplate.Locked)
+                                            {
+                                                <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold">Name</FluentText>
+                                            }
+                                        </div>
+
+                                        <FluentButton Id="@($"pbp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
+                                    </div>
+
+                                    @if (buildplate.RequiredLevel is not null || buildplate.Locked)
+                                    {
+                                        <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
+                                    }
+                                    else
+                                    {
+                                        <FluentTextInput aria-label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
+                                    }
+                                </div>
+
+                                <div class="bp-meta-row">
+                                    <div class="bp-meta-item">
+                                        <span class="bp-meta-label">Size</span>
+                                        <span class="bp-meta-value">@(buildplate.Size)x@(buildplate.Size)</span>
+                                    </div>
+                                    <div class="bp-meta-item">
+                                        <span class="bp-meta-label">BPM</span>
+                                        <FluentNumberInput TValue="int" aria-label="Blocks per meter" @bind-Value="buildplate.BlocksPerMeter" Min="1" Max="100" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            @if (buildplate.IsRegeneratingPreview || (HasPermission(Permissions.ManagePlayers) && (buildplate.IsDirty || buildplate.IsSaving)))
+                            {
+                                <div class="bp-card-footer">
+                                    @if (buildplate.IsRegeneratingPreview)
+                                    {
+                                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Width="auto">
+                                            <FluentSpinner Size="SpinnerSize.Tiny" />
+                                            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Regenerating...</FluentText>
+                                        </FluentStack>
+                                    }
+                                    else
+                                    {
+                                        <span></span>
+                                    }
+
+                                    @if (HasPermission(Permissions.ManagePlayers) && (buildplate.IsDirty || buildplate.IsSaving))
+                                    {
+                                        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplate(buildplate))">
+                                            Save
+                                        </FluentButton>
+                                    }
+                                </div>
+                            }
+                        </FluentCard>
+                        <FluentMenu Trigger="@($"pbp-actions-{buildplate.Id}")">
+                            <FluentMenuList>
                                 @if (buildplate.TemplateId.HasValue && HasPermission(Permissions.ViewBuildplates))
                                 {
-                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.Open())" OnClick="@(() => NavigationManager.NavigateTo($"/BuildplateTemplates?q={buildplate.TemplateId.Value}"))" Style="flex: 1;">
-                                        View Template
-                                    </FluentButton>
+                                    <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Open())" OnClick="@(() => NavigationManager.NavigateTo($"/BuildplateTemplates?q={buildplate.TemplateId.Value}"))">
+                                        View template
+                                    </FluentMenuItem>
                                 }
-
-                                @if (buildplate.IsDirty || buildplate.IsSaving)
-                                {
-                                    <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplate(buildplate))" Style="@(!buildplate.TemplateId.HasValue ? "margin-left: auto;" : string.Empty)">
-                                        Save
-                                    </FluentButton>
-                                }
-                            </div>
-
-                            <div class="bp-footer-row">
+                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => OpenExportDialogAsync(buildplate))">
+                                    Export
+                                </FluentMenuItem>
                                 @if (HasPermission(Permissions.ManagePlayers))
                                 {
-                                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowSync())" Loading="@buildplate.IsRegeneratingPreview" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreview(buildplate))" Style="flex: 1;">
-                                        @(buildplate.IsRegeneratingPreview ? "Regenerating..." : "Regenerate Preview")
-                                    </FluentButton>
+                                    <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowSync())" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreview(buildplate))">
+                                        Regenerate preview
+                                    </FluentMenuItem>
+                                    <FluentDivider />
+                                    <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1);" Disabled="@buildplate.IsBusy" OnClick="@(() => DeleteBuildplateAsync(buildplate))">
+                                        Delete
+                                    </FluentMenuItem>
                                 }
-
-                                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => OpenExportDialogAsync(buildplate))">
-                                    Export
-                                </FluentButton>
-                            </div>
-                        </div>
-                    </FluentCard>
+                            </FluentMenuList>
+                        </FluentMenu>
+                    </div>
                 }
             </div>
         </PagedDataView>

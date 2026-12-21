@@ -55,7 +55,13 @@
                                 </FluentMessageBar>
                             }
 
-                            <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="100" Disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" Style="width: 100%;" />
+                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                                <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Width="100%">
+                                    <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold">Name</FluentText>
+                                    <FluentButton Id="@($"bp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
+                                </FluentStack>
+                                <FluentTextInput aria-label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="100" Disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" Style="width: 100%;" />
+                            </FluentStack>
 
                             <FluentGrid Spacing="2" Style="width: 100%;">
                                 <FluentGridItem xs="6">
@@ -75,41 +81,48 @@
                                 </FluentGridItem>
                             </FluentGrid>
 
-                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Style="margin-top: auto; padding-top: 8px;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                                @if (HasPermission(Permissions.ManageBuildplates))
-                                {
-                                    <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Width="100%">
-                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="color: var(--colorStatusDangerForeground1); border-color: var(--colorStatusDangerBorder1);" IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestDeleteAsync(buildplate))">
-                                            Delete
-                                        </FluentButton>
+                            @if (buildplate.IsRegeneratingPreview || (HasPermission(Permissions.ManageBuildplates) && (buildplate.IsDirty || buildplate.IsSaving)))
+                            {
+                                <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Style="margin-top: auto; padding-top: 8px;" Width="100%">
+                                    @if (buildplate.IsRegeneratingPreview)
+                                    {
+                                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Width="auto">
+                                            <FluentSpinner Size="SpinnerSize.Tiny" />
+                                            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Regenerating...</FluentText>
+                                        </FluentStack>
+                                    }
+                                    else
+                                    {
+                                        <span></span>
+                                    }
 
-                                        @if (buildplate.IsDirty || buildplate.IsSaving)
-                                        {
-                                            <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplateAsync(buildplate))">
-                                                Save
-                                            </FluentButton>
-                                        }
-                                    </FluentStack>
-
-                                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" Width="100%">
-                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="flex: 1;" Loading="@buildplate.IsRegeneratingPreview" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreviewAsync(buildplate))">
-                                            @(buildplate.IsRegeneratingPreview ? "Regenerating..." : "Regenerate")
+                                    @if (HasPermission(Permissions.ManageBuildplates) && (buildplate.IsDirty || buildplate.IsSaving))
+                                    {
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplateAsync(buildplate))">
+                                            Save
                                         </FluentButton>
-
-                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="flex: 1;" IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
-                                            Export
-                                        </FluentButton>
-                                    </FluentStack>
-                                }
-                                else
-                                {
-                                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Style="width: 100%;" IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
-                                        Export
-                                    </FluentButton>
-                                }
-                            </FluentStack>
+                                    }
+                                </FluentStack>
+                            }
                         </FluentStack>
                     </FluentCard>
+                    <FluentMenu Trigger="@($"bp-actions-{buildplate.Id}")">
+                        <FluentMenuList>
+                            <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
+                                Export
+                            </FluentMenuItem>
+                            @if (HasPermission(Permissions.ManageBuildplates))
+                            {
+                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreviewAsync(buildplate))">
+                                    Regenerate preview
+                                </FluentMenuItem>
+                                <FluentDivider />
+                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1);" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestDeleteAsync(buildplate))">
+                                    Delete
+                                </FluentMenuItem>
+                            }
+                        </FluentMenuList>
+                    </FluentMenu>
                 </div>
             }
         </div>
