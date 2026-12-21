@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
@@ -14,11 +15,13 @@ using Spectre.Console;
 
 namespace Solace.Cli.Services;
 
-internal static class UpdateService
+internal static partial class UpdateService
 {
     private const string GitHubRepo = "Earth-Restored/Solace";
     private const string ReleaseManifestFileName = "release.json";
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
+
+    public static string? UpdatedCliPath { get; private set; }
 
     public static string GetCurrentRid()
     {
@@ -296,6 +299,7 @@ internal static class UpdateService
 
     public static async Task<bool> DownloadAndApplyReleaseAsync(string workingDirectory, GitHubRelease release, ReleaseManifest? installedManifest, CancellationToken cancellationToken = default)
     {
+        UpdatedCliPath = null;
         var rid = GetCurrentRid();
         var extension = rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase) ? "zip" : "tar.gz";
         var expectedAssetName = GetExpectedAssetName(release.TagName);
@@ -460,6 +464,7 @@ internal static class UpdateService
             {
                 var targetCli = Environment.ProcessPath ?? Path.Combine(workingDirectory, cliExeName);
                 ReplaceExecutable(stagedCli, targetCli, isCurrentProcess: true);
+                UpdatedCliPath = targetCli;
             }
 
             // write new release.json last
@@ -780,6 +785,65 @@ internal static class UpdateService
             throw;
         }
     }
+
+    public static async Task<int> RelaunchInteractiveCliAsync(string executablePath)
+    {
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[cyan]Reloading updated Solace CLI...[/]");
+        await Console.Out.FlushAsync();
+        await Console.Error.FlushAsync();
+
+        if (!OperatingSystem.IsWindows())
+        {
+            TryExecUnix(executablePath);
+        }
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = executablePath,
+            WorkingDirectory = Environment.CurrentDirectory,
+            UseShellExecute = false,
+        };
+
+        using var process = Process.Start(startInfo);
+        if (process is null)
+        {
+            AnsiConsole.MarkupLine("[bold yellow]Warning:[/] Could not automatically reload the updated CLI. Please exit and reopen Solace.");
+            return 1;
+        }
+
+        ConsoleCancelEventHandler cancelHandler = (_, args) => args.Cancel = true;
+        Console.CancelKeyPress += cancelHandler;
+        try
+        {
+            await process.WaitForExitAsync();
+            return process.ExitCode;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+        }
+    }
+
+    private static void TryExecUnix(string executablePath)
+    {
+        var arg0 = Marshal.StringToCoTaskMemUTF8(executablePath);
+        try
+        {
+            nint[] argv = [arg0, 0];
+            _ = Execv(executablePath, argv);
+        }
+        catch
+        {
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(arg0);
+        }
+    }
+
+    [LibraryImport("libc", EntryPoint = "execv", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Execv(string path, nint[] argv);
 
     private static string GetUpdateCachePath(string workingDirectory)
     {

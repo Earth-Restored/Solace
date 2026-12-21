@@ -124,6 +124,11 @@ internal static class Program
                 {
                     availableUpdate = null;
                 }
+
+                if (!string.IsNullOrWhiteSpace(UpdateService.UpdatedCliPath))
+                {
+                    return await UpdateService.RelaunchInteractiveCliAsync(UpdateService.UpdatedCliPath);
+                }
             }
             else if (choice is "Reset Admin Password")
             {
