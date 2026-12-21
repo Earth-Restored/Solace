@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
@@ -33,7 +34,7 @@ public sealed partial class SetObjects(
 
     [JsonNamingPolicy(JsonKnownNamingPolicy.CamelCase)]
     public sealed record DataObject(
-        Dictionary<string, object>[] PersonaCollection,
+        JsonElement PersonaCollection,
         string Version
     );
 

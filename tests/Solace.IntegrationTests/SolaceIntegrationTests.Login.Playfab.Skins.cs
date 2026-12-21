@@ -228,6 +228,7 @@ public sealed partial class SolaceIntegrationTests
 
             var manifestBytes = ReadZipEntry(archive, "skin_pack/manifest.json");
             var skinsEncrypted = ReadZipEntry(archive, "skin_pack/skins.json");
+            var geometryEncrypted = ReadZipEntry(archive, "skin_pack/geometry.json");
             var langBytes = ReadZipEntry(archive, "skin_pack/texts/en_US.lang");
             var skinPngEncrypted = ReadZipEntry(archive, "skin_pack/skin.png");
             var signaturesEncrypted = ReadZipEntry(archive, "skin_pack/signatures.json");
@@ -257,6 +258,7 @@ public sealed partial class SolaceIntegrationTests
             await Assert.That(contentEntries["manifest.json"]).IsNull();
             await Assert.That(contentEntries["texts/en_US.lang"]).IsNull();
             await Assert.That(contentEntries["skins.json"]).IsNotNull();
+            await Assert.That(contentEntries["geometry.json"]).IsNotNull();
             await Assert.That(contentEntries["skin.png"]).IsNotNull();
             await Assert.That(contentEntries["signatures.json"]).IsNotNull();
 
@@ -265,8 +267,16 @@ public sealed partial class SolaceIntegrationTests
             var skinsJson = JsonNode.Parse(skinsPlain) as JsonObject;
             var skinEntry = (skinsJson?["skins"] as JsonArray)?[0] as JsonObject;
             await Assert.That(skinEntry?["localization_name"]?.GetValue<string>()).IsEqualTo("custom_skin");
-            await Assert.That(skinEntry?["geometry"]?.GetValue<string>()).IsEqualTo("geometry.humanoid.customSlim");
+            await Assert.That(skinEntry?["geometry"]?.GetValue<string>()).IsEqualTo(SkinPackService.CustomSlimGeometryName);
             await Assert.That(skinEntry?["texture"]?.GetValue<string>()).IsEqualTo("skin.png");
+
+            // Decrypt and verify geometry.json has bumped inflate on body overlay bones
+            var geometryPlain = DecryptAes256Cfb8(geometryEncrypted, contentEntries["geometry.json"]!);
+            var geometryJson = JsonNode.Parse(geometryPlain) as JsonObject;
+            var bones = geometryJson?[SkinPackService.CustomSlimGeometryName]?["bones"] as JsonArray;
+            await Assert.That(bones).IsNotNull();
+            var jacketBone = bones!.First(b => b?["name"]?.GetValue<string>() is "jacket");
+            await Assert.That(jacketBone?["cubes"]?[0]?["inflate"]?.GetValue<float>()).IsEqualTo(SkinPackService.BodyOverlayInflate);
 
             // Decrypt and verify skin.png matches original bytes exactly
             var skinPngPlain = DecryptAes256Cfb8(skinPngEncrypted, contentEntries["skin.png"]!);
@@ -280,6 +290,7 @@ public sealed partial class SolaceIntegrationTests
             {
                 ["manifest.json"] = manifestBytes,
                 ["skins.json"] = skinsEncrypted,
+                ["geometry.json"] = geometryEncrypted,
                 ["skin.png"] = skinPngEncrypted,
                 ["texts/en_US.lang"] = langBytes,
             };
@@ -335,7 +346,7 @@ public sealed partial class SolaceIntegrationTests
 
             var skinsPlain = DecryptAes256Cfb8(ReadZipEntry(archive, "skin_pack/skins.json"), skinsKey);
             var geometry = JsonNode.Parse(skinsPlain)!["skins"]![0]!["geometry"]!.GetValue<string>();
-            await Assert.That(geometry).IsEqualTo("geometry.humanoid.custom");
+            await Assert.That(geometry).IsEqualTo(SkinPackService.CustomWideGeometryName);
         }
         finally
         {

@@ -42,11 +42,15 @@ public sealed partial class SkinPackService
 
     private readonly ConcurrentDictionary<Guid, Guid> _packIdToProfileId = [];
 
+    public const string CustomWideGeometryName = "geometry.humanoid.custom.solace";
+    public const string CustomSlimGeometryName = "geometry.humanoid.customSlim.solace";
+    public const float BodyOverlayInflate = 0.5f;
+
     public Guid ComputePackId(Guid playerId, ReadOnlySpan<byte> skinBytes)
     {
         var skinHash = SHA256.HashData(skinBytes);
         var keyHash = SHA256.HashData(Encoding.ASCII.GetBytes(_encryptionKey));
-        var input = $"v3:{playerId:N}:{Convert.ToHexString(skinHash)}:{Convert.ToHexString(keyHash)}";
+        var input = $"v4:{playerId:N}:{Convert.ToHexString(skinHash)}:{Convert.ToHexString(keyHash)}";
 
         return CreateDeterministicGuid(SkinNamespace, Encoding.UTF8.GetBytes(input));
     }
@@ -55,7 +59,7 @@ public sealed partial class SkinPackService
     {
         var skinHash = SHA256.HashData(skinBytes);
         var keyHash = SHA256.HashData(Encoding.ASCII.GetBytes(_encryptionKey));
-        var input = $"v3:{playerId:N}:module:{Convert.ToHexString(skinHash)}:{Convert.ToHexString(keyHash)}";
+        var input = $"v4:{playerId:N}:module:{Convert.ToHexString(skinHash)}:{Convert.ToHexString(keyHash)}";
 
         return CreateDeterministicGuid(ModuleNamespace, Encoding.UTF8.GetBytes(input));
     }
@@ -237,22 +241,26 @@ public sealed partial class SkinPackService
     {
         var manifestBytes = BuildManifestJson(packId, moduleId);
         var skinsPlainBytes = BuildSkinsJson(isSkinSlim);
+        var geometryPlainBytes = BuildGeometryJson(isSkinSlim);
         var langPlainBytes = Encoding.UTF8.GetBytes(
             "skinpack.CustomSkinPack=Custom Skin Pack\n" +
             "skin.CustomSkinPack.custom_skin=Custom Skin\n"
         );
 
         var skinsKey = ComputeFileKey(contentKey, "skins.json");
+        var geometryKey = ComputeFileKey(contentKey, "geometry.json");
         var skinPngKey = ComputeFileKey(contentKey, "skin.png");
         var signaturesKey = ComputeFileKey(contentKey, "signatures.json");
 
         var skinsEncrypted = EncryptAes256Cfb8(skinsPlainBytes, skinsKey);
+        var geometryEncrypted = EncryptAes256Cfb8(geometryPlainBytes, geometryKey);
         var skinPngEncrypted = EncryptAes256Cfb8(skinBytes, skinPngKey);
 
         var signaturesPlainBytes = BuildSignaturesJson(
         [
             ("manifest.json", manifestBytes),
             ("skins.json", skinsEncrypted),
+            ("geometry.json", geometryEncrypted),
             ("skin.png", skinPngEncrypted),
             ("texts/en_US.lang", langPlainBytes),
         ]);
@@ -264,6 +272,7 @@ public sealed partial class SkinPackService
             [
                 ("manifest.json", null),
                 ("skins.json", skinsKey),
+                ("geometry.json", geometryKey),
                 ("skin.png", skinPngKey),
                 ("texts/en_US.lang", null),
                 ("signatures.json", signaturesKey),
@@ -275,6 +284,7 @@ public sealed partial class SkinPackService
         {
             WriteZipEntry(archive, "skin_pack/manifest.json", manifestBytes, CompressionLevel.Fastest);
             WriteZipEntry(archive, "skin_pack/skins.json", skinsEncrypted, CompressionLevel.Fastest);
+            WriteZipEntry(archive, "skin_pack/geometry.json", geometryEncrypted, CompressionLevel.Fastest);
             WriteZipEntry(archive, "skin_pack/texts/en_US.lang", langPlainBytes, CompressionLevel.Fastest);
             WriteZipEntry(archive, "skin_pack/skin.png", skinPngEncrypted, CompressionLevel.NoCompression);
             WriteZipEntry(archive, "skin_pack/signatures.json", signaturesEncrypted, CompressionLevel.Fastest);
@@ -336,7 +346,7 @@ public sealed partial class SkinPackService
             writer.WriteStartArray("skins");
             writer.WriteStartObject();
             writer.WriteString("localization_name", "custom_skin");
-            writer.WriteString("geometry", isSkinSlim ? "geometry.humanoid.customSlim" : "geometry.humanoid.custom");
+            writer.WriteString("geometry", isSkinSlim ? CustomSlimGeometryName : CustomWideGeometryName);
             writer.WriteString("texture", "skin.png");
             writer.WriteString("type", "free");
             writer.WriteEndObject();
@@ -347,6 +357,113 @@ public sealed partial class SkinPackService
         }
 
         return stream.ToArray();
+    }
+
+    private static byte[] BuildGeometryJson(bool isSkinSlim)
+    {
+        var geometryName = isSkinSlim ? CustomSlimGeometryName : CustomWideGeometryName;
+        var armPivotY = isSkinSlim ? 21.5f : 22.0f;
+        var armWidth = isSkinSlim ? 3.0f : 4.0f;
+        var rightArmOriginX = isSkinSlim ? -7.0f : -8.0f;
+
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("format_version", "1.8.0");
+            writer.WriteStartObject(geometryName);
+            writer.WriteNumber("texturewidth", 64);
+            writer.WriteNumber("textureheight", 64);
+            writer.WriteStartArray("bones");
+
+            WriteEmptyBone(writer, "waist", parent: null, pivotX: 0f, pivotY: 12f, pivotZ: 0f);
+            WriteCubeBone(writer, "body", "waist", 0f, 24f, 0f, -4f, 12f, -2f, 8f, 12f, 4f, 16, 16, inflate: null);
+            WriteCubeBone(writer, "head", "body", 0f, 24f, 0f, -4f, 24f, -4f, 8f, 8f, 8f, 0, 0, inflate: null);
+            WriteCubeBone(writer, "hat", "head", 0f, 24f, 0f, -4f, 24f, -4f, 8f, 8f, 8f, 32, 0, inflate: 0.5f);
+            WriteCubeBone(writer, "rightArm", "body", -5f, armPivotY, 0f, rightArmOriginX, 12f, -2f, armWidth, 12f, 4f, 40, 16, inflate: null);
+            WriteCubeBone(writer, "rightSleeve", "rightArm", -5f, armPivotY, 0f, rightArmOriginX, 12f, -2f, armWidth, 12f, 4f, 40, 32, inflate: BodyOverlayInflate);
+            WriteEmptyBone(writer, "rightItem", "rightArm", -6f, 15f, 1f);
+            WriteCubeBone(writer, "leftArm", "body", 5f, armPivotY, 0f, 4f, 12f, -2f, armWidth, 12f, 4f, 32, 48, inflate: null);
+            WriteCubeBone(writer, "leftSleeve", "leftArm", 5f, armPivotY, 0f, 4f, 12f, -2f, armWidth, 12f, 4f, 48, 48, inflate: BodyOverlayInflate);
+            WriteEmptyBone(writer, "leftItem", "leftArm", 6f, 15f, 1f);
+            WriteCubeBone(writer, "jacket", "body", 0f, 24f, 0f, -4f, 12f, -2f, 8f, 12f, 4f, 16, 32, inflate: BodyOverlayInflate);
+            WriteCubeBone(writer, "rightLeg", parent: null, -1.9f, 12f, 0f, -3.9f, 0f, -2f, 4f, 12f, 4f, 0, 16, inflate: null);
+            WriteCubeBone(writer, "rightPants", "rightLeg", -1.9f, 12f, 0f, -3.9f, 0f, -2f, 4f, 12f, 4f, 0, 32, inflate: BodyOverlayInflate);
+            WriteCubeBone(writer, "leftLeg", parent: null, 1.9f, 12f, 0f, -0.1f, 0f, -2f, 4f, 12f, 4f, 16, 48, inflate: null);
+            WriteCubeBone(writer, "leftPants", "leftLeg", 1.9f, 12f, 0f, -0.1f, 0f, -2f, 4f, 12f, 4f, 0, 48, inflate: BodyOverlayInflate);
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        return stream.ToArray();
+    }
+
+    private static void WriteEmptyBone(Utf8JsonWriter writer, string name, string? parent, float pivotX, float pivotY, float pivotZ)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        if (parent is not null)
+        {
+            writer.WriteString("parent", parent);
+        }
+
+        WriteVec3(writer, "pivot", pivotX, pivotY, pivotZ);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteCubeBone(
+        Utf8JsonWriter writer,
+        string name,
+        string? parent,
+        float pivotX,
+        float pivotY,
+        float pivotZ,
+        float originX,
+        float originY,
+        float originZ,
+        float sizeX,
+        float sizeY,
+        float sizeZ,
+        int uvX,
+        int uvY,
+        float? inflate
+    )
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        if (parent is not null)
+        {
+            writer.WriteString("parent", parent);
+        }
+
+        WriteVec3(writer, "pivot", pivotX, pivotY, pivotZ);
+        writer.WriteStartArray("cubes");
+        writer.WriteStartObject();
+        WriteVec3(writer, "origin", originX, originY, originZ);
+        WriteVec3(writer, "size", sizeX, sizeY, sizeZ);
+        writer.WriteStartArray("uv");
+        writer.WriteNumberValue(uvX);
+        writer.WriteNumberValue(uvY);
+        writer.WriteEndArray();
+        if (inflate.HasValue)
+        {
+            writer.WriteNumber("inflate", inflate.Value);
+        }
+
+        writer.WriteEndObject();
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static void WriteVec3(Utf8JsonWriter writer, string propertyName, float x, float y, float z)
+    {
+        writer.WriteStartArray(propertyName);
+        writer.WriteNumberValue(x);
+        writer.WriteNumberValue(y);
+        writer.WriteNumberValue(z);
+        writer.WriteEndArray();
     }
 
     private static byte[] BuildSignaturesJson(ReadOnlySpan<(string Path, byte[] OnDiskBytes)> files)
