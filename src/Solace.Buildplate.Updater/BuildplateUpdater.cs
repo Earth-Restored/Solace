@@ -68,10 +68,6 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
     public async Task<bool> InitializeAsync(CancellationToken cancellationToken = default)
     {
-        _ = cancellationToken;
-
-        await ServerUtils.WaitForSetup(_staticDataPath, _logger, cancellationToken);
-
         var tempDirectory = string.IsNullOrWhiteSpace(_configuredTempDirectory)
             ? new RelativeDirectory("tmp").ToAbsolute()
             : new AbsoluteDirectory(Path.GetFullPath(_configuredTempDirectory));

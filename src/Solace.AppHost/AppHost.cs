@@ -24,11 +24,7 @@ builder.AddDockerComposeEnvironment("solace-prod")
         {
             foreach (var (depName, dep) in service.DependsOn)
             {
-                if (string.Equals(depName, "buildplate-server-setup", StringComparison.Ordinal))
-                {
-                    dep.Condition = "service_completed_successfully";
-                }
-                else if (composeFile.Services.TryGetValue(depName, out var depService) && depService.Healthcheck is not null)
+                if (composeFile.Services.TryGetValue(depName, out var depService) && depService.Healthcheck is not null)
                 {
                     dep.Condition = "service_healthy";
                 }
@@ -187,7 +183,7 @@ var buildplateLauncher = builder.AddDotnetProject("buildplate-launcher", "../Sol
     .WithReference(eventBus)
     .WaitFor(eventBus)
     .WithReference(buildplateServerSetup)
-    .WaitFor(buildplateServerSetup)
+    .WaitForCompletion(buildplateServerSetup)
     .WithEnvironmentSection(builder.Configuration,
         "BuildplateLauncher",
         prefixToRemove: "BuildplateLauncher:",
@@ -215,7 +211,7 @@ var buildplateUpdater = builder.AddDotnetProject("buildplate-updater", "../Solac
     .WithReference(eventBus)
     .WaitFor(eventBus)
     .WithReference(buildplateServerSetup)
-    .WaitFor(buildplateServerSetup)
+    .WaitForCompletion(buildplateServerSetup)
     .WithEnvironmentParameter(acceptMinecraftEula, prefixToRemove: "Shared:")
     .WithEnvironment("StaticDataPath", staticDataPath)
     .PublishAsDockerComposeService((resource, service) =>

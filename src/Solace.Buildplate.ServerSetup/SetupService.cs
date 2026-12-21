@@ -64,28 +64,9 @@ internal sealed partial class SetupService : IDisposable
     [SupportedOSPlatform("windows")]
     public async Task SetupAsync(CancellationToken cancellationToken = default)
     {
-        var fileLock = new FileLock(_serverDirectory / new RelativeFile(".setupLock"));
-
-        LogLockGetStart();
-        FileLock.Handle lockHandle = default;
         Process? serverProcess = null;
         try
         {
-            try
-            {
-                lockHandle = await fileLock.AcquireAsync(TimeSpan.FromSeconds(10), cancellationToken);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                LogLockTimeout();
-                throw;
-            }
-
-            LogLockGetDone();
-
-            var setupDoneFile = _serverDirectory / new RelativeFile(".setupDone");
-            setupDoneFile.Delete();
-
             var serverJar = await SetupServer(cancellationToken);
 
             foreach (var (modName, modPattern) in Mods)
@@ -100,7 +81,7 @@ internal sealed partial class SetupService : IDisposable
 
                 if (!await DownloadModAsync(modName, cancellationToken))
                 {
-                    return;
+                    throw new InvalidOperationException($"Failed to download required mod '{modName}'.");
                 }
             }
 
@@ -188,7 +169,7 @@ internal sealed partial class SetupService : IDisposable
                 if (serverProcess.HasExited)
                 {
                     LogServerStoppedError(serverProcess.ExitCode);
-                    return;
+                    throw new InvalidOperationException($"Minecraft server exited unexpectedly with code {serverProcess.ExitCode}.");
                 }
 
                 LogServerStarted();
@@ -201,7 +182,7 @@ internal sealed partial class SetupService : IDisposable
                 if (serverProcess.ExitCode != 0)
                 {
                     LogServerStoppedError(serverProcess.ExitCode);
-                    return;
+                    throw new InvalidOperationException($"Minecraft server exited with non-zero code {serverProcess.ExitCode}.");
                 }
 
                 LogServerStopped();
@@ -225,13 +206,10 @@ internal sealed partial class SetupService : IDisposable
             (_serverDirectory / new RelativeFile("usercache.json")).Delete();
             (_serverDirectory / new RelativeFile("whitelist.json")).Delete();
 
-            setupDoneFile.Create();
-
             LogSetupDone();
         }
         finally
         {
-            lockHandle.Dispose();
             serverProcess?.Dispose();
         }
     }
@@ -376,15 +354,6 @@ internal sealed partial class SetupService : IDisposable
 
         public required bool Primary { get; init; }
     }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Acquiring lock")]
-    private partial void LogLockGetStart();
-
-    [LoggerMessage(Level = LogLevel.Critical, Message = "Timeout while waiting for lock")]
-    private partial void LogLockTimeout();
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Acquired lock")]
-    private partial void LogLockGetDone();
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Found fabric server: {Path}")]
     private partial void LogServerFileFound(string Path);

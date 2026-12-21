@@ -48,7 +48,7 @@ public static partial class BuildplateServerSetupHost
 
 internal sealed partial class Program
 {
-    private static async Task Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
         if (!Debugger.IsAttached)
         {
@@ -77,7 +77,7 @@ internal sealed partial class Program
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid())
         {
             Console.WriteLine("Unsupported OS, supported: windows, linux, android");
-            return;
+            return 1;
         }
 
         var builder = Host.CreateApplicationBuilder(args);
@@ -85,7 +85,7 @@ internal sealed partial class Program
         if (!builder.Configuration.GetValue<bool>("AcceptMinecraftEula", false))
         {
             Console.Write("Error: you must accept the minecraft eula, change AcceptMinecraftEula to true");
-            return;
+            return 1;
         }
 
         builder.AddServiceDefaults();
@@ -107,8 +107,10 @@ internal sealed partial class Program
         {
             LogFatalErrorDuringServerSetup(programLogger, exception);
             loggerFactory.Dispose();
-            return;
+            return 1;
         }
+
+        return 0;
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Unhandled exception")]
