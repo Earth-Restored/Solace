@@ -140,28 +140,29 @@ internal static class ServiceCommand
             runAsUserOption,
         };
 
-        command.SetAction((parseResult, _) =>
+        command.SetAction(async (parseResult, cancellationToken) =>
         {
             var scope = parseResult.GetValue(userOption) ? SystemdScope.User : SystemdScope.System;
             var serviceName = SystemdService.NormalizeServiceName(parseResult.GetValue(nameOption));
             if (!SystemdService.IsValidServiceName(serviceName))
             {
                 AnsiConsole.MarkupLine($"[bold red]Error:[/] Invalid systemd service name: [yellow]{Markup.Escape(serviceName)}[/]");
-                return Task.FromResult(1);
+                return 1;
             }
 
+            var workingDirectory = InstallDirectory.Resolve();
             var runAsUser = scope is SystemdScope.System
-                ? (parseResult.GetValue(runAsUserOption) ?? SystemdService.GetDefaultRunAsUser())
+                ? (parseResult.GetValue(runAsUserOption) ?? await SystemdService.GetDefaultRunAsUserAsync(workingDirectory, cancellationToken))
                 : null;
 
             var content = SystemdService.GenerateUnitFile(
-                InstallDirectory.Resolve(),
+                workingDirectory,
                 scope,
                 serviceName,
                 runAsUser: runAsUser);
 
             Console.Write(content);
-            return Task.FromResult(0);
+            return 0;
         });
 
         return command;
@@ -231,6 +232,19 @@ internal static class ServiceCommand
             ? SystemdScope.User
             : SystemdScope.System;
 
+        string? runAsUser = null;
+        if (scope is SystemdScope.System)
+        {
+            var defaultRunAsUser = await SystemdService.GetDefaultRunAsUserAsync(workingDirectory, cancellationToken) ?? "root";
+            runAsUser = AnsiConsole.Prompt(
+                new TextPrompt<string>("Linux user to run the service as:")
+                    .DefaultValue(defaultRunAsUser)
+                    .Validate(value => !string.IsNullOrWhiteSpace(value) && !value.Trim().Any(char.IsWhiteSpace)
+                        ? ValidationResult.Success()
+                        : ValidationResult.Error("[red]Enter a valid Linux username without spaces.[/]")))
+                .Trim();
+        }
+
         var enable = AnsiConsole.Confirm("Enable auto-start on boot?", defaultValue: true);
 
         return await SystemdService.InstallAsync(
@@ -238,7 +252,7 @@ internal static class ServiceCommand
             scope,
             SystemdService.DefaultServiceName,
             enable,
-            runAsUser: null,
+            runAsUser,
             cancellationToken);
     }
 

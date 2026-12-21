@@ -85,11 +85,17 @@ internal static partial class SystemdService
         return Path.Combine(configRoot, "systemd", "user", fileName);
     }
 
-    public static string? GetDefaultRunAsUser()
+    public static async Task<string?> GetDefaultRunAsUserAsync(string? workingDirectory = null, CancellationToken cancellationToken = default)
     {
         if (!OperatingSystem.IsLinux())
         {
             return null;
+        }
+
+        var directoryOwner = await TryGetDirectoryOwnerAsync(workingDirectory, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(directoryOwner) && !string.Equals(directoryOwner, "root", StringComparison.Ordinal))
+        {
+            return directoryOwner;
         }
 
         var sudoUser = Environment.GetEnvironmentVariable("SUDO_USER");
@@ -101,6 +107,43 @@ internal static partial class SystemdService
         if (!IsRoot() && !string.IsNullOrWhiteSpace(Environment.UserName))
         {
             return Environment.UserName;
+        }
+
+        return null;
+    }
+
+    private static async Task<string?> TryGetDirectoryOwnerAsync(string? workingDirectory, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(workingDirectory))
+        {
+            return null;
+        }
+
+        try
+        {
+            var fullPath = Path.GetFullPath(workingDirectory);
+            if (!Directory.Exists(fullPath))
+            {
+                return null;
+            }
+
+            var (exitCode, stdout, _) = await DockerComposeService.RunProcessCaptureAsync(
+                "stat",
+                ["-c", "%U", fullPath],
+                Environment.CurrentDirectory,
+                cancellationToken: cancellationToken);
+
+            if (exitCode is 0)
+            {
+                var owner = stdout.Trim();
+                if (!string.IsNullOrWhiteSpace(owner) && !string.Equals(owner, "UNKNOWN", StringComparison.Ordinal))
+                {
+                    return owner;
+                }
+            }
+        }
+        catch
+        {
         }
 
         return null;
@@ -235,7 +278,7 @@ internal static partial class SystemdService
         }
 
         var effectiveRunAsUser = scope is SystemdScope.System
-            ? (string.IsNullOrWhiteSpace(runAsUser) ? GetDefaultRunAsUser() : runAsUser.Trim())
+            ? (string.IsNullOrWhiteSpace(runAsUser) ? await GetDefaultRunAsUserAsync(workingDirectory, cancellationToken) : runAsUser.Trim())
             : null;
 
         var unitPath = GetUnitFilePath(scope, serviceName);
@@ -278,6 +321,21 @@ internal static partial class SystemdService
                 if (installCode is not 0)
                 {
                     AnsiConsole.MarkupLine("[bold red]Failed to install systemd unit file.[/]");
+                    var runAsHint = !string.IsNullOrWhiteSpace(effectiveRunAsUser)
+                        ? $" --run-as {Markup.Escape(effectiveRunAsUser)}"
+                        : string.Empty;
+                    var nameHint = !string.Equals(serviceName, DefaultServiceName, StringComparison.Ordinal)
+                        ? $" --name {Markup.Escape(serviceName)}"
+                        : string.Empty;
+                    var resolvedExe = InstallDirectory.GetResolvedExecutablePath() ?? Path.Combine(Path.GetFullPath(workingDirectory), "solace");
+                    AnsiConsole.MarkupLine(
+                        $"""
+                        [yellow]Hint:[/] Installing a system service requires root/sudo privileges. You can either:
+                          1. Install a user service (no sudo required):
+                             [bold white]{Markup.Escape(resolvedExe)} service install --user{nameHint}[/]
+                          2. Run the install from a sudo-enabled or root account:
+                             [bold white]sudo {Markup.Escape(resolvedExe)} service install{nameHint}{runAsHint}[/]
+                        """);
                     return installCode;
                 }
             }
