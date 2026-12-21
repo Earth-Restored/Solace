@@ -3,38 +3,7 @@ using Solace.Common;
 using Solace.ObjectStore.Server.Services;
 using Solace.ServiceDefaults;
 using System.Diagnostics;
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 namespace Solace.ObjectStore.Server;
-
-internal static class Program
-{
-    private static Task<int> Main(string[] args)
-    {
-#if USE_SHARED_LIBS
-        AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
-        {
-            string sharedDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "shared_libs"));
-            string assemblyPath = Path.Combine(sharedDir, $"{assemblyName.Name}.dll");
-
-            if (File.Exists(assemblyPath))
-            {
-                return context.LoadFromAssemblyPath(assemblyPath);
-            }
-
-            return null;
-        };
-#endif
-
-        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
-        {
-            return Task.FromResult(healthCheckExitCode);
-        }
-
-        return App.RunAsync(args);
-    }
-}
 
 #pragma warning disable MA0048 // File name must match type name
 public static partial class ObjectStoreServerHost
@@ -110,12 +79,15 @@ public static partial class ObjectStoreServerHost
     private static partial void LogDataDirectoryNotWritable(ILogger logger, Exception exception, string Path);
 }
 
-#pragma warning disable MA0048 // File name must match type name
-internal static partial class App
-#pragma warning restore MA0048 // File name must match type name
+internal static partial class Program
 {
-    public static async Task<int> RunAsync(string[] args)
+    private static async Task<int> Main(string[] args)
     {
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         if (!Debugger.IsAttached)
         {
             AppDomain.CurrentDomain.UnhandledException += (sender, e) =>

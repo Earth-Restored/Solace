@@ -11,39 +11,8 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Solace.ServiceDefaults;
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 
 namespace Solace.TileRenderer;
-
-internal static class Program
-{
-    private static Task<int> Main(string[] args)
-    {
-#if USE_SHARED_LIBS
-        AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
-        {
-            string sharedDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "shared_libs"));
-            string assemblyPath = Path.Combine(sharedDir, $"{assemblyName.Name}.dll");
-
-            if (File.Exists(assemblyPath))
-            {
-                return context.LoadFromAssemblyPath(assemblyPath);
-            }
-
-            return null;
-        };
-#endif
-
-        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
-        {
-            return Task.FromResult(healthCheckExitCode);
-        }
-
-        return App.RunAsync(args);
-    }
-}
 
 #pragma warning disable MA0048 // File name must match type name
 public static partial class TileRendererHost
@@ -53,7 +22,7 @@ public static partial class TileRendererHost
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var (app, eventBusClient, exitCode) = await App.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        var (app, eventBusClient, exitCode) = await Program.BuildAndInitializeAsync(args: null, options, cancellationToken);
         if (app is null || eventBusClient is null)
         {
             throw new InvalidOperationException($"TileRenderer failed to initialize (exit code {exitCode}).");
@@ -64,12 +33,15 @@ public static partial class TileRendererHost
     }
 }
 
-#pragma warning disable MA0048 // File name must match type name
-internal static partial class App
-#pragma warning restore MA0048 // File name must match type name
+internal static partial class Program
 {
-    public static async Task<int> RunAsync(string[] args)
+    private static async Task<int> Main(string[] args)
     {
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         if (!Debugger.IsAttached)
         {
             AppDomain.CurrentDomain.UnhandledException += (sender, e) =>
@@ -78,7 +50,7 @@ internal static partial class App
 
                 try
                 {
-                    var logger = GlobalLoggerFactory.CreateLogger(nameof(App));
+                    var logger = GlobalLoggerFactory.CreateLogger(nameof(Program));
                     LogUnhandledException(logger, e.ExceptionObject as Exception);
                 }
                 catch
@@ -136,7 +108,7 @@ internal static partial class App
             GlobalLoggerFactory.Initialize(loggerFactory);
         }
 
-        var programLogger = loggerFactory.CreateLogger(nameof(App));
+        var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
         app.MapDefaultEndpoints();
 

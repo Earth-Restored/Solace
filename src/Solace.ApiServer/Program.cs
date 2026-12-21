@@ -18,39 +18,8 @@ using Solace.Common.Asp;
 using Solace.Db;
 using Solace.Db.Playfab;
 using Solace.ServiceDefaults;
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 
 namespace Solace.ApiServer;
-
-internal static class Program
-{
-    private static Task<int> Main(string[] args)
-    {
-#if USE_SHARED_LIBS
-        AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
-        {
-            string sharedDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "shared_libs"));
-            string assemblyPath = Path.Combine(sharedDir, $"{assemblyName.Name}.dll");
-
-            if (File.Exists(assemblyPath))
-            {
-                return context.LoadFromAssemblyPath(assemblyPath);
-            }
-
-            return null;
-        };
-#endif
-
-        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
-        {
-            return Task.FromResult(healthCheckExitCode);
-        }
-
-        return App.RunAsync(args);
-    }
-}
 
 #pragma warning disable MA0048 // File name must match type name
 public static partial class ApiServerHost
@@ -60,7 +29,7 @@ public static partial class ApiServerHost
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var (app, eventBus, objectStore, exitCode) = await App.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        var (app, eventBus, objectStore, exitCode) = await Program.BuildAndInitializeAsync(args: null, options, cancellationToken);
         if (app is null || eventBus is null || objectStore is null)
         {
             throw new InvalidOperationException($"ApiServer failed to initialize (exit code {exitCode}).");
@@ -75,12 +44,15 @@ public static partial class ApiServerHost
     }
 }
 
-#pragma warning disable MA0048 // File name must match type name
-internal static partial class App
-#pragma warning restore MA0048 // File name must match type name
+internal static partial class Program
 {
-    public static async Task<int> RunAsync(string[] args)
+    private static async Task<int> Main(string[] args)
     {
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         // Environment.CurrentDirectory = AppDomain.CurrentDomain.BaseDirectory;
 
         if (!Debugger.IsAttached)

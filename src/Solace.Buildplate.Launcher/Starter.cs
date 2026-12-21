@@ -76,9 +76,9 @@ internal sealed partial class Starter : IAsyncDisposable
     [SupportedOSPlatform("windows")]
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
-        await ServerUtils.WaitForSetup(App.StaticDataPath, _logger, cancellationToken);
+        await ServerUtils.WaitForSetup(Program.StaticDataPath, _logger, cancellationToken);
 
-        var resolvedFabricJar = App.ResolveVersionedFile((App.StaticDataPath / "server_template_dir" / _fabricJarName).Value, Constants.GameVersion, _logger)
+        var resolvedFabricJar = Program.ResolveVersionedFile((Program.StaticDataPath / "server_template_dir" / _fabricJarName).Value, Constants.GameVersion, _logger)
             ?? throw new InvalidOperationException("Fabric JAR not found in server template directory");
 
         var fabricJarFileName = Path.GetFileName(resolvedFabricJar);

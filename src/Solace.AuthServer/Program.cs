@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization.Metadata;
 using Immediate.Handlers.Shared;
 using Immediate.Validations.Shared;
@@ -8,10 +7,6 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
-
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.Net.Http.Headers;
@@ -28,35 +23,6 @@ using Solace.ServiceDefaults;
 )]
 namespace Solace.AuthServer;
 
-internal static class Program
-{
-    private static async Task<int> Main(string[] args)
-    {
-#if USE_SHARED_LIBS
-        AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
-        {
-            string sharedDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "shared_libs"));
-            string assemblyPath = Path.Combine(sharedDir, $"{assemblyName.Name}.dll");
-
-            if (File.Exists(assemblyPath))
-            {
-                return context.LoadFromAssemblyPath(assemblyPath);
-            }
-
-            return null;
-        };
-#endif
-
-        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
-        {
-            return healthCheckExitCode;
-        }
-
-        await Program2.Run(args);
-        return 0;
-    }
-}
-
 #pragma warning disable MA0048 // File name must match type name
 public static partial class AuthServerHost
 #pragma warning restore MA0048 // File name must match type name
@@ -65,7 +31,7 @@ public static partial class AuthServerHost
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var (app, eventBus, exitCode) = await Program2.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        var (app, eventBus, exitCode) = await Program.BuildAndInitializeAsync(args: null, options, cancellationToken);
         if (app is null || eventBus is null)
         {
             throw new InvalidOperationException($"AuthServer failed to initialize (exit code {exitCode}).");
@@ -76,13 +42,15 @@ public static partial class AuthServerHost
     }
 }
 
-#pragma warning disable MA0048 // File name must match type name
-internal sealed partial class Program2
-#pragma warning restore MA0048 // File name must match type name
+internal static partial class Program
 {
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static async Task<int> Run(string[] args)
+    private static async Task<int> Main(string[] args)
     {
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         var (app, eventBus, exitCode) = await BuildAndInitializeAsync(args, hostOptions: null);
         if (app is null || eventBus is null)
         {

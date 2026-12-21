@@ -26,40 +26,8 @@ using Solace.WebPortal.Components.Account;
 using Solace.WebPortal.Data;
 using Solace.WebPortal.Features.Data;
 using Solace.WebPortal.Features.Oidc;
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 
 namespace Solace.WebPortal;
-
-internal static class Program
-{
-    private static async Task<int> Main(string[] args)
-    {
-#if USE_SHARED_LIBS
-        AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
-        {
-            string sharedDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "shared_libs"));
-            string assemblyPath = Path.Combine(sharedDir, $"{assemblyName.Name}.dll");
-
-            if (File.Exists(assemblyPath))
-            {
-                return context.LoadFromAssemblyPath(assemblyPath);
-            }
-
-            return null;
-        };
-#endif
-
-        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
-        {
-            return healthCheckExitCode;
-        }
-
-        await Program2.RunAsync(args);
-        return 0;
-    }
-}
 
 #pragma warning disable MA0048 // File name must match type name
 public static partial class WebPortalHost
@@ -95,7 +63,7 @@ public static partial class WebPortalHost
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var (app, eventBus, objectStore) = await Program2.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        var (app, eventBus, objectStore) = await Program.BuildAndInitializeAsync(args: null, options, cancellationToken);
         if (app is null || eventBus is null || objectStore is null)
         {
             throw new InvalidOperationException("WebPortal failed to initialize.");
@@ -110,12 +78,15 @@ public static partial class WebPortalHost
     }
 }
 
-#pragma warning disable MA0048 // File name must match type name
-internal sealed partial class Program2
-#pragma warning restore MA0048 // File name must match type name
+internal static partial class Program
 {
-    public static async Task RunAsync(string[] args)
+    private static async Task<int> Main(string[] args)
     {
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         if (!Debugger.IsAttached)
         {
             AppDomain.CurrentDomain.UnhandledException += (sender, e) =>
@@ -124,7 +95,7 @@ internal sealed partial class Program2
 
                 try
                 {
-                    var logger = GlobalLoggerFactory.CreateLogger(nameof(App));
+                    var logger = GlobalLoggerFactory.CreateLogger(nameof(Program));
                     LogUnhandledException(logger, e.ExceptionObject as Exception);
                 }
                 catch
@@ -142,7 +113,7 @@ internal sealed partial class Program2
         var (app, eventBus, objectStore) = await BuildAndInitializeAsync(args, hostOptions: null);
         if (app is null || eventBus is null || objectStore is null)
         {
-            return;
+            return 1;
         }
 
         await using (app)
@@ -151,6 +122,8 @@ internal sealed partial class Program2
         {
             await app.RunAsync();
         }
+
+        return 0;
     }
 
     internal static async Task<(WebApplication? App, EventBusClient? EventBus, ObjectStoreClient? ObjectStore)> BuildAndInitializeAsync(
@@ -365,7 +338,7 @@ internal sealed partial class Program2
             GlobalLoggerFactory.Initialize(loggerFactory);
         }
 
-        var programLogger = loggerFactory.CreateLogger(nameof(App));
+        var programLogger = loggerFactory.CreateLogger(nameof(Program));
 
         if (captchaProvider is Solace.Common.Asp.Captcha.CaptchaProvider.NoOp)
         {

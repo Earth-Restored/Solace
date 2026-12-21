@@ -1,43 +1,10 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
-using System.Runtime.CompilerServices;
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 using Microsoft.AspNetCore.HttpOverrides;
 using Solace.ServiceDefaults;
 
 namespace Solace.Locator;
-
-internal static class Program
-{
-    private static int Main(string[] args)
-    {
-#if USE_SHARED_LIBS
-        AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
-        {
-            string sharedDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "shared_libs"));
-            string assemblyPath = Path.Combine(sharedDir, $"{assemblyName.Name}.dll");
-
-            if (File.Exists(assemblyPath))
-            {
-                return context.LoadFromAssemblyPath(assemblyPath);
-            }
-
-            return null;
-        };
-#endif
-
-        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
-        {
-            return healthCheckExitCode;
-        }
-
-        App.Run(args);
-        return 0;
-    }
-}
 
 #pragma warning disable MA0048 // File name must match type name
 public static partial class LocatorHost
@@ -47,7 +14,7 @@ public static partial class LocatorHost
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var app = App.BuildApp(args: null, options)
+        var app = Program.BuildApp(args: null, options)
             ?? throw new InvalidOperationException("Locator failed to initialize due to invalid public endpoint configuration.");
 
         await app.StartAsync(cancellationToken);
@@ -55,9 +22,7 @@ public static partial class LocatorHost
     }
 }
 
-#pragma warning disable MA0048 // File name must match type name
-internal sealed partial class App
-#pragma warning restore MA0048 // File name must match type name
+internal sealed partial class Program
 {
     [MemberNotNullWhen(false, nameof(ApiServerEndPoint))]
     private static bool ApiServerAuto { get; set; }
@@ -73,11 +38,16 @@ internal sealed partial class App
 
     private static string? CdnEndPoint { get; set; }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Run(string[] args)
+    private static int Main(string[] args)
     {
+        if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
+        {
+            return healthCheckExitCode;
+        }
+
         using var app = BuildApp(args, hostOptions: null);
         app?.Run();
+        return 0;
     }
 
     internal static WebApplication? BuildApp(string[]? args, SolaceServiceHostOptions? hostOptions)
@@ -168,7 +138,7 @@ internal sealed partial class App
             LogLocatorAutoMode(programLogger, "cdn", CdnPort);
         }
 
-        static EarthApiResponse LocatorHandler(HttpContext context, ILogger<App> logger)
+        static EarthApiResponse LocatorHandler(HttpContext context, ILogger<Program> logger)
         {
             var protocol = context.Request.IsHttps ? "https://" : "http://";
             var apiServerUri = ApiServerAuto ? $"{protocol}{context.Request.Host.Host}:{ApiServerPort}" : ApiServerEndPoint;

@@ -1,6 +1,3 @@
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 using System.Text.Json.Serialization;
 
 namespace Solace.Locator;

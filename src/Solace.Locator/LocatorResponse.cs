@@ -1,6 +1,3 @@
-#if USE_SHARED_LIBS
-using System.Runtime.Loader;
-#endif
 namespace Solace.Locator;
 
 internal sealed record LocatorResponse(
