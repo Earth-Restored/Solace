@@ -36,6 +36,154 @@
 
 <body>
     <Routes @rendermode="PageRenderMode" />
+    <div id="wasm-loading-ui" data-nosnippet role="status" aria-live="polite" aria-label="Loading application" aria-hidden="true">
+        <div id="wasm-progress-top" class="wasm-progress-top indeterminate">
+            <div id="wasm-progress-top-fill" class="wasm-progress-fill"></div>
+        </div>
+        <div class="wasm-loading-toast">
+            <div class="wasm-loading-row">
+                <span class="wasm-loading-spinner" aria-hidden="true"></span>
+                <span id="wasm-loading-label" class="wasm-loading-label">Loading app…</span>
+                <span id="wasm-loading-percent" class="wasm-loading-percent"></span>
+            </div>
+            <div id="wasm-progress-inline" class="wasm-progress-inline indeterminate" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div id="wasm-progress-inline-fill" class="wasm-progress-fill"></div>
+            </div>
+        </div>
+    </div>
+    <script>
+        (function () {
+            var root = document.getElementById('wasm-loading-ui');
+            var topBar = document.getElementById('wasm-progress-top');
+            var topFill = document.getElementById('wasm-progress-top-fill');
+            var inlineBar = document.getElementById('wasm-progress-inline');
+            var inlineFill = document.getElementById('wasm-progress-inline-fill');
+            var labelEl = document.getElementById('wasm-loading-label');
+            var percentEl = document.getElementById('wasm-loading-percent');
+
+            var showTimer = null;
+            var hideTimer = null;
+            var fallbackTimer = null;
+            var completed = false;
+            var maxPercent = 0;
+
+            function setBarWidth(pct, indeterminate) {
+                if (topBar) topBar.classList.toggle('indeterminate', indeterminate);
+                if (inlineBar) {
+                    inlineBar.classList.toggle('indeterminate', indeterminate);
+                    if (indeterminate) {
+                        inlineBar.removeAttribute('aria-valuenow');
+                    } else {
+                        inlineBar.setAttribute('aria-valuenow', String(pct));
+                    }
+                }
+                if (!indeterminate) {
+                    var width = pct + '%';
+                    if (topFill) topFill.style.width = width;
+                    if (inlineFill) inlineFill.style.width = width;
+                }
+            }
+
+            function showNow() {
+                if (completed || !root) return;
+                if (hideTimer) {
+                    clearTimeout(hideTimer);
+                    hideTimer = null;
+                }
+                root.classList.add('visible');
+                root.setAttribute('aria-hidden', 'false');
+            }
+
+            function scheduleShow(delayMs) {
+                if (completed || showTimer) return;
+                showTimer = setTimeout(function () {
+                    showTimer = null;
+                    showNow();
+                }, delayMs);
+            }
+
+            function hideNow() {
+                if (showTimer) {
+                    clearTimeout(showTimer);
+                    showTimer = null;
+                }
+                if (fallbackTimer) {
+                    clearTimeout(fallbackTimer);
+                    fallbackTimer = null;
+                }
+                if (root) {
+                    root.classList.remove('visible');
+                    root.setAttribute('aria-hidden', 'true');
+                }
+            }
+
+            window.solaceWasmLoader = {
+                start: function () {
+                    completed = false;
+                    maxPercent = 0;
+                    if (labelEl) labelEl.textContent = 'Loading app…';
+                    if (percentEl) percentEl.textContent = '';
+                    setBarWidth(0, true);
+                    scheduleShow(150);
+                },
+                update: function (loaded, total) {
+                    if (completed) return;
+                    if (showTimer) {
+                        clearTimeout(showTimer);
+                        showTimer = null;
+                    }
+                    showNow();
+
+                    if (typeof total === 'number' && total > 0) {
+                        var pct = Math.min(100, Math.round((loaded / total) * 100));
+                        if (pct > maxPercent) maxPercent = pct;
+                        setBarWidth(maxPercent, false);
+                        if (percentEl) percentEl.textContent = maxPercent + '%';
+                        if (loaded >= total) {
+                            if (labelEl) labelEl.textContent = 'Starting app…';
+                            if (!fallbackTimer) {
+                                fallbackTimer = setTimeout(function () {
+                                    window.solaceWasmLoader.complete();
+                                }, 2000);
+                            }
+                        } else {
+                            if (labelEl) labelEl.textContent = 'Loading resources… ' + loaded + ' / ' + total;
+                        }
+                    } else {
+                        setBarWidth(0, true);
+                    }
+                },
+                complete: function () {
+                    if (completed) return;
+                    completed = true;
+                    if (showTimer) {
+                        clearTimeout(showTimer);
+                        showTimer = null;
+                    }
+                    if (fallbackTimer) {
+                        clearTimeout(fallbackTimer);
+                        fallbackTimer = null;
+                    }
+                    maxPercent = 100;
+                    setBarWidth(100, false);
+                    if (labelEl) labelEl.textContent = 'Ready';
+                    if (percentEl) percentEl.textContent = '100%';
+                    hideTimer = setTimeout(function () {
+                        hideNow();
+                    }, 220);
+                },
+                hide: function () {
+                    completed = true;
+                    hideNow();
+                }
+            };
+
+            @if (PageRenderMode is not null)
+            {
+                <text>window.solaceWasmLoader.start();</text>
+            }
+        })();
+    </script>
     @* TODO: Remove sha256.min.js and this polyfill once https://github.com/dotnet/runtime/issues/133695 is fixed. *@
     <script src="@Assets["js/sha256.min.js"]"></script>
     <script>
@@ -56,7 +204,29 @@
             });
         }
     </script>
-    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
+    <script>
+        if (window.Blazor && typeof window.Blazor.start === 'function') {
+            window.Blazor.start({
+                webAssembly: {
+                    configureRuntime: function (dotnet) {
+                        dotnet.withModuleConfig({
+                            onDownloadResourceProgress: function (loaded, total) {
+                                if (window.solaceWasmLoader) {
+                                    window.solaceWasmLoader.update(loaded, total);
+                                }
+                            }
+                        });
+                    }
+                }
+            }).catch(function (err) {
+                console.error('Failed to start Blazor:', err);
+                if (window.solaceWasmLoader) {
+                    window.solaceWasmLoader.hide();
+                }
+            });
+        }
+    </script>
     <script src="@Assets["Components/Account/Shared/PasskeySubmit.razor.js"]" type="module"></script>
     <script>
         (function () {
