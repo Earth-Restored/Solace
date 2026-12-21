@@ -27,4 +27,8 @@
     <Compile Include="../Shared/AccountConstants.cs" Link="AccountConstants.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <BlazorWebAssemblyLazyLoad Include="BouncyCastle.Cryptography.wasm" />
+  </ItemGroup>
+
 </Project>

@@ -1,4 +1,11 @@
-﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+﻿@using System.Reflection
+@using Microsoft.AspNetCore.Components.WebAssembly.Services
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
+@inject IServiceProvider ServiceProvider
+@inject ILogger<Routes> Logger
+
+<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="_lazyLoadedAssemblies" OnNavigateAsync="OnNavigateAsync" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized>
@@ -8,3 +15,35 @@
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>
+
+@code {
+    private readonly List<Assembly> _lazyLoadedAssemblies = [];
+    private bool _patcherAssembliesLoaded;
+
+    private async Task OnNavigateAsync(NavigationContext args)
+    {
+        if (!OperatingSystem.IsBrowser() || _patcherAssembliesLoaded)
+        {
+            return;
+        }
+
+        if (args.Path.Equals("Patcher", StringComparison.OrdinalIgnoreCase) ||
+            args.Path.StartsWith("Patcher/", StringComparison.OrdinalIgnoreCase))
+        {
+            var loader = ServiceProvider.GetService<LazyAssemblyLoader>();
+            if (loader is not null)
+            {
+                try
+                {
+                    var assemblies = await loader.LoadAssembliesAsync(["BouncyCastle.Cryptography.wasm"]);
+                    _lazyLoadedAssemblies.AddRange(assemblies);
+                    _patcherAssembliesLoaded = true;
+                }
+                catch (Exception exception)
+                {
+                    Logger.LogError(exception, "Failed to lazy-load Patcher assemblies.");
+                }
+            }
+        }
+    }
+}
