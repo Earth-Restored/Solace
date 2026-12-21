@@ -146,7 +146,7 @@ public static class AspireExtensions
 
         if (!app.Environment.IsDevelopment())
         {
-            healthChecks.RequireHost("localhost", "127.0.0.1", "[::1]");
+            healthChecks.RequireHost("localhost", "127.0.0.1");
         }
 
         // All health checks must pass for app to be considered ready to accept traffic after starting
