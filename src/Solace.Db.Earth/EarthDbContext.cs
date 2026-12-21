@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -588,7 +589,16 @@ public sealed class EarthDbContext : DbContext
 #pragma warning restore CS8634 // The type cannot be used as type parameter in the generic type or method. Nullability of type argument doesn't match 'class' constraint.
     }
 
-    private static void ConfigureRewardsJson<TEntity>(OwnedNavigationBuilder<TEntity, Rewards> navigationBuilder)
+    private static void ConfigureRewardsJson<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.NonPublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicFields
+            | DynamicallyAccessedMemberTypes.NonPublicFields
+            | DynamicallyAccessedMemberTypes.PublicProperties
+            | DynamicallyAccessedMemberTypes.NonPublicProperties
+            | DynamicallyAccessedMemberTypes.Interfaces)]
+        TEntity>(OwnedNavigationBuilder<TEntity, Rewards> navigationBuilder)
         where TEntity : class
     {
         navigationBuilder.ToJson();
