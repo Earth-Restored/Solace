@@ -155,6 +155,7 @@ internal sealed partial class ResourcePackService : IDisposable
 
         if (!force && activePack is not null && activePack.ContentHash == basePackHash && File.Exists(cachedFilePath))
         {
+            CleanupCacheDirectory(activePack.Id);
             return activePack;
         }
 
@@ -428,10 +429,9 @@ internal sealed partial class ResourcePackService : IDisposable
                 ContentHash = contentHash,
             };
 
-            List<SynthesizedResourcePackEF> oldPacks;
             await using (var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken))
             {
-                oldPacks = await earthDb.SynthesizedResourcePacks.ToListAsync(cancellationToken);
+                var oldPacks = await earthDb.SynthesizedResourcePacks.ToListAsync(cancellationToken);
                 earthDb.SynthesizedResourcePacks.RemoveRange(oldPacks);
 
                 earthDb.SynthesizedResourcePacks.Add(newPack);
@@ -440,25 +440,7 @@ internal sealed partial class ResourcePackService : IDisposable
                 await transaction.CommitAsync(cancellationToken);
             }
 
-            // clean up old cached files on disk
-            foreach (var oldPack in oldPacks)
-            {
-                if (oldPack.Id != newGuid)
-                {
-                    var oldFilePath = _staticData.Resourcepacks.GetCachedResourcepackPath(oldPack.Id);
-
-                    if (File.Exists(oldFilePath))
-                    {
-                        try
-                        {
-                            File.Delete(oldFilePath);
-                        }
-                        catch
-                        {
-                        }
-                    }
-                }
-            }
+            CleanupCacheDirectory(newGuid);
 
             _cachedPack = new ActiveResourcePackInfo(
                 newGuid,
@@ -496,6 +478,41 @@ internal sealed partial class ResourcePackService : IDisposable
                 {
                 }
             }
+        }
+    }
+
+    private void CleanupCacheDirectory(Guid activePackId)
+    {
+        var cacheDir = _staticData.Resourcepacks.GenoaCacheDirectory;
+        if (!Directory.Exists(cacheDir))
+        {
+            return;
+        }
+
+        var activeFileName = activePackId.ToString();
+
+        try
+        {
+            foreach (var filePath in Directory.EnumerateFiles(cacheDir, "*", SearchOption.TopDirectoryOnly))
+            {
+                if (string.Equals(Path.GetFileName(filePath), activeFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Delete(filePath);
+                }
+                catch (Exception exception)
+                {
+                    LogCacheFileDeleteFailed(_logger, filePath, exception);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            LogCacheDirectoryCleanupFailed(_logger, cacheDir, exception);
         }
     }
 
@@ -686,4 +703,10 @@ internal sealed partial class ResourcePackService : IDisposable
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Resource pack synthesis completed, Id: {Guid}, Build: {Build}, Size: {Size} bytes")]
     private static partial void LogSynthesisCompleted(ILogger logger, Guid guid, int build, long size);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to delete stale resource pack cache file {Path}")]
+    private static partial void LogCacheFileDeleteFailed(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to enumerate resource pack cache directory {Directory} for cleanup")]
+    private static partial void LogCacheDirectoryCleanupFailed(ILogger logger, string directory, Exception exception);
 }
