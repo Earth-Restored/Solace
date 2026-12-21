@@ -8,6 +8,8 @@ namespace Solace.Cli.Services;
 internal static partial class SystemdService
 {
     public const string DefaultServiceName = "solace";
+    public const string DefaultUpdateSchedule = "*-*-* 04:00:00";
+    public const string DefaultUpdateRandomizedDelay = "15m";
     public const string SystemdExecEnvVar = "SOLACE_SYSTEMD_EXEC";
     public const string ServiceNameEnvKey = "SOLACE_SYSTEMD_SERVICE";
 
@@ -70,8 +72,56 @@ internal static partial class SystemdService
            ValidServiceNameRegex().IsMatch(serviceName);
 
     public static string GetUnitFilePath(SystemdScope scope, string serviceName)
+        => GetUnitFilePathCore(scope, $"{serviceName}.service");
+
+    public static string GetUpdateServiceUnitName(string serviceName)
+        => $"{serviceName}-update.service";
+
+    public static string GetUpdateTimerUnitName(string serviceName)
+        => $"{serviceName}-update.timer";
+
+    public static string GetUpdateServiceUnitFilePath(SystemdScope scope, string serviceName)
+        => GetUnitFilePathCore(scope, GetUpdateServiceUnitName(serviceName));
+
+    public static string GetUpdateTimerUnitFilePath(SystemdScope scope, string serviceName)
+        => GetUnitFilePathCore(scope, GetUpdateTimerUnitName(serviceName));
+
+    public static string NormalizeUpdateSchedule(string? schedule)
     {
-        var fileName = $"{serviceName}.service";
+        if (string.IsNullOrWhiteSpace(schedule))
+        {
+            return DefaultUpdateSchedule;
+        }
+
+        var trimmed = schedule.Trim();
+        var timeMatch = TimeOnlyRegex().Match(trimmed);
+        if (timeMatch.Success &&
+            int.TryParse(timeMatch.Groups["hour"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var hour) &&
+            int.TryParse(timeMatch.Groups["minute"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var minute) &&
+            hour is >= 0 and <= 23 &&
+            minute is >= 0 and <= 59)
+        {
+            var second = 0;
+            if (timeMatch.Groups["second"].Success &&
+                (!int.TryParse(timeMatch.Groups["second"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out second) ||
+                 second is < 0 or > 59))
+            {
+                return trimmed;
+            }
+
+            return string.Create(CultureInfo.InvariantCulture, $"*-*-* {hour:D2}:{minute:D2}:{second:D2}");
+        }
+
+        return trimmed;
+    }
+
+    public static bool IsValidUpdateSchedule(string schedule)
+        => !string.IsNullOrWhiteSpace(schedule) &&
+           !schedule.Contains('\r', StringComparison.Ordinal) &&
+           !schedule.Contains('\n', StringComparison.Ordinal);
+
+    private static string GetUnitFilePathCore(SystemdScope scope, string fileName)
+    {
         if (scope is SystemdScope.System)
         {
             return Path.Combine("/etc/systemd/system", fileName);
@@ -263,7 +313,76 @@ internal static partial class SystemdService
         return builder.ToString();
     }
 
-    public static async Task<int> InstallAsync(string workingDirectory, SystemdScope scope, string serviceName, bool enable, string? runAsUser, CancellationToken cancellationToken = default)
+    public static string GenerateUpdateServiceUnitFile(string workingDirectory, SystemdScope scope, string serviceName, string? executablePath = null, string? runAsUser = null)
+    {
+        var fullWorkingDir = Path.GetFullPath(workingDirectory);
+        var resolvedExe = !string.IsNullOrWhiteSpace(executablePath)
+            ? Path.GetFullPath(executablePath)
+            : InstallDirectory.GetResolvedExecutablePath() ?? Path.Combine(fullWorkingDir, "solace");
+
+        var quotedExe = QuoteSystemdExecArg(resolvedExe);
+        var description = string.Equals(serviceName, DefaultServiceName, StringComparison.Ordinal)
+            ? "Solace Server Auto-Update"
+            : $"Solace Server Auto-Update ({serviceName})";
+
+        var builder = new StringBuilder();
+        builder.AppendLine("[Unit]");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"Description={description}");
+
+        if (scope is SystemdScope.System)
+        {
+            builder.AppendLine("After=docker.service network-online.target");
+            builder.AppendLine("Requires=docker.service");
+            builder.AppendLine("Wants=network-online.target");
+        }
+        else
+        {
+            builder.AppendLine("After=network-online.target");
+            builder.AppendLine("Wants=network-online.target");
+        }
+
+        builder.AppendLine();
+        builder.AppendLine("[Service]");
+        builder.AppendLine("Type=oneshot");
+
+        if (scope is SystemdScope.System && !string.IsNullOrWhiteSpace(runAsUser) && !string.Equals(runAsUser, "root", StringComparison.Ordinal))
+        {
+            builder.AppendLine(CultureInfo.InvariantCulture, $"User={runAsUser}");
+        }
+
+        builder.AppendLine(CultureInfo.InvariantCulture, $"WorkingDirectory={fullWorkingDir}");
+        builder.AppendLine("Environment=SOLACE_NO_UPDATE_CHECK=1");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"ExecStart={quotedExe} update --yes --update-mode only-if-newer");
+        builder.AppendLine("TimeoutStartSec=900");
+
+        return builder.ToString();
+    }
+
+    public static string GenerateUpdateTimerUnitFile(string serviceName, string? updateSchedule = null)
+    {
+        var description = string.Equals(serviceName, DefaultServiceName, StringComparison.Ordinal)
+            ? "Periodic Solace Server Auto-Update"
+            : $"Periodic Solace Server Auto-Update ({serviceName})";
+
+        var normalizedSchedule = NormalizeUpdateSchedule(updateSchedule);
+
+        var builder = new StringBuilder();
+        builder.AppendLine("[Unit]");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"Description={description}");
+        builder.AppendLine();
+        builder.AppendLine("[Timer]");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"OnCalendar={normalizedSchedule}");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"RandomizedDelaySec={DefaultUpdateRandomizedDelay}");
+        builder.AppendLine("Persistent=true");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"Unit={GetUpdateServiceUnitName(serviceName)}");
+        builder.AppendLine();
+        builder.AppendLine("[Install]");
+        builder.AppendLine("WantedBy=timers.target");
+
+        return builder.ToString();
+    }
+
+    public static async Task<int> InstallAsync(string workingDirectory, SystemdScope scope, string serviceName, bool enable, string? runAsUser, bool autoUpdate = false, string? updateSchedule = null, CancellationToken cancellationToken = default)
     {
         if (!IsSystemdAvailable())
         {
@@ -277,6 +396,13 @@ internal static partial class SystemdService
             return 1;
         }
 
+        var normalizedSchedule = NormalizeUpdateSchedule(updateSchedule);
+        if (autoUpdate && !IsValidUpdateSchedule(normalizedSchedule))
+        {
+            AnsiConsole.MarkupLine($"[bold red]Error:[/] Invalid update schedule: [yellow]{Markup.Escape(updateSchedule ?? string.Empty)}[/]");
+            return 1;
+        }
+
         var effectiveRunAsUser = scope is SystemdScope.System
             ? (string.IsNullOrWhiteSpace(runAsUser) ? await GetDefaultRunAsUserAsync(workingDirectory, cancellationToken) : runAsUser.Trim())
             : null;
@@ -284,65 +410,37 @@ internal static partial class SystemdService
         var unitPath = GetUnitFilePath(scope, serviceName);
         var unitContent = GenerateUnitFile(workingDirectory, scope, serviceName, runAsUser: effectiveRunAsUser);
 
-        if (scope is SystemdScope.User)
+        var writeCode = await WriteUnitFileAsync(workingDirectory, scope, serviceName, effectiveRunAsUser, unitPath, unitContent, ".service", cancellationToken);
+        if (writeCode is not 0)
         {
-            var unitDir = Path.GetDirectoryName(unitPath);
-            if (!string.IsNullOrEmpty(unitDir))
-            {
-                Directory.CreateDirectory(unitDir);
-            }
-
-            await File.WriteAllTextAsync(unitPath, unitContent, new UTF8Encoding(false), cancellationToken);
+            return writeCode;
         }
-        else if (IsRoot())
+
+        var updateServiceName = GetUpdateServiceUnitName(serviceName);
+        var updateTimerName = GetUpdateTimerUnitName(serviceName);
+        var updateServicePath = GetUpdateServiceUnitFilePath(scope, serviceName);
+        var updateTimerPath = GetUpdateTimerUnitFilePath(scope, serviceName);
+
+        if (autoUpdate)
         {
-            var unitDir = Path.GetDirectoryName(unitPath);
-            if (!string.IsNullOrEmpty(unitDir))
+            var updateServiceContent = GenerateUpdateServiceUnitFile(workingDirectory, scope, serviceName, runAsUser: effectiveRunAsUser);
+            var updateTimerContent = GenerateUpdateTimerUnitFile(serviceName, normalizedSchedule);
+
+            writeCode = await WriteUnitFileAsync(workingDirectory, scope, serviceName, effectiveRunAsUser, updateServicePath, updateServiceContent, "-update.service", cancellationToken);
+            if (writeCode is not 0)
             {
-                Directory.CreateDirectory(unitDir);
+                return writeCode;
             }
 
-            await File.WriteAllTextAsync(unitPath, unitContent, new UTF8Encoding(false), cancellationToken);
+            writeCode = await WriteUnitFileAsync(workingDirectory, scope, serviceName, effectiveRunAsUser, updateTimerPath, updateTimerContent, "-update.timer", cancellationToken);
+            if (writeCode is not 0)
+            {
+                return writeCode;
+            }
         }
         else
         {
-            var tempPath = Path.Combine(Path.GetTempPath(), $"solace-{Guid.NewGuid():N}.service");
-
-            try
-            {
-                await File.WriteAllTextAsync(tempPath, unitContent, new UTF8Encoding(false), cancellationToken);
-                AnsiConsole.MarkupLine($"[cyan]Installing unit file to {Markup.Escape(unitPath)} (requires sudo)...[/]");
-                var installCode = await DockerComposeService.RunProcessStreamingAsync(
-                    "sudo",
-                    ["install", "-D", "-m", "0644", tempPath, unitPath],
-                    workingDirectory,
-                    cancellationToken: cancellationToken);
-
-                if (installCode is not 0)
-                {
-                    AnsiConsole.MarkupLine("[bold red]Failed to install systemd unit file.[/]");
-                    var runAsHint = !string.IsNullOrWhiteSpace(effectiveRunAsUser)
-                        ? $" --run-as {Markup.Escape(effectiveRunAsUser)}"
-                        : string.Empty;
-                    var nameHint = !string.Equals(serviceName, DefaultServiceName, StringComparison.Ordinal)
-                        ? $" --name {Markup.Escape(serviceName)}"
-                        : string.Empty;
-                    var resolvedExe = InstallDirectory.GetResolvedExecutablePath() ?? Path.Combine(Path.GetFullPath(workingDirectory), "solace");
-                    AnsiConsole.MarkupLine(
-                        $"""
-                        [yellow]Hint:[/] Installing a system service requires root/sudo privileges. You can either:
-                          1. Install a user service (no sudo required):
-                             [bold white]{Markup.Escape(resolvedExe)} service install --user{nameHint}[/]
-                          2. Run the install from a sudo-enabled or root account:
-                             [bold white]sudo {Markup.Escape(resolvedExe)} service install{nameHint}{runAsHint}[/]
-                        """);
-                    return installCode;
-                }
-            }
-            finally
-            {
-                TryDeleteFile(tempPath);
-            }
+            await RemoveUpdateUnitsIfPresentAsync(workingDirectory, scope, serviceName, reloadDaemon: false, cancellationToken);
         }
 
         var reloadCode = await RunSystemctlAsync(scope, ["daemon-reload"], workingDirectory, requiresWrite: true, cancellationToken);
@@ -361,7 +459,16 @@ internal static partial class SystemdService
             }
         }
 
-        if (scope is SystemdScope.User && enable && !string.IsNullOrWhiteSpace(Environment.UserName))
+        if (autoUpdate)
+        {
+            var timerEnableCode = await RunSystemctlAsync(scope, ["enable", "--now", updateTimerName], workingDirectory, requiresWrite: true, cancellationToken);
+            if (timerEnableCode is not 0)
+            {
+                AnsiConsole.MarkupLine($"[bold yellow]Warning:[/] Update timer was installed, but enabling {Markup.Escape(updateTimerName)} failed.");
+            }
+        }
+
+        if (scope is SystemdScope.User && (enable || autoUpdate) && !string.IsNullOrWhiteSpace(Environment.UserName))
         {
             var (lingerCode, _, _) = await DockerComposeService.RunProcessCaptureAsync(
                 "loginctl",
@@ -382,17 +489,25 @@ internal static partial class SystemdService
         await SaveServiceNameToEnvIfCustomAsync(workingDirectory, serviceName, cancellationToken);
 
         var ctlPrefix = scope is SystemdScope.User ? "systemctl --user" : "sudo systemctl";
+        var autoUpdateSummary = autoUpdate
+            ? $"enabled ({normalizedSchedule}, +{DefaultUpdateRandomizedDelay} jitter)"
+            : "disabled";
+        var updateJournalHint = autoUpdate
+            ? $"\n  [white]{ctlPrefix} status {Markup.Escape(updateTimerName)}[/]\n  [white]{(scope is SystemdScope.User ? "journalctl --user" : "journalctl")} -u {Markup.Escape(updateServiceName)} -e[/]"
+            : string.Empty;
+
         AnsiConsole.Write(new Panel(
             $"""
-            [bold green]Unit file:[/]  {Markup.Escape(unitPath)}
-            [bold green]Scope:[/]      {(scope is SystemdScope.User ? "user" : "system")}
-            {(effectiveRunAsUser is not null ? $"[bold green]Run as:[/]     {Markup.Escape(effectiveRunAsUser)}\n" : string.Empty)}
-            [bold green]Auto-start:[/] {(enable ? "enabled" : "disabled")}
+            [bold green]Unit file:[/]   {Markup.Escape(unitPath)}
+            [bold green]Scope:[/]       {(scope is SystemdScope.User ? "user" : "system")}
+            {(effectiveRunAsUser is not null ? $"[bold green]Run as:[/]      {Markup.Escape(effectiveRunAsUser)}\n" : string.Empty)}
+            [bold green]Auto-start:[/]  {(enable ? "enabled" : "disabled")}
+            [bold green]Auto-update:[/] {Markup.Escape(autoUpdateSummary)}
             
             [grey]You can manage Solace with either [white]solace start/stop/restart/status[/] or:
               [white]{ctlPrefix} start {Markup.Escape(serviceName)}[/]
               [white]{ctlPrefix} stop {Markup.Escape(serviceName)}[/]
-              [white]{ctlPrefix} status {Markup.Escape(serviceName)}[/][/]
+              [white]{ctlPrefix} status {Markup.Escape(serviceName)}[/]{updateJournalHint}[/]
             """)
         {
             Header = new PanelHeader("[bold green] Systemd Service Installed [/]"),
@@ -400,6 +515,123 @@ internal static partial class SystemdService
         });
 
         return 0;
+    }
+
+    private static async Task<int> WriteUnitFileAsync(string workingDirectory, SystemdScope scope, string serviceName, string? effectiveRunAsUser, string unitPath, string unitContent, string tempSuffix, CancellationToken cancellationToken)
+    {
+        if (scope is SystemdScope.User || IsRoot())
+        {
+            var unitDir = Path.GetDirectoryName(unitPath);
+            if (!string.IsNullOrEmpty(unitDir))
+            {
+                Directory.CreateDirectory(unitDir);
+            }
+
+            await File.WriteAllTextAsync(unitPath, unitContent, new UTF8Encoding(false), cancellationToken);
+            return 0;
+        }
+
+        var tempPath = Path.Combine(Path.GetTempPath(), $"solace-{Guid.NewGuid():N}{tempSuffix}");
+
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, unitContent, new UTF8Encoding(false), cancellationToken);
+            AnsiConsole.MarkupLine($"[cyan]Installing unit file to {Markup.Escape(unitPath)} (requires sudo)...[/]");
+            var installCode = await DockerComposeService.RunProcessStreamingAsync(
+                "sudo",
+                ["install", "-D", "-m", "0644", tempPath, unitPath],
+                workingDirectory,
+                cancellationToken: cancellationToken);
+
+            if (installCode is not 0)
+            {
+                AnsiConsole.MarkupLine("[bold red]Failed to install systemd unit file.[/]");
+                var runAsHint = !string.IsNullOrWhiteSpace(effectiveRunAsUser)
+                    ? $" --run-as {Markup.Escape(effectiveRunAsUser)}"
+                    : string.Empty;
+                var nameHint = !string.Equals(serviceName, DefaultServiceName, StringComparison.Ordinal)
+                    ? $" --name {Markup.Escape(serviceName)}"
+                    : string.Empty;
+                var resolvedExe = InstallDirectory.GetResolvedExecutablePath() ?? Path.Combine(Path.GetFullPath(workingDirectory), "solace");
+                AnsiConsole.MarkupLine(
+                    $"""
+                    [yellow]Hint:[/] Installing a system service requires root/sudo privileges. You can either:
+                      1. Install a user service (no sudo required):
+                         [bold white]{Markup.Escape(resolvedExe)} service install --user{nameHint}[/]
+                      2. Run the install from a sudo-enabled or root account:
+                         [bold white]sudo {Markup.Escape(resolvedExe)} service install{nameHint}{runAsHint}[/]
+                    """);
+                return installCode;
+            }
+
+            return 0;
+        }
+        finally
+        {
+            TryDeleteFile(tempPath);
+        }
+    }
+
+    private static async Task<int> RemoveUnitFileAsync(string workingDirectory, SystemdScope scope, string unitPath, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(unitPath))
+        {
+            return 0;
+        }
+
+        if (scope is SystemdScope.User || IsRoot())
+        {
+            File.Delete(unitPath);
+            return 0;
+        }
+
+        var rmCode = await DockerComposeService.RunProcessStreamingAsync(
+            "sudo",
+            ["rm", "-f", unitPath],
+            workingDirectory,
+            cancellationToken: cancellationToken);
+
+        if (rmCode is not 0)
+        {
+            AnsiConsole.MarkupLine($"[bold red]Failed to remove {Markup.Escape(unitPath)}.[/]");
+            return rmCode;
+        }
+
+        return 0;
+    }
+
+    private static async Task RemoveUpdateUnitsIfPresentAsync(string workingDirectory, SystemdScope scope, string serviceName, bool reloadDaemon, CancellationToken cancellationToken)
+    {
+        var updateServiceName = GetUpdateServiceUnitName(serviceName);
+        var updateTimerName = GetUpdateTimerUnitName(serviceName);
+        var updateServicePath = GetUpdateServiceUnitFilePath(scope, serviceName);
+        var updateTimerPath = GetUpdateTimerUnitFilePath(scope, serviceName);
+
+        var removedAny = false;
+
+        if (File.Exists(updateTimerPath))
+        {
+            await RunSystemctlAsync(scope, ["stop", updateTimerName], workingDirectory, requiresWrite: true, cancellationToken);
+            await RunSystemctlAsync(scope, ["disable", updateTimerName], workingDirectory, requiresWrite: true, cancellationToken);
+            if (await RemoveUnitFileAsync(workingDirectory, scope, updateTimerPath, cancellationToken) is 0)
+            {
+                removedAny = true;
+            }
+        }
+
+        if (File.Exists(updateServicePath))
+        {
+            await RunSystemctlAsync(scope, ["stop", updateServiceName], workingDirectory, requiresWrite: true, cancellationToken);
+            if (await RemoveUnitFileAsync(workingDirectory, scope, updateServicePath, cancellationToken) is 0)
+            {
+                removedAny = true;
+            }
+        }
+
+        if (reloadDaemon && removedAny)
+        {
+            await RunSystemctlAsync(scope, ["daemon-reload"], workingDirectory, requiresWrite: true, cancellationToken);
+        }
     }
 
     public static async Task<int> UninstallAsync(string workingDirectory, SystemdScope scope, string serviceName, CancellationToken cancellationToken = default)
@@ -433,30 +665,66 @@ internal static partial class SystemdService
 
         await RunSystemctlAsync(scope, ["disable", unitName], workingDirectory, requiresWrite: true, cancellationToken);
 
-        if (scope is SystemdScope.User || IsRoot())
+        var rmCode = await RemoveUnitFileAsync(workingDirectory, scope, unitPath, cancellationToken);
+        if (rmCode is not 0)
         {
-            File.Delete(unitPath);
+            return rmCode;
         }
-        else
-        {
-            var rmCode = await DockerComposeService.RunProcessStreamingAsync(
-                "sudo",
-                ["rm", "-f", unitPath],
-                workingDirectory,
-                cancellationToken: cancellationToken);
 
-            if (rmCode is not 0)
-            {
-                AnsiConsole.MarkupLine($"[bold red]Failed to remove {Markup.Escape(unitPath)}.[/]");
-                return rmCode;
-            }
-        }
+        await RemoveUpdateUnitsIfPresentAsync(workingDirectory, scope, serviceName, reloadDaemon: false, cancellationToken);
 
         await RunSystemctlAsync(scope, ["daemon-reload"], workingDirectory, requiresWrite: true, cancellationToken);
         await ClearServiceNameFromEnvIfMatchesAsync(workingDirectory, serviceName, cancellationToken);
 
         AnsiConsole.MarkupLine($"[bold green]Removed systemd service {Markup.Escape(unitName)}.[/]");
         return 0;
+    }
+
+    public static async Task<SystemdTimerStatus?> GetUpdateTimerStatusAsync(SystemdUnitInfo unit, CancellationToken cancellationToken = default)
+    {
+        var timerPath = GetUpdateTimerUnitFilePath(unit.Scope, unit.ServiceName);
+        if (!File.Exists(timerPath))
+        {
+            return null;
+        }
+
+        var timerUnitName = GetUpdateTimerUnitName(unit.ServiceName);
+        var (_, showOut, _) = await RunSystemctlCaptureAsync(
+            unit.Scope,
+            ["show", timerUnitName, "--property=ActiveState,UnitFileState,NextElapseUSecRealtime", "--no-pager"],
+            cancellationToken);
+
+        var activeState = "unknown";
+        var unitFileState = "unknown";
+        string? nextElapse = null;
+
+        foreach (var rawLine in showOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var sepIndex = rawLine.IndexOf('=');
+            if (sepIndex <= 0)
+            {
+                continue;
+            }
+
+            var key = rawLine[..sepIndex].Trim();
+            var value = rawLine[(sepIndex + 1)..].Trim();
+            switch (key)
+            {
+                case "ActiveState" when !string.IsNullOrWhiteSpace(value):
+                    activeState = value;
+                    break;
+                case "UnitFileState" when !string.IsNullOrWhiteSpace(value):
+                    unitFileState = value;
+                    break;
+                case "NextElapseUSecRealtime" when !string.IsNullOrWhiteSpace(value):
+                    nextElapse = value;
+                    break;
+            }
+        }
+
+        var schedule = await TryReadUnitValueAsync(timerPath, "OnCalendar=", cancellationToken);
+
+        return new SystemdTimerStatus(timerUnitName, activeState, unitFileState, nextElapse, schedule);
     }
 
     public static async Task<SystemdUnitStatus> GetUnitStatusAsync(SystemdUnitInfo unit, CancellationToken cancellationToken = default)
@@ -522,7 +790,10 @@ internal static partial class SystemdService
         return DockerComposeService.RunProcessCaptureAsync("systemctl", fullArgs, Environment.CurrentDirectory, cancellationToken: cancellationToken);
     }
 
-    private static async Task<string?> TryReadWorkingDirectoryAsync(string unitPath, CancellationToken cancellationToken)
+    private static Task<string?> TryReadWorkingDirectoryAsync(string unitPath, CancellationToken cancellationToken)
+        => TryReadUnitValueAsync(unitPath, "WorkingDirectory=", cancellationToken);
+
+    private static async Task<string?> TryReadUnitValueAsync(string unitPath, string prefix, CancellationToken cancellationToken)
     {
         try
         {
@@ -530,9 +801,9 @@ internal static partial class SystemdService
             foreach (var rawLine in lines)
             {
                 var line = rawLine.Trim();
-                if (line.StartsWith("WorkingDirectory=", StringComparison.Ordinal))
+                if (line.StartsWith(prefix, StringComparison.Ordinal))
                 {
-                    var value = line["WorkingDirectory=".Length..].Trim();
+                    var value = line[prefix.Length..].Trim();
                     if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
                     {
                         value = value[1..^1];
@@ -623,4 +894,7 @@ internal static partial class SystemdService
 
     [GeneratedRegex(@"^[a-zA-Z0-9._@-]+$", RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
     private static partial Regex ValidServiceNameRegex();
+
+    [GeneratedRegex(@"^(?<hour>\d{1,2}):(?<minute>\d{2})(?::(?<second>\d{2}))?$", RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    private static partial Regex TimeOnlyRegex();
 }

@@ -37,6 +37,8 @@ internal static class ServiceCommand
         {
             Description = "Install the unit file without enabling auto-start on boot",
         };
+        var autoUpdateOption = CreateAutoUpdateOption();
+        var updateScheduleOption = CreateUpdateScheduleOption();
 
         var command = new Command("install", "Install and enable a systemd service for Solace")
         {
@@ -44,6 +46,8 @@ internal static class ServiceCommand
             nameOption,
             runAsUserOption,
             noEnableOption,
+            autoUpdateOption,
+            updateScheduleOption,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
@@ -57,6 +61,8 @@ internal static class ServiceCommand
             var serviceName = SystemdService.NormalizeServiceName(parseResult.GetValue(nameOption));
             var runAsUser = parseResult.GetValue(runAsUserOption);
             var enable = !parseResult.GetValue(noEnableOption);
+            var autoUpdate = parseResult.GetValue(autoUpdateOption);
+            var updateSchedule = parseResult.GetValue(updateScheduleOption);
 
             return await SystemdService.InstallAsync(
                 InstallDirectory.Resolve(),
@@ -64,6 +70,8 @@ internal static class ServiceCommand
                 serviceName,
                 enable,
                 runAsUser,
+                autoUpdate,
+                updateSchedule,
                 cancellationToken);
         });
 
@@ -132,21 +140,33 @@ internal static class ServiceCommand
         {
             Description = "Linux user account to run the system service as (ignored with --user)",
         };
+        var autoUpdateOption = CreateAutoUpdateOption();
+        var updateScheduleOption = CreateUpdateScheduleOption();
 
         var command = new Command("print", "Print the generated systemd unit file to stdout")
         {
             userOption,
             nameOption,
             runAsUserOption,
+            autoUpdateOption,
+            updateScheduleOption,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
         {
+            var autoUpdate = parseResult.GetValue(autoUpdateOption);
             var scope = parseResult.GetValue(userOption) ? SystemdScope.User : SystemdScope.System;
             var serviceName = SystemdService.NormalizeServiceName(parseResult.GetValue(nameOption));
             if (!SystemdService.IsValidServiceName(serviceName))
             {
                 AnsiConsole.MarkupLine($"[bold red]Error:[/] Invalid systemd service name: [yellow]{Markup.Escape(serviceName)}[/]");
+                return 1;
+            }
+
+            var updateSchedule = SystemdService.NormalizeUpdateSchedule(parseResult.GetValue(updateScheduleOption));
+            if (autoUpdate && !SystemdService.IsValidUpdateSchedule(updateSchedule))
+            {
+                AnsiConsole.MarkupLine($"[bold red]Error:[/] Invalid update schedule: [yellow]{Markup.Escape(updateSchedule)}[/]");
                 return 1;
             }
 
@@ -161,7 +181,24 @@ internal static class ServiceCommand
                 serviceName,
                 runAsUser: runAsUser);
 
+            if (!autoUpdate)
+            {
+                Console.Write(content);
+                return 0;
+            }
+
+            Console.WriteLine($"# {serviceName}.service");
             Console.Write(content);
+            Console.WriteLine();
+            Console.WriteLine($"# {SystemdService.GetUpdateServiceUnitName(serviceName)}");
+            Console.Write(SystemdService.GenerateUpdateServiceUnitFile(
+                workingDirectory,
+                scope,
+                serviceName,
+                runAsUser: runAsUser));
+            Console.WriteLine();
+            Console.WriteLine($"# {SystemdService.GetUpdateTimerUnitName(serviceName)}");
+            Console.Write(SystemdService.GenerateUpdateTimerUnitFile(serviceName, updateSchedule));
             return 0;
         });
 
@@ -197,6 +234,7 @@ internal static class ServiceCommand
         }
 
         var status = await SystemdService.GetUnitStatusAsync(unit, cancellationToken);
+        var timerStatus = await SystemdService.GetUpdateTimerStatusAsync(unit, cancellationToken);
         var stateColor = status.IsActive ? "green" : "yellow";
         var ctlPrefix = unit.Scope is SystemdScope.User ? "systemctl --user" : "sudo systemctl";
 
@@ -207,8 +245,27 @@ internal static class ServiceCommand
             .AddRow("[grey]Scope:[/]", unit.Scope is SystemdScope.User ? "user" : "system")
             .AddRow("[grey]Unit File:[/]", Markup.Escape(unit.UnitFilePath))
             .AddRow("[grey]Active State:[/]", $"[{stateColor}]{Markup.Escape(status.ActiveState)}[/]")
-            .AddRow("[grey]Enabled State:[/]", Markup.Escape(status.UnitFileState))
-            .AddRow("[grey]Commands:[/]", $"[grey]{ctlPrefix} start|stop|restart|status {Markup.Escape(unit.ServiceName)}[/]");
+            .AddRow("[grey]Enabled State:[/]", Markup.Escape(status.UnitFileState));
+
+        if (timerStatus is null)
+        {
+            grid.AddRow("[grey]Auto-Update:[/]", "disabled");
+        }
+        else
+        {
+            var timerStateColor = timerStatus.IsActive ? "green" : "yellow";
+            var scheduleDisplay = string.IsNullOrWhiteSpace(timerStatus.Schedule)
+                ? "unknown"
+                : timerStatus.Schedule;
+            grid.AddRow("[grey]Auto-Update:[/]", $"enabled ({Markup.Escape(scheduleDisplay)})");
+            grid.AddRow("[grey]Update Timer:[/]", $"[{timerStateColor}]{Markup.Escape(timerStatus.ActiveState)}[/] ({Markup.Escape(timerStatus.UnitFileState)})");
+            if (!string.IsNullOrWhiteSpace(timerStatus.NextElapse))
+            {
+                grid.AddRow("[grey]Next Update:[/]", Markup.Escape(timerStatus.NextElapse));
+            }
+        }
+
+        grid.AddRow("[grey]Commands:[/]", $"[grey]{ctlPrefix} start|stop|restart|status {Markup.Escape(unit.ServiceName)}[/]");
 
         AnsiConsole.Write(new Panel(grid)
         {
@@ -247,12 +304,28 @@ internal static class ServiceCommand
 
         var enable = AnsiConsole.Confirm("Enable auto-start on boot?", defaultValue: true);
 
+        var autoUpdate = AnsiConsole.Confirm("Enable periodic auto-updates via systemd timer (only if newer)?", defaultValue: false);
+
+        string? updateSchedule = null;
+        if (autoUpdate)
+        {
+            updateSchedule = AnsiConsole.Prompt(
+                new TextPrompt<string>("Update schedule (HH:mm or systemd OnCalendar expression):")
+                    .DefaultValue("04:00")
+                    .Validate(value => SystemdService.IsValidUpdateSchedule(SystemdService.NormalizeUpdateSchedule(value))
+                        ? ValidationResult.Success()
+                        : ValidationResult.Error("[red]Enter a valid time (e.g. 04:00) or systemd OnCalendar expression (e.g. Sun 03:00).[/]")))
+                .Trim();
+        }
+
         return await SystemdService.InstallAsync(
             workingDirectory,
             scope,
             SystemdService.DefaultServiceName,
             enable,
             runAsUser,
+            autoUpdate,
+            updateSchedule,
             cancellationToken);
     }
 
@@ -297,6 +370,18 @@ internal static class ServiceCommand
 
         return 0;
     }
+
+    private static Option<bool> CreateAutoUpdateOption()
+        => new("--auto-update")
+        {
+            Description = "Install a systemd timer to periodically update solace",
+        };
+
+    private static Option<string?> CreateUpdateScheduleOption()
+        => new("--update-schedule")
+        {
+            Description = "Time (e.g. 04:00) or systemd OnCalendar expression for periodic updates (default: *-*-* 04:00:00)",
+        };
 
     private static bool EnsureLinux()
     {

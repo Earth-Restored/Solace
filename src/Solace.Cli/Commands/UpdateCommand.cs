@@ -8,41 +8,50 @@ namespace Solace.Cli.Commands;
 #pragma warning disable MA0048 // Settings and command share a file
 internal sealed class UpdateSettings
 {
-    public bool CheckOnly { get; init; }
     public bool IncludePrerelease { get; init; }
     public bool ForceStable { get; init; }
     public string? Tag { get; init; }
     public bool AutoConfirm { get; init; }
+    public UpdateMode? UpdateMode { get; init; }
 }
 
 internal static class UpdateCommand
 {
     public static Command CreateCommand()
     {
-        var checkOption = new Option<bool>("--check") { Description = "Only check if an update is available without installing it" };
         var prereleaseOption = new Option<bool>("--prerelease") { Description = "Include pre-releases (e.g. dev builds)" };
         var stableOption = new Option<bool>("--stable") { Description = "Switch back to stable releases only" };
         var tagOption = new Option<string?>("--tag") { Description = "Update to a specific GitHub release tag (e.g. v1.1.0-dev.1)" };
         var yesOption = new Option<bool>("--yes", "-y") { Description = "Skip confirmation prompts" };
+        var updateModeOption = new Option<string?>("--update-mode")
+        {
+            Arity = ArgumentArity.ZeroOrOne,
+            Description = "Update mode: check (only check and print versions), only-if-newer (default), or always",
+        };
 
         var command = new Command("update", "Update Solace")
         {
-            checkOption,
             prereleaseOption,
             stableOption,
             tagOption,
             yesOption,
+            updateModeOption,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
         {
+            if (!TryResolveUpdateMode(parseResult, updateModeOption, out var updateMode))
+            {
+                return 1;
+            }
+
             var settings = new UpdateSettings
             {
-                CheckOnly = parseResult.GetValue(checkOption),
                 IncludePrerelease = parseResult.GetValue(prereleaseOption),
                 ForceStable = parseResult.GetValue(stableOption),
                 Tag = parseResult.GetValue(tagOption),
                 AutoConfirm = parseResult.GetValue(yesOption),
+                UpdateMode = updateMode,
             };
 
             return await RunAsync(InstallDirectory.Resolve(), settings, cancellationToken);
@@ -98,7 +107,7 @@ internal static class UpdateCommand
         AnsiConsole.MarkupLine($"Installed version: [cyan]{Markup.Escape(currentVersion)}[/]");
         AnsiConsole.MarkupLine($"Target release:    [bold green]{Markup.Escape(targetRelease.TagName)}[/]{(targetRelease.Prerelease ? " [yellow](pre-release)[/]" : "")}");
 
-        if (settings.CheckOnly)
+        if (settings.UpdateMode is UpdateMode.Check)
         {
             if (isSameVersion || isDowngrade)
             {
@@ -115,7 +124,14 @@ internal static class UpdateCommand
         if (isSameVersion && string.IsNullOrWhiteSpace(settings.Tag))
         {
             AnsiConsole.MarkupLine("[green]You are already on the latest version.[/]");
-            if (!settings.AutoConfirm && !AnsiConsole.Confirm("Re-install this release anyway?", defaultValue: false))
+            if (settings.UpdateMode is UpdateMode.OnlyIfNewer)
+            {
+                return 0;
+            }
+
+            if (settings.UpdateMode is not UpdateMode.Always &&
+                !settings.AutoConfirm &&
+                !AnsiConsole.Confirm("Re-install this release anyway?", defaultValue: false))
             {
                 return 0;
             }
@@ -123,7 +139,15 @@ internal static class UpdateCommand
         else if (isDowngrade)
         {
             AnsiConsole.MarkupLine($"[bold yellow]Warning:[/] [cyan]{Markup.Escape(targetRelease.TagName)}[/] is older than your installed version [cyan]{Markup.Escape(currentVersion)}[/].");
-            if (!settings.AutoConfirm && !AnsiConsole.Confirm("Downgrade anyway?", defaultValue: false))
+            if (settings.UpdateMode is UpdateMode.OnlyIfNewer)
+            {
+                AnsiConsole.MarkupLine("[green]Skipping downgrade because --update-mode only-if-newer was specified.[/]");
+                return 0;
+            }
+
+            if (settings.UpdateMode is not UpdateMode.Always &&
+                !settings.AutoConfirm &&
+                !AnsiConsole.Confirm("Downgrade anyway?", defaultValue: false))
             {
                 return 0;
             }
@@ -194,5 +218,40 @@ internal static class UpdateCommand
         }
 
         return 0;
+    }
+
+    private static bool TryResolveUpdateMode(ParseResult parseResult, Option<string?> option, out UpdateMode? updateMode)
+    {
+        if (parseResult.GetResult(option) is null)
+        {
+            updateMode = null;
+            return true;
+        }
+
+        var rawValue = parseResult.GetValue(option);
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            updateMode = UpdateMode.OnlyIfNewer;
+            return true;
+        }
+
+        switch (rawValue.Trim().ToLowerInvariant())
+        {
+            case "check":
+                updateMode = UpdateMode.Check;
+                return true;
+            case "only-if-newer":
+            case "onlyifnewer":
+            case "newer":
+                updateMode = UpdateMode.OnlyIfNewer;
+                return true;
+            case "always":
+                updateMode = UpdateMode.Always;
+                return true;
+            default:
+                updateMode = null;
+                AnsiConsole.MarkupLine($"[bold red]Error:[/] Invalid --update-mode value: [yellow]{Markup.Escape(rawValue)}[/]. Expected: check, only-if-newer, or always.");
+                return false;
+        }
     }
 }

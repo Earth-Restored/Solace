@@ -33,7 +33,7 @@
 | `./solace reset-password` | Reset the `admin@solace.com` password |
 | `./solace logs [service]` | Follow container logs (`--all` for full history, `--no-follow` to print and exit) |
 | `./solace migrate` | Migrate data from a pre-1.0 Solace installation (see [MigratePre1.0.0.md](MigratePre1.0.0.md)) |
-| `./solace service install [--user]` | *(Linux)* Install and enable a `systemd` service (`solace.service`) so Solace starts on boot and can be controlled via `systemctl` |
+| `./solace service install [--user] [--auto-update] [--update-schedule <time\|OnCalendar>]` | *(Linux)* Install and enable a `systemd` service (`solace.service`) so Solace starts on boot and can be controlled via `systemctl`. Optionally pass `--auto-update` to install a `systemd` timer that periodically updates solace. |
 | `./solace service uninstall` | *(Linux)* Stop, disable, and remove the `systemd` service |
 | `./solace service status` | *(Linux)* Show the installed `systemd` service status |
 | `./solace service print [--user]` | *(Linux)* Print the generated `systemd` unit file to stdout |
