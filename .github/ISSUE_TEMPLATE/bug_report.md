@@ -9,7 +9,9 @@ assignees: ''
 
 **Describe the bug**
 
+
 **How to reproduce**
+
 
 **Expected behavior**
 
@@ -17,7 +19,11 @@ assignees: ''
 **Screenshots/Videos**
 
 
-**Device (please complete the following information):**
- 
+**Solace version:**
+
+
+**Device (both server and client):**
+
 
 **Additional context**
+
