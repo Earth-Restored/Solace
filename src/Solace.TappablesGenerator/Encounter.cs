@@ -11,7 +11,8 @@ internal sealed record Encounter(
     TimeSpan ValidFor,
     string Icon,
     Encounter.RarityE Rarity,
-    string EncounterBuildplateId
+    string EncounterBuildplateId,
+    Buildplate.Model.AdventureEncounterType EncounterType = Buildplate.Model.AdventureEncounterType.SHORT_8X8_HOSTILE
 )
 {
     [JsonConverter(typeof(JsonStringEnumConverter<RarityE>))]
@@ -31,15 +32,15 @@ internal static class EncounterRarityExtensions
 {
     extension(Encounter.RarityE)
     {
-        public static Encounter.RarityE FromStaticData(StaticData.EncountersConfig.EncounterRarity rarity)
+        public static Encounter.RarityE FromStaticData(Buildplate.Model.AdventureRarity rarity)
             => rarity switch
             {
-                StaticData.EncountersConfig.EncounterRarity.COMMON => Encounter.RarityE.COMMON,
-                StaticData.EncountersConfig.EncounterRarity.UNCOMMON => Encounter.RarityE.UNCOMMON,
-                StaticData.EncountersConfig.EncounterRarity.RARE => Encounter.RarityE.RARE,
-                StaticData.EncountersConfig.EncounterRarity.EPIC => Encounter.RarityE.EPIC,
-                StaticData.EncountersConfig.EncounterRarity.LEGENDARY => Encounter.RarityE.LEGENDARY,
-                _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(StaticData.EncountersConfig.EncounterRarity)),
+                Buildplate.Model.AdventureRarity.COMMON or Buildplate.Model.AdventureRarity.OOBE => Encounter.RarityE.COMMON,
+                Buildplate.Model.AdventureRarity.UNCOMMON => Encounter.RarityE.UNCOMMON,
+                Buildplate.Model.AdventureRarity.RARE => Encounter.RarityE.RARE,
+                Buildplate.Model.AdventureRarity.EPIC => Encounter.RarityE.EPIC,
+                Buildplate.Model.AdventureRarity.LEGENDARY => Encounter.RarityE.LEGENDARY,
+                _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(Buildplate.Model.AdventureRarity)),
             };
     }
 }

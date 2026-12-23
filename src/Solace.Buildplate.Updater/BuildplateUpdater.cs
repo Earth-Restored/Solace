@@ -274,8 +274,13 @@ internal sealed partial class BuildplateUpdater : IDisposable
             var resultFs = new MemoryStream();
             using (var result = new ZipArchive(resultFs, ZipArchiveMode.Create, leaveOpen: true))
             {
+                await result.CreateEntryFromFileAsync(Path.Combine(_worldDirectory.Value, WorldData.MetadataFileName), WorldData.MetadataFileName, cancellationToken);
 
-                await result.CreateEntryFromFileAsync(Path.Combine(_worldDirectory.Value, "buildplate_metadata.json"), "buildplate_metadata.json", cancellationToken);
+                var adventureLogicPath = Path.Combine(_worldDirectory.Value, WorldData.AdventureLogicFileName);
+                if (File.Exists(adventureLogicPath))
+                {
+                    await result.CreateEntryFromFileAsync(adventureLogicPath, WorldData.AdventureLogicFileName, cancellationToken);
+                }
 
                 foreach (var file in (_worldDirectory / "region").EnumerateFiles(SearchOption.TopDirectoryOnly))
                 {

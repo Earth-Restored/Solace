@@ -15,7 +15,11 @@ public sealed class StaticDataProvider
 
     public TappablesConfig TappablesConfig => field ??= new TappablesConfig(Path.Combine(Directory, "tappables"));
 
-    public EncountersConfig EncountersConfig => field ??= new EncountersConfig(Path.Combine(Directory, "encounters"));
+    public AdventuresConfig AdventuresConfig => field ??= new AdventuresConfig(Path.Combine(Directory, "adventures"));
+
+    public StaticAdventures StaticAdventures => field ??= new StaticAdventures(Path.Combine(Directory, "adventures"));
+
+    public AdventureLootTables AdventureLootTables => field ??= new AdventureLootTables(Path.Combine(Directory, "adventures"));
 
     public TileRenderer TileRenderer => field ??= new TileRenderer(Path.Combine(Directory, "tile_renderer"));
 

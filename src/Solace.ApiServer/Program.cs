@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using Solace.ApiServer.Services;
 using Solace.ApiServer.Utils;
+using Solace.BuildplateImporter;
 using Solace.Common;
 using Solace.Db.Earth;
 using Solace.EventBus.Client;
@@ -312,6 +313,7 @@ internal static partial class Program
 
             await StaticBuildplateImporter.ImportStoreBuildplatesAsync(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
             await StaticBuildplateImporter.ImportLevelBuildplatesAsync(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
+            await ImportAdventureBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
         }
 
         // init stuff that needs async initialization
@@ -323,6 +325,65 @@ internal static partial class Program
         await app.Services.GetRequiredService<ResourcePackService>().InitializeAsync(eventBus);
 
         return (app, eventBus, objectStore, 0);
+    }
+
+    private static async Task ImportAdventureBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
+    {
+        LogImportingTemplates(logger, "adventure");
+
+        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger, timeProvider)
+        {
+            OwnsEarthDb = false,
+            OwnsEventBusClient = false,
+            OwnsObjectStoreClient = false,
+        };
+
+        foreach (var staticAdventure in staticData.StaticAdventures.Adventures)
+        {
+            var existing = await earthDbContext.EncounterBuildplates
+                .AsTracking()
+                .Where(buildplate => buildplate.Id == staticAdventure.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (existing is not null)
+            {
+                LogTemplateAlreadyExists(logger, "adventure", staticAdventure.Id);
+
+                if (await objectStore.ExistsAsync(existing.ServerDataObjectId, cancellationToken))
+                {
+                    continue;
+                }
+
+                earthDbContext.Remove(existing);
+                await earthDbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            try
+            {
+                LogImportingTemplate(logger, "adventure", staticAdventure.Id);
+
+                await using var stream = staticAdventure.OpenRead();
+                await importer.ImportAdventureBuildplateAsync(
+                    staticAdventure.Id,
+                    staticAdventure.Name,
+                    staticAdventure.Rarity,
+                    staticAdventure.EncounterType,
+                    staticAdventure.MapIcon,
+                    staticAdventure.Weight,
+                    staticAdventure.BlocksPerMeter,
+                    staticAdventure.ChestRarity,
+                    stream,
+                    fixUpBuildplates,
+                    cancellationToken
+                );
+            }
+            catch (Exception exception)
+            {
+                LogFailedToImportTemplate(logger, exception, "adventure", staticAdventure.Id);
+            }
+        }
+
+        LogImportedTemplates(logger, "adventure");
     }
 
     internal sealed class StartupDependencies
@@ -368,5 +429,20 @@ internal static partial class Program
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Loaded static data")]
     private static partial void LogLoadedStaticData(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Importing {Type} template buildplates")]
+    private static partial void LogImportingTemplates(ILogger logger, string Type);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Imported {Type} template buildplates")]
+    private static partial void LogImportedTemplates(ILogger logger, string Type);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Template {Type} buildplate {Id} already exists")]
+    private static partial void LogTemplateAlreadyExists(ILogger logger, string Type, Guid Id);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Importing {Type} template buildplate {Id}")]
+    private static partial void LogImportingTemplate(ILogger logger, string Type, Guid Id);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to import {Type} template buildplate {Id}")]
+    private static partial void LogFailedToImportTemplate(ILogger logger, Exception exception, string Type, Guid Id);
 }
 

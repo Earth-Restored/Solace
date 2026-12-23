@@ -275,7 +275,7 @@ public sealed partial class SolaceIntegrationTests
             """;
 
         // Shift time past the tappable's expiration (while staying within the 1-hour Genoa token lifetime)
-        var offsetPastExpiry = (expirationTime!.Value - DateTimeOffset.UtcNow) + TimeSpan.FromMinutes(1);
+        var offsetPastExpiry = expirationTime!.Value - DateTimeOffset.UtcNow + TimeSpan.FromMinutes(1);
         SetTimeOffset(client, offsetPastExpiry);
 
         using var redeemResponse = await client.PostAsync(
@@ -373,7 +373,7 @@ public sealed partial class SolaceIntegrationTests
     private sealed record TestTappableLocation(string Id, string TileId, double Lat, double Lon, string Icon);
 
     private static double OffsetLatitudeMeters(double lat, double meters)
-        => lat + (meters / 6_371_000.0) * (180.0 / Math.PI);
+        => lat + meters / 6_371_000.0 * (180.0 / double.Pi);
 
     private static Task<HttpResponseMessage> PostRedeemTappableAsync(
         HttpClient client,
@@ -424,8 +424,7 @@ public sealed partial class SolaceIntegrationTests
 
             var locationsJson = await locationsResponse.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
             var locationsResult = (locationsJson!["result"] ?? locationsJson["Result"]) as JsonObject;
-            var activeLocations = (locationsResult!["activeLocations"] ?? locationsResult["ActiveLocations"]) as JsonArray;
-            if (activeLocations is null)
+            if ((locationsResult!["activeLocations"] ?? locationsResult["ActiveLocations"]) is not JsonArray activeLocations)
             {
                 continue;
             }
@@ -461,8 +460,7 @@ public sealed partial class SolaceIntegrationTests
 
                 var id = (locObj["id"] ?? locObj["Id"])?.GetValue<string>();
                 var tileId = (locObj["tileId"] ?? locObj["TileId"])?.GetValue<string>();
-                var coordinate = (locObj["coordinate"] ?? locObj["Coordinate"]) as JsonObject;
-                if (id is null || tileId is null || coordinate is null || !seenIds.Add(id))
+                if (id is null || tileId is null || (locObj["coordinate"] ?? locObj["Coordinate"]) is not JsonObject coordinate || !seenIds.Add(id))
                 {
                     continue;
                 }

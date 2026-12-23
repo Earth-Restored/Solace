@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Solace.ApiServer.Services;
 using Solace.Buildplate.Connector.Model;
+using Solace.Buildplate.Model;
 using Solace.Common;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
@@ -440,7 +441,13 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
     );
 
     private sealed record BuildplateLoadResponse(
-        string ServerDataBase64
+        string ServerDataBase64,
+        AdventureRarity? Rarity = null,
+        AdventureRarity? ChestRarity = null,
+        bool Night = false,
+        string? AdventureLogicJson = null,
+        int? Size = null,
+        int? Offset = null
     );
 
     private async Task<BuildplateLoadResponse?> HandleLoadAsync(Guid accountId, Guid buildplateId, CancellationToken cancellationToken = default)
@@ -504,7 +511,16 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         var encounterBuildplate = await earthDb.EncounterBuildplates
             .AsNoTracking()
             .Where(encounterBuildplate => encounterBuildplate.Id == encounterBuildplateId)
-            .Select(encounterBuildplate => new { encounterBuildplate.ServerDataObjectId, })
+            .Select(encounterBuildplate => new
+            {
+                encounterBuildplate.ServerDataObjectId,
+                encounterBuildplate.Rarity,
+                encounterBuildplate.ChestRarity,
+                encounterBuildplate.Night,
+                encounterBuildplate.AdventureLogicJson,
+                encounterBuildplate.Size,
+                encounterBuildplate.Offset,
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (encounterBuildplate is null)
@@ -521,7 +537,15 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
         var serverDataBase64 = Convert.ToBase64String(serverData.Value.Span);
 
-        return new BuildplateLoadResponse(serverDataBase64);
+        return new BuildplateLoadResponse(
+            serverDataBase64,
+            encounterBuildplate.Rarity,
+            encounterBuildplate.ChestRarity,
+            encounterBuildplate.Night,
+            encounterBuildplate.AdventureLogicJson,
+            encounterBuildplate.Size,
+            encounterBuildplate.Offset
+        );
     }
 
     private async Task<bool> HandleSavedAsync(Guid instanceId, string dataBase64, DateTimeOffset timestamp, CancellationToken cancellationToken = default)

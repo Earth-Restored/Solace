@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220190406_AddSeededEntities";
+    public override string LastMigrationId => "20261223195931_AddEncounterBuildplateAdventureFields";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -275,16 +275,45 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<string>("AdventureLogicJson")
+                    .HasColumnType("text");
+
                 b.Property<int>("BlocksPerMeter")
                     .HasColumnType("integer");
 
+                b.Property<int>("ChestRarity")
+                    .HasColumnType("integer");
+
+                b.Property<int>("EncounterType")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MapIcon")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("Night")
+                    .HasColumnType("boolean");
+
                 b.Property<int>("Offset")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("PreviewObjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Rarity")
                     .HasColumnType("integer");
 
                 b.Property<Guid>("ServerDataObjectId")
                     .HasColumnType("uuid");
 
                 b.Property<int>("Size")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Weight")
                     .HasColumnType("integer");
 
                 b.HasKey("Id");

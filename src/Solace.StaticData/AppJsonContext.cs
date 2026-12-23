@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Solace.Buildplate.Model;
 
 namespace Solace.StaticData;
 
@@ -6,14 +7,17 @@ namespace Solace.StaticData;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true
 )]
-[JsonSerializable(typeof(AdventuresConfig.AdventureBuildplatesFile))]
+[JsonSerializable(typeof(AdventureLootTables.ItemPool))]
+[JsonSerializable(typeof(AdventureLootTables.ItemPoolEntry))]
+[JsonSerializable(typeof(AdventureLootTables.LootTable))]
+[JsonSerializable(typeof(AdventureRarity))]
 [JsonSerializable(typeof(AdventuresConfig.AdventureSpawnConfig))]
 [JsonSerializable(typeof(Catalog.ItemEfficiencyCategoriesCatalogR.EfficiencyCategory[]))]
 [JsonSerializable(typeof(Catalog.ItemJournalGroupsCatalogR.JournalGroup[]))]
 [JsonSerializable(typeof(Catalog.ItemsCatalogR.Item[]))]
 [JsonSerializable(typeof(Catalog.NFCBoostsCatalogR.NFCBoostsCatalogFile))]
 [JsonSerializable(typeof(Catalog.RecipesCatalogR.RecipesCatalogFile))]
-[JsonSerializable(typeof(EncountersConfig.EncounterConfig))]
+[JsonSerializable(typeof(Dictionary<string, AdventureLootTables.LootTable>))]
 [JsonSerializable(typeof(PlayerLevels.Level))]
 [JsonSerializable(typeof(Playfab.Item), TypeInfoPropertyName = "PlayfabItem")]
 [JsonSerializable(typeof(Playfab.Tab))]

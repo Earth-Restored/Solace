@@ -17,6 +17,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private readonly Dictionary<Guid, InstanceInfo> _instances = [];
     private readonly Dictionary<Guid, HashSet<Guid>> _instancesByBuildplateId = [];
     private readonly Dictionary<Guid, Guid> _playerToInstance = [];
+    private readonly HashSet<Guid> _dirtyEncounters = [];
 
     public BuildplateInstancesManager(ILogger<BuildplateInstancesManager> logger)
     {
@@ -140,6 +141,31 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         lock (_instances)
         {
             return _instances.GetValueOrDefault(instanceId);
+        }
+    }
+
+    public void MapPlayerToInstance(Guid playerId, Guid instanceId)
+    {
+        lock (_instances)
+        {
+            _playerToInstance[playerId] = instanceId;
+            LogMappedPlayerToInstance(playerId, instanceId);
+        }
+    }
+
+    public void MarkEncounterDirty(Guid encounterId)
+    {
+        lock (_instances)
+        {
+            _dirtyEncounters.Add(encounterId);
+        }
+    }
+
+    public bool IsEncounterDirty(Guid encounterId)
+    {
+        lock (_instances)
+        {
+            return _dirtyEncounters.Contains(encounterId);
         }
     }
 
@@ -359,7 +385,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
 
                             var instanceIds = _instancesByBuildplateId.GetValueOrDefault(instanceInfo.BuildplateId);
                             instanceIds?.Remove(instanceInfo.InstanceId);
-                            if (instanceInfo.PlayerId is not null)
+                            if (instanceInfo.PlayerId is not null && _playerToInstance.TryGetValue(instanceInfo.PlayerId.Value, out var mapped) && mapped == instanceId)
                             {
                                 _playerToInstance.Remove(instanceInfo.PlayerId.Value);
                             }

@@ -172,7 +172,7 @@ internal static class StartCommand
                         startTask.IsIndeterminate = false;
                         startTask.MaxValue = total;
                         // Keep below MaxValue until core services pass readiness checks so the task isn't prematurely marked finished
-                        startTask.Value = Math.Min(ready, total - 1);
+                        startTask.Value = int.Min(ready, total - 1);
                     }
 
                     startTask.Description = $"Starting services ({running}/{total} running)...";

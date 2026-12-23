@@ -1,51 +1,78 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Solace.Buildplate.Model;
 
 namespace Solace.StaticData;
 
 public sealed class AdventuresConfig
 {
-    public static readonly Guid CommonAdventureCrystalId = Guid.Parse("4f16a053-4929-263a-c91a-29663e29df76");
-    private static readonly string[] DefaultFolders = ["common", "uncommon", "rare", "epic", "legendary", "oobe"];
+    public const string ConfigFileName = "adventures-spawn.json";
 
-    public readonly AdventureSpawnConfig SpawnConfig;
-    private readonly Dictionary<string, ImmutableArray<AdventureBuildplate>> _buildplatesByFolder = [with(StringComparer.Ordinal)];
+    public int MinCount { get; }
+    public int MaxCount { get; }
+    public int ChancePerSpawnCycle { get; }
+    public int MinSpawnDelayMs { get; }
+    public int MaxSpawnDelayMs { get; }
+    public int MinDurationMs { get; }
+    public int MaxDurationMs { get; }
+    public FrozenDictionary<AdventureRarity, int> RarityWeights { get; }
 
-    internal AdventuresConfig(string dir)
+    internal AdventuresConfig(string directory)
     {
         try
         {
-            SpawnConfig = LoadSpawnConfig(dir);
-
-            HashSet<string> folders = [with(StringComparer.Ordinal), .. DefaultFolders];
-            foreach (var crystalType in SpawnConfig.CrystalTypes)
+            var path = Path.Combine(directory, ConfigFileName);
+            if (!File.Exists(path))
             {
-                folders.Add(crystalType.Folder);
-            }
-
-            foreach (var folder in folders)
-            {
-                var buildplatesFile = Path.Combine(dir, folder, $"{folder}-buildplates.json");
-                if (!File.Exists(buildplatesFile))
+                MinCount = 1;
+                MaxCount = 3;
+                ChancePerSpawnCycle = 50;
+                MinSpawnDelayMs = 60_000;
+                MaxSpawnDelayMs = 300_000;
+                MinDurationMs = 900_000;
+                MaxDurationMs = 1_800_000;
+                RarityWeights = new Dictionary<AdventureRarity, int>()
                 {
-                    continue;
-                }
+                    [AdventureRarity.COMMON] = 50,
+                    [AdventureRarity.UNCOMMON] = 30,
+                    [AdventureRarity.RARE] = 15,
+                    [AdventureRarity.EPIC] = 4,
+                    [AdventureRarity.LEGENDARY] = 1,
+                }.ToFrozenDictionary();
 
-                using var stream = File.OpenRead(buildplatesFile);
-                var buildplates = JsonSerializer.Deserialize(stream, AppJsonContext.Default.AdventureBuildplatesFile);
-                Debug.Assert(buildplates is not null);
-
-                _buildplatesByFolder[folder] = [.. buildplates.Buildplates
-                    .Where(buildplate => !string.IsNullOrWhiteSpace(buildplate.TemplateId))
-                    .Select(buildplate => buildplate with
-                    {
-                        TemplateId = Path.GetFileNameWithoutExtension(buildplate.TemplateId),
-                        Weight = int.Max(0, buildplate.Weight)
-                    })
-                    .Where(buildplate => buildplate.Weight > 0)];
+                return;
             }
+
+            using var stream = File.OpenRead(path);
+            var config = JsonSerializer.Deserialize(stream, AppJsonContext.Default.AdventureSpawnConfig)
+                ?? throw new StaticDataException($"Failed to deserialize '{ConfigFileName}'.");
+
+            MinCount = int.Max(0, config.MinCount);
+            MaxCount = int.Max(MinCount, config.MaxCount);
+            ChancePerSpawnCycle = int.Clamp(config.ChancePerSpawnCycle, 0, 100);
+            MinSpawnDelayMs = int.Max(0, config.MinSpawnDelayMs);
+            MaxSpawnDelayMs = int.Max(MinSpawnDelayMs, config.MaxSpawnDelayMs);
+            MinDurationMs = int.Max(1000, config.MinDurationMs);
+            MaxDurationMs = int.Max(MinDurationMs, config.MaxDurationMs);
+
+            var weights = ImmutableDictionary.CreateBuilder<AdventureRarity, int>();
+            if (config.RarityWeights is not null)
+            {
+                foreach (var (key, value) in config.RarityWeights)
+                {
+                    if (Enum.TryParse<AdventureRarity>(key, ignoreCase: true, out var rarity) && value > 0)
+                    {
+                        weights[rarity] = value;
+                    }
+                }
+            }
+
+            RarityWeights = weights.ToFrozenDictionary();
+        }
+        catch (StaticDataException)
+        {
+            throw;
         }
         catch (Exception exception)
         {
@@ -53,117 +80,23 @@ public sealed class AdventuresConfig
         }
     }
 
-    public bool CanSpawn => SpawnConfig.CrystalTypes.Length > 0 && SpawnConfig.MaxCount > 0;
-
-    public AdventureCrystalType? PickCrystalType(Random random)
-        => PickWeighted(SpawnConfig.CrystalTypes, item => int.Max(0, item.PickWeight), random);
-
-    public string? PickTemplateForFolder(string folder, Random random)
-    {
-        if (!_buildplatesByFolder.TryGetValue(folder, out var buildplates) || buildplates.Length == 0)
+    public static string GetDefaultMapIcon(AdventureRarity rarity)
+        => rarity switch
         {
-            return null;
-        }
-
-        return PickWeighted(buildplates, buildplate => buildplate.Weight, random)?.TemplateId;
-    }
-
-    public string? TryPickTemplateForCrystalItem(string itemName, Random random)
-    {
-        var normalizedName = itemName.StartsWith("minecraft:", StringComparison.OrdinalIgnoreCase)
-            ? itemName["minecraft:".Length..]
-            : itemName;
-
-        const string prefix = "adventure_crystal_";
-        if (!normalizedName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var folder = normalizedName[prefix.Length..];
-        return PickTemplateForFolder(folder, random);
-    }
-
-    private static AdventureSpawnConfig LoadSpawnConfig(string dir)
-    {
-        var spawnConfigFile = Path.Combine(dir, "adventures-spawn.json");
-        if (!File.Exists(spawnConfigFile))
-        {
-            return AdventureSpawnConfig.Disabled;
-        }
-
-        using var stream = File.OpenRead(spawnConfigFile);
-        var spawnConfig = JsonSerializer.Deserialize(stream, AppJsonContext.Default.AdventureSpawnConfig);
-        Debug.Assert(spawnConfig is not null);
-        return spawnConfig;
-    }
-
-    private static T? PickWeighted<T>(IReadOnlyList<T> items, Func<T, int> weightSelector, Random random)
-    {
-        var weightedItems = items
-            .Select(item => (Item: item, Weight: int.Max(0, weightSelector(item))))
-            .Where(item => item.Weight > 0)
-            .ToArray();
-        var totalWeight = weightedItems.Sum(item => item.Weight);
-        if (totalWeight <= 0)
-        {
-            return default;
-        }
-
-#pragma warning disable CA5394 // Do not use insecure randomness - idc
-        var roll = random.Next(0, totalWeight);
-#pragma warning restore CA5394 // Do not use insecure randomness
-        foreach (var (item, weight) in weightedItems)
-        {
-            roll -= weight;
-            if (roll < 0)
-            {
-                return item;
-            }
-        }
-
-        return weightedItems[^1].Item;
-    }
+            AdventureRarity.COMMON or AdventureRarity.UNCOMMON or AdventureRarity.OOBE => "genoa:adventure_generic_map",
+            AdventureRarity.RARE => "genoa:adventure_generic_map_b",
+            AdventureRarity.EPIC or AdventureRarity.LEGENDARY => "genoa:adventure_generic_map_c",
+            _ => "genoa:adventure_generic_map",
+        };
 
     public sealed record AdventureSpawnConfig(
         int MinCount,
         int MaxCount,
-        long MinSpawnDelayMs,
-        long MaxSpawnDelayMs,
-        long MinDurationMs,
-        long MaxDurationMs,
         int ChancePerSpawnCycle,
-        AdventureCrystalType[] CrystalTypes
-    )
-    {
-        public static AdventureSpawnConfig Disabled => new(0, 0, 0, 0, 0, 0, 0, []);
-    }
-
-    public sealed record AdventureCrystalType(
-        string Folder,
-        string Icon,
-        AdventureCrystalType.AdventureCrystalRarity Rarity,
-        int PickWeight
-    )
-    {
-        [JsonConverter(typeof(JsonStringEnumConverter<AdventureCrystalRarity>))]
-        public enum AdventureCrystalRarity
-        {
-            COMMON,
-            UNCOMMON,
-            RARE,
-            EPIC,
-            LEGENDARY,
-            OOBE,
-        }
-    }
-
-    internal sealed record AdventureBuildplatesFile(
-        AdventureBuildplate[] Buildplates
-    );
-
-    internal sealed record AdventureBuildplate(
-        string TemplateId,
-        int Weight
+        int MinSpawnDelayMs,
+        int MaxSpawnDelayMs,
+        int MinDurationMs,
+        int MaxDurationMs,
+        Dictionary<string, int>? RarityWeights
     );
 }

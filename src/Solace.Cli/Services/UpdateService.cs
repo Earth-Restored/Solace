@@ -437,7 +437,7 @@ internal static partial class UpdateService
                             Path.Combine(workingDirectory, "staticdata"),
                             installedManifest,
                             newManifest,
-                            onTotalKnown: total => syncTask.MaxValue = Math.Max(1, total),
+                            onTotalKnown: total => syncTask.MaxValue = int.Max(1, total),
                             onItemProcessed: () => syncTask.Increment(1));
 
                         syncTask.Value = syncTask.MaxValue;
@@ -606,7 +606,7 @@ internal static partial class UpdateService
 
         if (!hasKnownLength)
         {
-            progressTask.MaxValue = Math.Max(1, totalBytesRead);
+            progressTask.MaxValue = long.Max(1, totalBytesRead);
             progressTask.Value = progressTask.MaxValue;
         }
     }
@@ -682,7 +682,7 @@ internal static partial class UpdateService
         using var archive = ZipFile.OpenRead(archivePath);
         var totalBytes = archive.Entries.Sum(entry => entry.Length);
         var useBytes = totalBytes > 0;
-        progressTask.MaxValue = useBytes ? totalBytes : Math.Max(1, archive.Entries.Count);
+        progressTask.MaxValue = useBytes ? totalBytes : int.Max(1, archive.Entries.Count);
 
         foreach (var entry in archive.Entries)
         {

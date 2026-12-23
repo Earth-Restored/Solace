@@ -102,7 +102,7 @@ public static class PostgresDatabaseFacadeExtensions
             catch (Exception exception) when (attempt < MaxConnectRetries && IsTransientConnectException(exception))
             {
                 await Task.Delay(delay, cancellationToken);
-                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, maxDelay.Ticks));
+                delay = TimeSpan.FromTicks(long.Min(delay.Ticks * 2, maxDelay.Ticks));
             }
         }
     }

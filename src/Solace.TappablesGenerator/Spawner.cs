@@ -243,7 +243,19 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
             tappables.Add(tappable);
         }
 
-        var spawnedEncounters = _encounterGenerator.GenerateEncounters(tileX, tileY, currentTime, immediateSpawn);
+        var existingEncounterCount = 0;
+        if (_encounters.TryGetValue(tileKey, out var tileEncounters))
+        {
+            foreach (var existing in tileEncounters.Values)
+            {
+                if (existing.SpawnTime + existing.ValidFor > currentTime)
+                {
+                    existingEncounterCount++;
+                }
+            }
+        }
+
+        var spawnedEncounters = _encounterGenerator.GenerateEncounters(tileX, tileY, currentTime, immediateSpawn, existingEncounterCount);
         foreach (var encounter in spawnedEncounters)
         {
             _encounters.GetOrAdd(tileKey, static _ => [])[encounter.Id] = encounter;
