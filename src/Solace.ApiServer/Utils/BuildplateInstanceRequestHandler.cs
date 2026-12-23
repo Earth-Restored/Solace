@@ -386,7 +386,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                                 var inventoryType = instanceInfo.Type switch
                                 {
                                     BuildplateInstancesManager.InstanceType.BUILD => InventoryType.SYNCED,
-                                    BuildplateInstancesManager.InstanceType.ENCOUNTER => InventoryType.BACKPACK,
+                                    BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE => InventoryType.BACKPACK,
                                     _ => InventoryType.DISCARD,
                                 };
                                 var survival = instanceInfo.Type is not BuildplateInstancesManager.InstanceType.BUILD and not BuildplateInstancesManager.InstanceType.SHARED_BUILD;
@@ -921,7 +921,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             }
         }
 
-        if (instanceInfo.PlayerId is not null && instanceInfo.PlayerId == playerDisconnectedRequest.PlayerId)
+        var isAdventure = instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE;
+        if (!isAdventure && instanceInfo.PlayerId is not null && instanceInfo.PlayerId == playerDisconnectedRequest.PlayerId)
         {
             LogHostPlayerDisconnectedStoppingInstance(playerDisconnectedRequest.PlayerId, instanceId);
             _ = Task.Run(async () =>

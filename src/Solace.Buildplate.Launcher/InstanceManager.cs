@@ -32,6 +32,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         SHARED_BUILD,
         SHARED_PLAY,
         ENCOUNTER,
+        PLAYER_ADVENTURE,
     }
 
     [JsonConverter(typeof(JsonStringEnumConverter<BuildplateSource>))]
@@ -175,6 +176,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                             shutdownTime = null;
                             break;
                         case InstanceType.ENCOUNTER:
+                        case InstanceType.PLAYER_ADVENTURE:
                             survival = true;
                             saveEnabled = false;
                             inventoryType = InventoryType.BACKPACK;

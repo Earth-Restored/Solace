@@ -48,9 +48,9 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
             throw new ArgumentException($"{nameof(playerId)} cannot be null when {nameof(type)} is not {nameof(InstanceType.ENCOUNTER)}.");
         }
 
-        if (encounterId is not null && type is not InstanceType.ENCOUNTER)
+        if (encounterId is not null && type is not InstanceType.ENCOUNTER and not InstanceType.PLAYER_ADVENTURE)
         {
-            throw new ArgumentException($"{nameof(encounterId)} can only be set when {nameof(type)} is {nameof(InstanceType.ENCOUNTER)}.");
+            throw new ArgumentException($"{nameof(encounterId)} can only be set when {nameof(type)} is {nameof(InstanceType.ENCOUNTER)} or {nameof(InstanceType.PLAYER_ADVENTURE)}.");
 #pragma warning restore MA0015 // Specify the parameter name in ArgumentException
         }
 
@@ -134,6 +134,22 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         }
 
         return instanceId;
+    }
+
+    public InstanceInfo? FindInstanceByEncounterId(Guid encounterId)
+    {
+        lock (_instances)
+        {
+            foreach (var info in _instances.Values)
+            {
+                if (!info.ShuttingDown && info.EncounterId == encounterId)
+                {
+                    return info;
+                }
+            }
+
+            return null;
+        }
     }
 
     public InstanceInfo? GetInstanceInfo(Guid instanceId)
@@ -436,6 +452,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         SHARED_BUILD,
         SHARED_PLAY,
         ENCOUNTER,
+        PLAYER_ADVENTURE,
 #pragma warning restore CA1707 // Identifiers should not contain underscores
     }
 

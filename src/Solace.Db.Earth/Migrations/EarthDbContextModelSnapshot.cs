@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223195931_AddEncounterBuildplateAdventureFields";
+    public override string LastMigrationId => "20261223203407_AddPlayerActiveAdventures";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -540,6 +540,53 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("ProfileId", "ItemId", "InstanceId");
 
                 b.ToTable("NonStackableItems");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.PlayerActiveAdventureEF", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AdventureBuildplateId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("ChestOpened")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid>("CrystalItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ExpirationTime")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("IsDirty")
+                    .HasColumnType("boolean");
+
+                b.Property<double>("Lat")
+                    .HasColumnType("double precision");
+
+                b.Property<double>("Lon")
+                    .HasColumnType("double precision");
+
+                b.Property<Guid>("ProfileId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Rarity")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("SpawnTime")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("TileId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProfileId", "ExpirationTime");
+
+                b.ToTable("PlayerActiveAdventures");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.PlayerBuildplateEF", b =>
@@ -1339,6 +1386,17 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("Solace.Db.Earth.Models.ProfileEF", "Profile")
                     .WithMany("NonStackableItems")
+                    .HasForeignKey("ProfileId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Profile");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.PlayerActiveAdventureEF", b =>
+            {
+                b.HasOne("Solace.Db.Earth.Models.ProfileEF", "Profile")
+                    .WithMany()
                     .HasForeignKey("ProfileId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();

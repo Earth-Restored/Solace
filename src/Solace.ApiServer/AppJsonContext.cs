@@ -15,6 +15,10 @@ using Solace.ApiServer.Types.Workshop;
 namespace Solace.ApiServer;
 
 [JsonSourceGenerationOptions(WriteIndented = false, PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(ActiveLocation))]
+[JsonSerializable(typeof(ActiveLocation[]))]
+[JsonSerializable(typeof(AdventuresController.ActivateScrollRequest))]
+[JsonSerializable(typeof(AdventuresController.ScrollLimitErrorResponse))]
 [JsonSerializable(typeof(BoostActivationResult))]
 [JsonSerializable(typeof(Boosts))]
 [JsonSerializable(typeof(BuildplateInstance))]

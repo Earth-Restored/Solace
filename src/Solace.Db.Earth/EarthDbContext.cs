@@ -49,6 +49,8 @@ public sealed class EarthDbContext : DbContext
 
     public DbSet<RedeemedTappableEF> RedeemedTappables { get; set; }
 
+    public DbSet<PlayerActiveAdventureEF> PlayerActiveAdventures { get; set; }
+
     public DbSet<TokenEF> Tokens { get; set; }
 
     public DbSet<CraftingSlotsEF> CraftingSlots { get; set; }
@@ -387,6 +389,17 @@ public sealed class EarthDbContext : DbContext
         // redeemed tappables
         modelBuilder.Entity<RedeemedTappableEF>()
             .HasKey(x => new { x.ProfileId, x.TappableId, });
+
+        // player active adventures (crystals)
+        modelBuilder.Entity<PlayerActiveAdventureEF>(builder =>
+        {
+            builder.HasKey(x => x.Id);
+            builder.HasIndex(x => new { x.ProfileId, x.ExpirationTime });
+            builder.HasOne(x => x.Profile)
+                .WithMany()
+                .HasForeignKey(x => x.ProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // template buildplates
         modelBuilder.Entity<TemplateBuildplateEF>()
