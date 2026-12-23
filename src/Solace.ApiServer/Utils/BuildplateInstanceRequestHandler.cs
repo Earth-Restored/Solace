@@ -565,6 +565,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             return false;
         }
 
+        serverData = await PersonaMobSkinSnapshotter.SnapshotMissingSkinsAsync(serverData, accountId.Value, earthDb, cancellationToken);
+
         var preview = await _buildplateInstancesManager.GetBuildplatePreviewAsync(serverData, buildplateUnsafeForPreviewGenerator.Night, cancellationToken);
         if (preview is null)
         {
