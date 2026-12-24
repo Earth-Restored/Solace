@@ -417,7 +417,8 @@ public sealed class EarthDbContext : DbContext
             .HasValue<NewSeasonNotificationTokenEF>("new_season_notification")
             .HasValue<OOBESeasonChallengeSelectedTokenEF>("oobe_season_challenge_selected")
             .HasValue<ChallengeProgressTokenEF>("challenge_progress")
-            .HasValue<ChallengeCompleteTokenEF>("challenge_complete");
+            .HasValue<ChallengeCompleteTokenEF>("challenge_complete")
+            .HasValue<AdventureRewardTokenEF>("adventure_reward");
 
         modelBuilder.Entity<TokenEF>()
             .HasKey(e => new { e.ProfileId, e.TokenId, });

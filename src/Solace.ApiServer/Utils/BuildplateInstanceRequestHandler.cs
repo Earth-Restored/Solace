@@ -21,21 +21,27 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 {
     private readonly IDbContextFactory<EarthDbContext> _earthDbFactory;
     private readonly ObjectStoreClient _objectStoreClient;
+    private readonly StaticDataProvider _staticData;
     private readonly Catalog _catalog;
     private readonly BuildplateInstancesManager _buildplateInstancesManager;
+    private readonly AdventureSessionTracker _adventureSessionTracker;
     private readonly ChallengeService _challengeService;
+    private readonly bool _keepInventoryOnAdventureDeath;
 
     private readonly ILogger<BuildplateInstanceRequestHandler> _logger;
 
     private RequestHandler? _requestHandler;
 
-    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticData.StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, ChallengeService challengeService, ILogger<BuildplateInstanceRequestHandler> logger)
+    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, AdventureSessionTracker adventureSessionTracker, ChallengeService challengeService, IConfiguration configuration, ILogger<BuildplateInstanceRequestHandler> logger)
     {
         _earthDbFactory = earthDbFactory;
         _objectStoreClient = objectStoreClient;
+        _staticData = staticData;
         _catalog = staticData.Catalog;
         _buildplateInstancesManager = buildplateInstancesManager;
+        _adventureSessionTracker = adventureSessionTracker;
         _challengeService = challengeService;
+        _keepInventoryOnAdventureDeath = configuration.GetValue<bool>("KeepInventoryOnAdventureDeath", false);
         _logger = logger;
     }
 
@@ -368,6 +374,17 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                                 }
 
                                 return await HandleInventorySetHotbarAsync(instanceId, inventorySetHotbarMessage, cancellationToken) ? "" : (MessagePayload?)null;
+                            }
+                        case "adventureChestOpened":
+                            {
+                                var chestRequest = ReadRawRequest<AdventureChestOpenedRequest>(requestData, _logger);
+                                if (chestRequest is null)
+                                {
+                                    return null;
+                                }
+
+                                var chestResponse = await HandleAdventureChestOpenedAsync(chestRequest, request.Timestamp, cancellationToken);
+                                return chestResponse is not null ? Json.Serialize(chestResponse) : (MessagePayload?)null;
                             }
                         case "findPlayerInstance":
                             {
@@ -759,7 +776,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                 }
 
                 break;
-            case BuildplateInstancesManager.InstanceType.ENCOUNTER:
+            case BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE:
                 {
                     var hotbar = await earthDb.Hotbars
                         .AsTracking()
@@ -818,9 +835,14 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             BuildplateInstancesManager.InstanceType.PLAY => InventoryType.DISCARD,
             BuildplateInstancesManager.InstanceType.SHARED_BUILD => InventoryType.DISCARD,
             BuildplateInstancesManager.InstanceType.SHARED_PLAY => InventoryType.DISCARD,
-            BuildplateInstancesManager.InstanceType.ENCOUNTER => InventoryType.BACKPACK,
+            BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE => InventoryType.BACKPACK,
             _ => InventoryType.DISCARD,
         };
+
+        if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE)
+        {
+            _adventureSessionTracker.GetOrCreateLedger(instanceId, playerConnectedRequest.Uuid);
+        }
 
         var playerConnectedResponse = new PlayerConnectedResponse(
             true,
@@ -832,6 +854,108 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         return playerConnectedResponse;
     }
 
+    private sealed record AdventureChestOpenedRequest(
+        Guid InstanceId,
+        Guid BreakerPlayerId,
+        Guid[]? ParticipantPlayerIds,
+        AdventureRarity? ChestRarity
+    );
+
+    private sealed record AdventureChestOpenedResponse(
+        bool Accepted,
+        AdventureRarity ChestRarity,
+        Dictionary<Guid, AdventureChestPlayerReward> PlayerRewards
+    );
+
+    private sealed record AdventureChestPlayerReward(
+        int Xp,
+        int Rubies,
+        PlayerDisconnectedResponse.ChestRewardItem[] Items
+    );
+
+    private async Task<AdventureChestOpenedResponse?> HandleAdventureChestOpenedAsync(AdventureChestOpenedRequest request, DateTimeOffset timestamp, CancellationToken cancellationToken = default)
+    {
+        var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(request.InstanceId);
+        if (instanceInfo is null || instanceInfo.Type is not BuildplateInstancesManager.InstanceType.ENCOUNTER and not BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE)
+        {
+            return null;
+        }
+
+        var session = _adventureSessionTracker.GetOrCreateSession(request.InstanceId);
+        lock (session.Gate)
+        {
+            if (session.ChestOpened)
+            {
+                return new AdventureChestOpenedResponse(false, session.OpenedChestRarity ?? AdventureRarity.COMMON, []);
+            }
+
+            session.ChestOpened = true;
+        }
+
+        await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
+
+        var chestRarity = request.ChestRarity;
+        if (chestRarity is null)
+        {
+            var encounterBuildplate = await earthDb.EncounterBuildplates
+                .AsNoTracking()
+                .Where(encounter => encounter.Id == instanceInfo.BuildplateId)
+                .Select(encounter => new { encounter.ChestRarity, })
+                .FirstOrDefaultAsync(cancellationToken);
+            chestRarity = encounterBuildplate?.ChestRarity ?? AdventureRarity.COMMON;
+        }
+
+        lock (session.Gate)
+        {
+            session.OpenedChestRarity = chestRarity.Value;
+        }
+
+        if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE && instanceInfo.EncounterId is { } activeAdventureId)
+        {
+            await earthDb.PlayerActiveAdventures
+                .Where(activeAdventure => activeAdventure.Id == activeAdventureId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(activeAdventure => activeAdventure.IsDirty, true)
+                    .SetProperty(activeAdventure => activeAdventure.ChestOpened, true), cancellationToken);
+        }
+
+        var participants = request.ParticipantPlayerIds is { Length: > 0 }
+            ? request.ParticipantPlayerIds.Distinct().ToArray()
+            : [request.BreakerPlayerId];
+
+        var playerRewards = new Dictionary<Guid, AdventureChestPlayerReward>();
+        foreach (var playerId in participants)
+        {
+            var boosts = await earthDb.Boosts
+                .AsNoTracking()
+                .FirstOrDefaultAsync(boosts => boosts.Id == playerId, cancellationToken);
+
+            var xpBonus = 0;
+            if (boosts is not null)
+            {
+                foreach (var effect in Common.Utils.BoostUtils.GetActiveEffects(boosts, timestamp, _catalog))
+                {
+                    if (effect.Type is CICIBIEType.ADVENTURE_XP)
+                    {
+                        xpBonus += effect.Value;
+                    }
+                }
+            }
+
+            var staged = AdventureSessionTracker.RollChestLoot(chestRarity.Value, _staticData.AdventureLootTables, _catalog, xpBonus);
+            var ledger = _adventureSessionTracker.GetOrCreateLedger(request.InstanceId, playerId);
+            ledger.PendingChestRewards = staged;
+
+            playerRewards[playerId] = new AdventureChestPlayerReward(
+                staged.Xp,
+                staged.Rubies,
+                [.. staged.Items.Select(kv => new PlayerDisconnectedResponse.ChestRewardItem(kv.Key, kv.Value))]
+            );
+        }
+
+        return new AdventureChestOpenedResponse(true, chestRarity.Value, playerRewards);
+    }
+
     private async Task<PlayerDisconnectedResponse?> HandlePlayerDisconnectedAsync(Guid instanceId, PlayerDisconnectedRequest playerDisconnectedRequest, DateTimeOffset timestamp, CancellationToken cancellationToken = default)
     {
         var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(instanceId);
@@ -840,88 +964,165 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             return null;
         }
 
-        var usesBackpack = instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER;
-        if (usesBackpack)
+        var isAdventure = instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE;
+        var hasDied = playerDisconnectedRequest.HasDied;
+        AdventureSessionTracker.StagedChestRewards? pendingChestRewards = null;
+
+        if (isAdventure && _adventureSessionTracker.TryGetSession(instanceId, out var session) && session is not null && session.Players.TryRemove(playerDisconnectedRequest.PlayerId, out var ledger))
         {
-            await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
+            hasDied |= ledger.HasDied;
+            pendingChestRewards = ledger.PendingChestRewards;
+        }
 
-            var backpackContents = playerDisconnectedRequest.BackpackContents;
-            if (backpackContents is null)
-            {
-                LogExpectedBackpackContentsInPlayerDisconnectedRequest();
-                return null;
-            }
+        await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
 
-            var hotbar = await earthDb.Hotbars
+        List<PlayerDisconnectedResponse.RewardSummaryItem> rewardSummary = [];
+        Dictionary<Guid, int> collectedItems = [];
+        List<PlayerDisconnectedResponse.ChestRewardItem> chestRewardItems = [];
+        var wireChestRarity = AdventureSessionTracker.ChestRarityNone;
+        List<Guid> rewardedTokens = [];
+
+        if (isAdventure)
+        {
+            var results = new ResultsEF.Builder();
+            var keepLoot = !hasDied || _keepInventoryOnAdventureDeath;
+            const float maxHealth = 20.0f;
+
+            var profile = await earthDb.Profiles
                 .AsTracking()
-                .FirstAsync(hotbar => hotbar.Id == playerDisconnectedRequest.PlayerId, cancellationToken: cancellationToken);
+                .FirstOrDefaultAsync(profile => profile.Id == playerDisconnectedRequest.PlayerId, cancellationToken);
 
-            LinkedList<Guid> unlockedJournalItems = [];
-            var adventureRewards = new Rewards();
-            foreach (var item in backpackContents.Items)
+            profile?.Health = hasDied ? (int)maxHealth : (int)float.Round(float.Clamp(playerDisconnectedRequest.Health, 1.0f, maxHealth));
+
+            if (keepLoot)
             {
-                var catalogItem = _catalog.ItemsCatalog.GetItem(item.Id);
-                if (catalogItem is null)
+                var backpackContents = playerDisconnectedRequest.BackpackContents;
+                if (backpackContents is null)
                 {
-                    LogBackpackContentsContainedItemThatIsNotInItemCatalog();
-                    continue;
-                }
-
-                if (!catalogItem.Stackable && item.InstanceId is null)
-                {
-                    LogBackpackContentsContainedNonStackableItemWithoutInstanceId();
-                    continue;
-                }
-
-                if (catalogItem.Stackable)
-                {
-                    await InventoryUtils.AddStackableItemsAsync(earthDb, ResultsEF.Builder.Null, playerDisconnectedRequest.PlayerId, item.Id, item.Count, cancellationToken);
-                    adventureRewards.AddItem(item.Id, item.Count);
+                    LogExpectedBackpackContentsInPlayerDisconnectedRequest();
                 }
                 else
                 {
-                    Debug.Assert(item.InstanceId is not null);
+                    var hotbar = await earthDb.Hotbars
+                        .AsTracking()
+                        .FirstAsync(hotbar => hotbar.Id == playerDisconnectedRequest.PlayerId, cancellationToken: cancellationToken);
 
-                    await InventoryUtils.AddInstanceItemsAsync(earthDb, ResultsEF.Builder.Null, [new NonStackableItemInstanceEF(playerDisconnectedRequest.PlayerId, item.Id, item.InstanceId.Value, item.Wear)], cancellationToken);
-                    adventureRewards.AddItem(item.Id, 1);
-                }
-
-                if (await JournalUtils.AddCollectedItemAsync(earthDb, ResultsEF.Builder.Null, playerDisconnectedRequest.PlayerId, item.Id, timestamp, item.Count, cancellationToken) is 0)
-                {
-                    if (catalogItem.JournalEntry is not null)
+                    LinkedList<Guid> unlockedJournalItems = [];
+                    var adventureRewards = new Rewards();
+                    foreach (var item in backpackContents.Items)
                     {
-                        unlockedJournalItems.AddLast(item.Id);
+                        var catalogItem = _catalog.ItemsCatalog.GetItem(item.Id);
+                        if (catalogItem is null)
+                        {
+                            LogBackpackContentsContainedItemThatIsNotInItemCatalog();
+                            continue;
+                        }
+
+                        if (!catalogItem.Stackable && item.InstanceId is null)
+                        {
+                            LogBackpackContentsContainedNonStackableItemWithoutInstanceId();
+                            continue;
+                        }
+
+                        if (catalogItem.Stackable)
+                        {
+                            await InventoryUtils.AddStackableItemsAsync(earthDb, results, playerDisconnectedRequest.PlayerId, item.Id, item.Count, cancellationToken);
+                            adventureRewards.AddItem(item.Id, item.Count);
+                            collectedItems[item.Id] = collectedItems.GetValueOrDefault(item.Id) + item.Count;
+                        }
+                        else
+                        {
+                            Debug.Assert(item.InstanceId is not null);
+
+                            await InventoryUtils.AddInstanceItemsAsync(earthDb, results, [new NonStackableItemInstanceEF(playerDisconnectedRequest.PlayerId, item.Id, item.InstanceId.Value, item.Wear)], cancellationToken);
+                            adventureRewards.AddItem(item.Id, 1);
+                            collectedItems[item.Id] = collectedItems.GetValueOrDefault(item.Id) + 1;
+                        }
+
+                        if (await JournalUtils.AddCollectedItemAsync(earthDb, results, playerDisconnectedRequest.PlayerId, item.Id, timestamp, item.Count, cancellationToken) is 0)
+                        {
+                            if (catalogItem.JournalEntry is not null)
+                            {
+                                unlockedJournalItems.AddLast(item.Id);
+                            }
+                        }
                     }
+
+                    for (var index = 0; index < 7; index++)
+                    {
+                        var hotbarItem = backpackContents.Hotbar[index];
+                        if (hotbarItem is not null)
+                        {
+                            hotbar.Items[index] = new HotbarEF.Item(hotbarItem.Id, hotbarItem.Count, hotbarItem.InstanceId);
+                        }
+                    }
+
+                    await HotbarUtils.LimitToInventoryAsync(earthDb, playerDisconnectedRequest.PlayerId, hotbar, cancellationToken);
+
+                    await earthDb.SaveChangesAsync(cancellationToken);
+
+                    if (pendingChestRewards is not null)
+                    {
+                        var chestRewardsObj = pendingChestRewards.ToRewards();
+                        await chestRewardsObj.ToRedeemQueryAsync(earthDb, results, _objectStoreClient, playerDisconnectedRequest.PlayerId, timestamp, _staticData, _challengeService, cancellationToken: cancellationToken);
+                        wireChestRarity = AdventureSessionTracker.ToWireChestRarity(pendingChestRewards.ChestRarity);
+
+                        if (pendingChestRewards.Rubies > 0)
+                        {
+                            rewardSummary.Add(new PlayerDisconnectedResponse.RewardSummaryItem(0, pendingChestRewards.Rubies, Guid.Empty));
+                            adventureRewards.AddRubies(pendingChestRewards.Rubies);
+                        }
+
+                        if (pendingChestRewards.Xp > 0)
+                        {
+                            rewardSummary.Add(new PlayerDisconnectedResponse.RewardSummaryItem(1, pendingChestRewards.Xp, Guid.Empty));
+                            adventureRewards.AddExperiencePoints(pendingChestRewards.Xp);
+                        }
+
+                        foreach (var (itemId, count) in pendingChestRewards.Items)
+                        {
+                            rewardSummary.Add(new PlayerDisconnectedResponse.RewardSummaryItem(2, count, itemId));
+                            chestRewardItems.Add(new PlayerDisconnectedResponse.ChestRewardItem(itemId, count));
+                            adventureRewards.AddItem(itemId, count);
+                        }
+                    }
+
+                    await ActivityLogUtils.AddEntryAsync(earthDb, results, playerDisconnectedRequest.PlayerId, new AdventurePlayedEntryEF(playerDisconnectedRequest.PlayerId, timestamp, adventureRewards.ToDBRewardsModel()), cancellationToken);
+                    await _challengeService.TrackObjectiveProgressAsync(earthDb, playerDisconnectedRequest.PlayerId, ObjectiveTypeEF.AdventurePlayed, null, 1, null, results, cancellationToken);
+
+                    foreach (var itemId in unlockedJournalItems)
+                    {
+                        await TokenUtils.AddTokenAsync(earthDb, results, new JournalItemUnlockedTokenEF(playerDisconnectedRequest.PlayerId, itemId), cancellationToken);
+                    }
+
+                    if (unlockedJournalItems.Count > 0)
+                    {
+                        await _challengeService.TrackObjectiveProgressAsync(earthDb, playerDisconnectedRequest.PlayerId, ObjectiveTypeEF.JournalItemUnlocked, [.. unlockedJournalItems], results, cancellationToken);
+                    }
+
+                    var tokenId = await TokenUtils.AddTokenAsync(
+                        earthDb,
+                        results,
+                        new AdventureRewardTokenEF(playerDisconnectedRequest.PlayerId, instanceId, hasDied, (pendingChestRewards?.ToRewards() ?? new Rewards()).ToDBRewardsModel()),
+                        cancellationToken
+                    );
+                    rewardedTokens.Add(tokenId);
                 }
             }
-
-            for (var index = 0; index < 7; index++)
+            else
             {
-                var hotbarItem = backpackContents.Hotbar[index];
-                if (hotbarItem is not null)
-                {
-                    hotbar.Items[index] = new HotbarEF.Item(hotbarItem.Id, hotbarItem.Count, hotbarItem.InstanceId);
-                }
-            }
-
-            await HotbarUtils.LimitToInventoryAsync(earthDb, playerDisconnectedRequest.PlayerId, hotbar, cancellationToken);
-
-            await earthDb.SaveChangesAsync(cancellationToken);
-
-            await ActivityLogUtils.AddEntryAsync(earthDb, ResultsEF.Builder.Null, playerDisconnectedRequest.PlayerId, new AdventurePlayedEntryEF(playerDisconnectedRequest.PlayerId, timestamp, adventureRewards.ToDBRewardsModel()), cancellationToken);
-
-            foreach (var itemId in unlockedJournalItems)
-            {
-                await TokenUtils.AddTokenAsync(earthDb, ResultsEF.Builder.Null, new JournalItemUnlockedTokenEF(playerDisconnectedRequest.PlayerId, itemId), cancellationToken);
-            }
-
-            if (unlockedJournalItems.Count > 0)
-            {
-                await _challengeService.TrackObjectiveProgressAsync(earthDb, playerDisconnectedRequest.PlayerId, ObjectiveTypeEF.JournalItemUnlocked, [.. unlockedJournalItems], ResultsEF.Builder.Null, cancellationToken);
+                await earthDb.SaveChangesAsync(cancellationToken);
+                await ActivityLogUtils.AddEntryAsync(earthDb, results, playerDisconnectedRequest.PlayerId, new AdventurePlayedEntryEF(playerDisconnectedRequest.PlayerId, timestamp, new Rewards().ToDBRewardsModel()), cancellationToken);
+                var tokenId = await TokenUtils.AddTokenAsync(
+                    earthDb,
+                    results,
+                    new AdventureRewardTokenEF(playerDisconnectedRequest.PlayerId, instanceId, true, new Rewards().ToDBRewardsModel()),
+                    cancellationToken
+                );
+                rewardedTokens.Add(tokenId);
             }
         }
 
-        var isAdventure = instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE;
         if (!isAdventure && instanceInfo.PlayerId is not null && instanceInfo.PlayerId == playerDisconnectedRequest.PlayerId)
         {
             LogHostPlayerDisconnectedStoppingInstance(playerDisconnectedRequest.PlayerId, instanceId);
@@ -938,7 +1139,26 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             }, CancellationToken.None);
         }
 
-        return new PlayerDisconnectedResponse();
+        var versions = await earthDb.ProfileVersions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(versions => versions.Id == playerDisconnectedRequest.PlayerId, cancellationToken);
+
+        return new PlayerDisconnectedResponse(
+            BuildplatesStreamVersion: versions?.Buildplates,
+            ChallengesStreamVersion: versions?.Challenges,
+            ProfilesStreamVersion: versions?.Profile,
+            CraftingStreamVersion: versions?.Crafting,
+            InventoryStreamVersion: versions?.Inventory,
+            SmeltingStreamVersion: versions?.Smelting,
+            TokensStreamVersion: versions?.Tokens,
+            RewardSummary: rewardSummary.Count > 0 ? [.. rewardSummary] : null,
+            CollectedItems: collectedItems.Count > 0 ? collectedItems : null,
+            AdventureChestRewards: chestRewardItems.Count > 0 ? [.. chestRewardItems] : null,
+            AdventureChestRarity: wireChestRarity,
+            RewardedTokens: rewardedTokens.Count > 0 ? [.. rewardedTokens] : null,
+            BrokenBlocks: null,
+            HasDied: hasDied
+        );
     }
 
     private async Task<bool?> HandlePlayerDeadAsync(Guid instanceId, Guid playerId, DateTimeOffset currentTime, CancellationToken cancellationToken = default)
@@ -952,6 +1172,11 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         var respawn = instanceInfo.Type is BuildplateInstancesManager.InstanceType.BUILD or BuildplateInstancesManager.InstanceType.SHARED_BUILD;
         if (!respawn)
         {
+            if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE)
+            {
+                _adventureSessionTracker.MarkPlayerDead(instanceId, playerId);
+            }
+
             await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
             await ActivityLogUtils.AddEntryAsync(earthDb, ResultsEF.Builder.Null, playerId, new PlayerDiedEntryEF(playerId, currentTime), cancellationToken);
         }
@@ -979,7 +1204,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             BuildplateInstancesManager.InstanceType.PLAY => (false, true),
             BuildplateInstancesManager.InstanceType.SHARED_BUILD => (false, false),
             BuildplateInstancesManager.InstanceType.SHARED_PLAY => (false, true),
-            BuildplateInstancesManager.InstanceType.ENCOUNTER => (true, true),
+            BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE => (true, true),
             _ => (false, false),
         };
 

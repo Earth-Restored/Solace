@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223203407_AddPlayerActiveAdventures";
+    public override string LastMigrationId => "20261223205911_AddAdventureRewardToken";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1121,6 +1121,19 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.HasBaseType("Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF");
 
                 b.HasDiscriminator().HasValue("tappable_collected");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.AdventureRewardTokenEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.RewardedTokenEF");
+
+                b.Property<Guid>("InstanceId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("PlayerDied")
+                    .HasColumnType("boolean");
+
+                b.HasDiscriminator().HasValue("adventure_reward");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.LevelUpTokenEF", b =>

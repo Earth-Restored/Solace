@@ -136,11 +136,16 @@ internal sealed class TokensController : SolaceControllerBase
                 }
 
                 break;
+            case AdventureRewardTokenEF adventureReward:
+                properties["instanceId"] = adventureReward.InstanceId.ToString();
+                properties["playerDied"] = adventureReward.PlayerDied;
+                break;
         }
 
         var rewards = token switch
         {
             LevelUpTokenEF levelUp => Rewards.FromDBRewardsModel(levelUp.Rewards).SetLevel(levelUp.Level),
+            AdventureRewardTokenEF adventureReward => Rewards.FromDBRewardsModel(adventureReward.Rewards),
             _ => new Rewards(),
         };
 
@@ -153,6 +158,7 @@ internal sealed class TokensController : SolaceControllerBase
             OOBESeasonChallengeSelectedTokenEF => TokenLifetime.TRANSIENT,
             ChallengeProgressTokenEF => TokenLifetime.TRANSIENT,
             ChallengeCompleteTokenEF => TokenLifetime.PERSISTENT,
+            AdventureRewardTokenEF => TokenLifetime.PERSISTENT,
             _ => throw new InvalidDataException($"Unknown Token type '{token?.GetType()?.ToString() ?? null}'"),
         };
 

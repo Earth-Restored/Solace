@@ -4,5 +4,7 @@ namespace Solace.Buildplate.Connector.Model;
 
 public sealed record PlayerDisconnectedRequest(
      Guid PlayerId,
-     InventoryResponse? BackpackContents
+     InventoryResponse? BackpackContents,
+     float Health = 20.0f,
+     bool HasDied = false
 );

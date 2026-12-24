@@ -142,6 +142,7 @@ internal static partial class Program
         builder.Services.AddSingleton(sp => sp.GetRequiredService<StartupDependencies>().Secrets);
         builder.Services.AddSingleton<TappablesManager>();
         builder.Services.AddSingleton<BuildplateInstancesManager>();
+        builder.Services.AddSingleton<AdventureSessionTracker>();
         builder.Services.AddSingleton<BuildplateInstanceRequestHandler>();
         builder.Services.AddSingleton<SeasonService>();
         builder.Services.AddSingleton<ChallengeService>();
