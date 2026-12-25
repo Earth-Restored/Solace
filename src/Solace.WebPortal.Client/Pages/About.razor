@@ -39,7 +39,7 @@
                 @if (_serverInfo is not null)
                 {
                     <FluentBadge Size="BadgeSize.Large" Appearance="BadgeAppearance.Filled">
-                        Version @_serverInfo.Version.ToString(3)
+                        Version @_serverInfo.Version
                     </FluentBadge>
                 }
                 else
@@ -101,7 +101,7 @@
         }
         else if (!RendererInfo.IsInteractive)
         {
-            _serverInfo = new(Assembly.GetExecutingAssembly().GetName().Version!);
+            _serverInfo = ServerInfo.FromAssembly(Assembly.GetExecutingAssembly());
         }
         else
         {

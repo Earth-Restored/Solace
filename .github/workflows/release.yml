@@ -439,11 +439,15 @@ jobs:
 
       - name: Stage staticdata and WebPortal assets
         shell: pwsh
-        run: ./scripts/stage-android-assets.ps1
+        env:
+          RELEASE_SEMVER: ${{ needs.prepare.outputs.semver }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: ./scripts/stage-android-assets.ps1 -Version $env:RELEASE_SEMVER -InformationalVersion $env:RELEASE_TAG
 
       - name: Build Android APKs (arm64-v8a and x86_64)
         shell: bash
         env:
+          RELEASE_SEMVER: ${{ needs.prepare.outputs.semver }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           ANDROID_VERSION_CODE: ${{ needs.prepare.outputs.android_version_code }}
           ANDROID_DISPLAY_VERSION: ${{ needs.prepare.outputs.android_display_version }}
@@ -473,6 +477,8 @@ jobs:
             dotnet build src/Solace.Mobile.Android/Solace.Mobile.Android.csproj \
               -c Release \
               -p:AndroidTargetRid="$RID" \
+              -p:Version="$RELEASE_SEMVER" \
+              -p:InformationalVersion="$RELEASE_TAG" \
               -p:ApplicationVersion="$ANDROID_VERSION_CODE" \
               -p:ApplicationDisplayVersion="$ANDROID_DISPLAY_VERSION" \
               -p:EmbedAssembliesIntoApk=true \

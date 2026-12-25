@@ -15,5 +15,5 @@ public static partial class GetInfo
         Query _,
         CancellationToken cancellationToken
     )
-        => new(Assembly.GetExecutingAssembly().GetName().Version!);
+        => ServerInfo.FromAssembly(Assembly.GetExecutingAssembly());
 }

@@ -5,6 +5,11 @@
     AuthServer wwwroot, and public_suffix_list.dat into src/Solace.Mobile.Android/NativeDeps/assets/
     so Solace.Mobile.Android bundles them into the APK.
 #>
+param(
+    [string]$Version = "",
+    [string]$InformationalVersion = ""
+)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
@@ -32,7 +37,7 @@ Write-Host "==> Publishing Solace.WebPortal static web assets..."
 if (Test-Path $workDir) {
     Remove-Item -Recurse -Force $workDir
 }
-Invoke-Checked dotnet @(
+$publishArgs = @(
     "publish",
     (Join-Path $repoRoot "src/Solace.WebPortal/Solace.WebPortal.csproj"),
     "-c", "Release",
@@ -42,6 +47,13 @@ Invoke-Checked dotnet @(
     "--nologo",
     "-v:minimal"
 )
+if (-not [string]::IsNullOrWhiteSpace($Version)) {
+    $publishArgs += "/p:Version=$Version"
+}
+if (-not [string]::IsNullOrWhiteSpace($InformationalVersion)) {
+    $publishArgs += "/p:InformationalVersion=$InformationalVersion"
+}
+Invoke-Checked dotnet $publishArgs
 Invoke-Checked tar @("-czf", (Join-Path $assetsDir "webportal-wwwroot.tar.gz"), "-C", (Join-Path $workDir "wwwroot"), ".")
 Copy-Item (Join-Path $workDir "Solace.WebPortal.staticwebassets.endpoints.json") (Join-Path $assetsDir "Solace.WebPortal.staticwebassets.endpoints.json") -Force
 
