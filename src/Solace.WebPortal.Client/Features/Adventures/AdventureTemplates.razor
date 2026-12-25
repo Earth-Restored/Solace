@@ -1,0 +1,299 @@
+@page "/AdventureTemplates"
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@using Solace.WebPortal.Client.Features.Buildplates
+@using Solace.WebPortal.Client.Features.Common
+@using Solace.WebPortal.Common
+@using Solace.WebPortal.Common.Features.Adventures
+@using Solace.WebPortal.Common.Features.Buildplates
+@using Solace.WebPortal.Common.Features.Common
+@attribute [Authorize(Policy = Permissions.ViewBuildplates)]
+@implements IDisposable
+@rendermode InteractiveWebAssembly
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+@inject INotificationService NotificationService
+@inject ILogger<AdventureTemplates> Logger
+
+<PageTitle>Adventures - Solace</PageTitle>
+
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="margin: 16px 0;">
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Wrap="true" HorizontalGap="16px" VerticalGap="10px" Width="100%">
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px" Width="auto">
+            <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold">Adventures</FluentText>
+            <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Large">
+                @(_pagedView?.MatchingItems?.ToString() ?? "?")/@(_pagedView?.TotalItems?.ToString() ?? "?")
+            </FluentBadge>
+        </FluentStack>
+
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px" Wrap="true" Width="auto">
+            <SearchBar @bind-Value="_searchTerm" Placeholder="name or ID" Style="width: 260px;" QueryStringKey="q" OnSearch="SearchAsync" OnClear="ClearSearch" />
+            <FluentSelect TOption="AdventureRarityDto?" TValue="AdventureRarityDto?" Items="@RarityFilterOptions" OptionText="@(r => r is null ? "All Rarities" : r.Value.ToString().ToUpperInvariant())" Value="@_rarityFilter" ValueChanged="OnRarityFilterChanged" Style="width: 150px;" />
+        </FluentStack>
+
+        @if (HasPermission(Permissions.ManageBuildplates))
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@(() => NavigationManager.NavigateTo("/AdventureTemplates/Import"))">
+                Import Adventure(s)
+            </FluentButton>
+        }
+    </FluentStack>
+
+    <PagedDataView @ref="_pagedView" TData="List<AdventureViewModel>" DefaultPageSize="8" SearchQueryStringKey="q" PageQueryStringKey="p" Provider="FetchDataAsync" Context="data">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; width: 100%;">
+            @foreach (var adventure in data)
+            {
+                <div @key="adventure.Id" style="min-width: 0;">
+                    <FluentCard Style="@($"height: 100%; width: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; {(adventure.IsBusy ? "opacity: 0.6;" : "")}")">
+                        <BuildplatePreview BuildplateId="@adventure.Id" Type="BuildplatePreviewType.Adventure" BlocksPerMeter="@adventure.BlocksPerMeter" IsNight="@adventure.IsNight" />
+
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Style="padding: 10px 12px; flex: 1;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                            @if (!string.IsNullOrEmpty(adventure.ErrorMessage))
+                            {
+                                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                                    <ChildContent>@adventure.ErrorMessage</ChildContent>
+                                    <ActionsTemplate>
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Dismiss" aria-label="Dismiss" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => adventure.ErrorMessage = null)" />
+                                    </ActionsTemplate>
+                                </FluentMessageBar>
+                            }
+
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px" Width="100%">
+                                <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold" Truncate="true" Tooltip="@adventure.Name" Style="min-width: 0;">@adventure.Name</FluentText>
+                                @if (HasPermission(Permissions.ManageBuildplates))
+                                {
+                                    <FluentButton Id="@($"adv-actions-{adventure.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@adventure.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
+                                }
+                            </FluentStack>
+
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6px" VerticalGap="4px" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
+                                <FluentBadge Appearance="BadgeAppearance.Filled" Color="@GetRarityBadgeColor(adventure.Rarity)">@adventure.Rarity.ToString().ToUpperInvariant()</FluentBadge>
+                                @if (adventure.ChestRarity != adventure.Rarity)
+                                {
+                                    <FluentBadge Appearance="BadgeAppearance.Outline" Color="@GetRarityBadgeColor(adventure.ChestRarity)">Chest: @adventure.ChestRarity.ToString().ToUpperInvariant()</FluentBadge>
+                                }
+                                @if (adventure.HasLogic)
+                                {
+                                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative">Scripted</FluentBadge>
+                                }
+                                @if (adventure.IsNight)
+                                {
+                                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">Night</FluentBadge>
+                                }
+                            </FluentStack>
+
+                            <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 6px; width: 100%;">
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Size</FluentText>
+                                    <FluentText Size="TextSize.Size200">@(adventure.Size)x@(adventure.Size)</FluentText>
+                                </FluentStack>
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Offset</FluentText>
+                                    <FluentText Size="TextSize.Size200">@adventure.Offset</FluentText>
+                                </FluentStack>
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="3px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Tooltip="@WeightTooltip" Style="text-transform: uppercase; color: var(--colorNeutralForeground3); cursor: help;">Weight</FluentText>
+                                        <FluentIcon Value="@(new Icons.Regular.Size12.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" Tooltip="@WeightTooltip" Style="cursor: help;" />
+                                    </FluentStack>
+                                    <FluentText Size="TextSize.Size200">@adventure.Weight</FluentText>
+                                </FluentStack>
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Blocks/m</FluentText>
+                                    <FluentText Size="TextSize.Size200">@adventure.BlocksPerMeter</FluentText>
+                                </FluentStack>
+                            </div>
+                        </FluentStack>
+                    </FluentCard>
+                    @if (HasPermission(Permissions.ManageBuildplates))
+                    {
+                        <FluentMenu Trigger="@($"adv-actions-{adventure.Id}")">
+                            <FluentMenuList>
+                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Edit())" Disabled="@adventure.IsBusy" OnClick="@(() => RequestEditAsync(adventure))">
+                                    Edit
+                                </FluentMenuItem>
+                                <FluentDivider />
+                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1);" Disabled="@adventure.IsBusy" OnClick="@(() => RequestDeleteAsync(adventure))">
+                                    Delete
+                                </FluentMenuItem>
+                            </FluentMenuList>
+                        </FluentMenu>
+                    }
+                </div>
+            }
+        </div>
+    </PagedDataView>
+</FluentStack>
+
+@code {
+    private const string WeightTooltip = "Relative spawn chance compared to other adventures of the same rarity. Higher values spawn more often.";
+    private static readonly AdventureRarityDto?[] RarityFilterOptions = [null, .. Enum.GetValues<AdventureRarityDto>().Select(rarity => (AdventureRarityDto?)rarity)];
+
+    private PagedDataView<List<AdventureViewModel>>? _pagedView;
+    private ClaimsPrincipal? _user;
+    private string _searchTerm = string.Empty;
+    private AdventureRarityDto? _rarityFilter;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        await UpdateAuthenticationStateAsync(AuthenticationStateProvider.GetAuthenticationStateAsync());
+    }
+
+    private async void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        await UpdateAuthenticationStateAsync(task);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task UpdateAuthenticationStateAsync(Task<AuthenticationState> task)
+    {
+        var authState = await task;
+        _user = authState.User;
+    }
+
+    public void Dispose()
+        => AuthenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+
+    private bool HasPermission(string permission)
+        => _user?.HasPermission(permission) ?? false;
+
+    private async Task<PagedResult<List<AdventureViewModel>>?> FetchDataAsync(PagedSearchQuery query)
+    {
+        try
+        {
+            var rarityParam = _rarityFilter is { } rarity ? $"&rarity={rarity}" : string.Empty;
+            var uri = $"/api/adventures/templates?searchTerm={Uri.EscapeDataString(query.SearchTerm ?? string.Empty)}{rarityParam}&page={query.Page}&pageSize={query.PageSize}";
+            var response = await Http.GetFromJsonAsync<PagedSearchResult<List<AdventureTemplateDto>>>(uri);
+            if (response is null)
+            {
+                return null;
+            }
+
+            var items = response.Data.Select(dto => new AdventureViewModel(dto)).ToList();
+            return new PagedSearchResult<List<AdventureViewModel>>(items, response.TotalCount, response.MatchingCount);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load adventure templates");
+            return null;
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        if (_pagedView is not null)
+        {
+            await _pagedView.SearchAsync(_searchTerm);
+        }
+    }
+
+    private async Task ClearSearch()
+    {
+        _searchTerm = string.Empty;
+        await SearchAsync();
+    }
+
+    private async Task OnRarityFilterChanged(AdventureRarityDto? rarity)
+    {
+        _rarityFilter = rarity;
+        if (_pagedView is not null)
+        {
+            await _pagedView.ReloadCurrentPageAsync();
+        }
+    }
+
+    private async Task RequestEditAsync(AdventureViewModel adventure)
+    {
+        if (!HasPermission(Permissions.ManageBuildplates))
+        {
+            return;
+        }
+
+        var result = await DialogService.ShowDialogAsync<EditAdventureDialog>(options =>
+        {
+            options.Modal = true;
+            options.Parameters.Add(nameof(EditAdventureDialog.AdventureId), adventure.Id);
+            options.Parameters.Add(nameof(EditAdventureDialog.Name), adventure.Name);
+            options.Parameters.Add(nameof(EditAdventureDialog.Rarity), adventure.Rarity);
+            options.Parameters.Add(nameof(EditAdventureDialog.EncounterType), adventure.EncounterType);
+            options.Parameters.Add(nameof(EditAdventureDialog.ChestRarity), adventure.ChestRarity);
+            options.Parameters.Add(nameof(EditAdventureDialog.Weight), adventure.Weight);
+            options.Parameters.Add(nameof(EditAdventureDialog.BlocksPerMeter), adventure.BlocksPerMeter);
+            options.Parameters.Add(nameof(EditAdventureDialog.IsNight), adventure.IsNight);
+        });
+
+        if (!result.Cancelled && result.Value is UpdateAdventureCommand updated)
+        {
+            adventure.Name = updated.Name;
+            adventure.Rarity = updated.Rarity;
+            adventure.ChestRarity = updated.ChestRarity;
+            adventure.Weight = updated.Weight;
+            adventure.BlocksPerMeter = updated.BlocksPerMeter;
+            adventure.IsNight = updated.IsNight;
+            await NotificationService.ShowSuccessToastAsync("Adventure saved", lifetime: 3);
+        }
+    }
+
+    private async Task RequestDeleteAsync(AdventureViewModel adventure)
+    {
+        var result = await DialogService.ShowConfirmationAsync($"Delete adventure '{adventure.Name}'? This cannot be undone.");
+        if (result.Cancelled)
+        {
+            return;
+        }
+
+        adventure.IsDeleting = true;
+
+        try
+        {
+            var resp = await Http.DeleteAsync($"/api/adventures/templates/{adventure.Id}");
+            if (resp.IsSuccessStatusCode)
+            {
+                if (_pagedView is not null)
+                {
+                    await _pagedView.ReloadCurrentPageAsync();
+                }
+                await NotificationService.ShowSuccessToastAsync("Adventure deleted", lifetime: 3);
+            }
+            else
+            {
+                adventure.ErrorMessage = "Failed to delete adventure.";
+            }
+        }
+        finally
+        {
+            adventure.IsDeleting = false;
+        }
+    }
+
+    private static BadgeColor GetRarityBadgeColor(AdventureRarityDto rarity)
+        => rarity switch
+        {
+            AdventureRarityDto.Uncommon => BadgeColor.Success,
+            AdventureRarityDto.Rare => BadgeColor.Informative,
+            AdventureRarityDto.Epic => BadgeColor.Important,
+            AdventureRarityDto.Legendary => BadgeColor.Warning,
+            _ => BadgeColor.Subtle,
+        };
+
+    private sealed class AdventureViewModel(AdventureTemplateDto dto)
+    {
+        public Guid Id { get; } = dto.Id;
+        public string Name { get; set; } = dto.Name;
+        public AdventureRarityDto Rarity { get; set; } = dto.Rarity;
+        public AdventureEncounterTypeDto EncounterType { get; set; } = dto.EncounterType;
+        public AdventureRarityDto ChestRarity { get; set; } = dto.ChestRarity;
+        public int Weight { get; set; } = dto.Weight;
+        public int Size { get; } = dto.Size;
+        public int Offset { get; } = dto.Offset;
+        public int BlocksPerMeter { get; set; } = dto.BlocksPerMeter;
+        public bool IsNight { get; set; } = dto.IsNight;
+        public bool HasLogic { get; } = dto.HasLogic;
+        public bool IsDeleting { get; set; }
+        public bool IsBusy => IsDeleting;
+        public string? ErrorMessage { get; set; }
+    }
+}

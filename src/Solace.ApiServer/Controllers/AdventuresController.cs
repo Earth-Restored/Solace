@@ -115,7 +115,7 @@ internal sealed class AdventuresController : SolaceControllerBase
         }
 
         var request = await Request.Body.AsJsonAsync(AppJsonContext.Default.ActivateScrollRequest, cancellationToken);
-        if (request is null)
+        if (request?.Coordinate is null)
         {
             return TypedResults.BadRequest();
         }

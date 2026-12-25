@@ -17,13 +17,21 @@ internal static class ImporterExtensions
 {
     extension(Importer importer)
     {
-        public async Task<(byte[] Data, Vector3 BoundsMin, Vector3 BoundsMax)?> GenerateTemplateWebPortalPreviewAsync(Guid templateId, ApplicationDbContext appDbContext, ResourcePackManager resourcePackManager, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
+        public async Task<(byte[] Data, Vector3 BoundsMin, Vector3 BoundsMax)?> GenerateTemplateWebPortalPreviewAsync(Guid templateId, ApplicationDbContext appDbContext, ResourcePackManager resourcePackManager, bool isEncounter = false, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
         {
             progress?.Report(new ProgressReport(0.005, "Fetching template"));
 
-            var template = await importer.EarthDb.TemplateBuildplates
-                .AsNoTracking()
-                .FirstOrDefaultAsync(template => template.Id == templateId, cancellationToken);
+            var template = isEncounter
+                ? await importer.EarthDb.EncounterBuildplates
+                    .AsNoTracking()
+                    .Where(adventure => adventure.Id == templateId)
+                    .Select(adventure => new { adventure.ServerDataObjectId, adventure.Size, adventure.Offset, adventure.Night })
+                    .FirstOrDefaultAsync(cancellationToken)
+                : await importer.EarthDb.TemplateBuildplates
+                    .AsNoTracking()
+                    .Where(template => template.Id == templateId)
+                    .Select(template => new { template.ServerDataObjectId, template.Size, template.Offset, template.Night })
+                    .FirstOrDefaultAsync(cancellationToken);
 
             if (template is null)
             {

@@ -82,7 +82,7 @@
 
 @code {
     [Parameter, EditorRequired] public required Guid BuildplateId { get; set; }
-    [Parameter, EditorRequired] public required bool IsTemplate { get; set; }
+    [Parameter, EditorRequired] public required BuildplatePreviewType Type { get; set; }
     [Parameter] public Guid? PlayerId { get; set; }
     [Parameter] public int? BlocksPerMeter { get; set; }
     [Parameter] public bool? IsNight { get; set; }
@@ -290,7 +290,7 @@
         try
         {
             var forceRefresh = !getFromCache;
-            var url = $"/api/buildplates/{BuildplateId}/preview?isTemplate={IsTemplate}&forceRefresh={forceRefresh}";
+            var url = $"/api/buildplates/{BuildplateId}/preview?type={Type}&forceRefresh={forceRefresh}";
             if (PlayerId.HasValue)
             {
                 url += $"&playerId={PlayerId.Value}";

@@ -386,7 +386,7 @@ else
         {
             if (storeItem.ItemDataType is ItemDataType.Buildplate)
             {
-                <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@storeItem.Buildplate.BuildplateId" IsTemplate="true" />
+                <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@storeItem.Buildplate.BuildplateId" Type="Solace.WebPortal.Common.Features.Buildplates.BuildplatePreviewType.Template" />
                 return;
             }
 
