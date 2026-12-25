@@ -16,11 +16,11 @@
     <PackageVersion Include="BitcoderCZ.Buffers" Version="1.8.0" />
     <PackageVersion Include="BitcoderCZ.IO" Version="1.2.0" />
     <PackageVersion Include="BitcoderCZ.Maths" Version="1.2.0" />
-    <PackageVersion Include="BitcoderCZ.Minecraft.MeshGenerator" Version="1.9.4" />
+    <PackageVersion Include="BitcoderCZ.Minecraft.MeshGenerator" Version="1.9.5" />
     <PackageVersion Include="BitcoderCZ.Minecraft.MeshGenerator.Gltf" Version="1.4.4" />
     <PackageVersion Include="BitcoderCZ.Utils" Version="1.4.1" />
     <PackageVersion Include="Cyotek.Data.Nbt" Version="4.0.0" />
-    <PackageVersion Include="EarthRestored.MCEPatcher.Blazor" Version="1.8.0" />
+    <PackageVersion Include="EarthRestored.MCEPatcher.Blazor" Version="1.8.2" />
     <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
@@ -28,7 +28,7 @@
     <PackageVersion Include="hamarb123.Analyzers" Version="1.4.1" />
     <PackageVersion Include="Immediate.Apis" Version="6.6.0" />
     <PackageVersion Include="Immediate.Validations" Version="3.10.0" />
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.359" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.362" />
     <PackageVersion Include="MCeToJava" Version="1.7.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authorization" Version="11.0.1" />
@@ -60,7 +60,7 @@
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.1.0" />
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.1.0" />
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="5.1.0" />
-    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.26.0" />
     <PackageVersion Include="Nager.PublicSuffix" Version="3.8.0" />
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <PackageVersion Include="NetTopologySuite.Features" Version="2.2.0" />
@@ -86,9 +86,9 @@
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="Spectre.Console.Cli" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.26.0" />
     <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
-    <PackageVersion Include="TUnit" Version="1.95.9" />
+    <PackageVersion Include="TUnit" Version="1.95.10" />
     <PackageVersion Include="Xamarin.AndroidX.Lifecycle.Process" Version="2.11.0.1" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
