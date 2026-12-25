@@ -48,9 +48,9 @@ public static partial class GetAdventures
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
             var search = $"%{query.SearchTerm.Trim()}%";
-            dbQuery = dbQuery.Where(a =>
-                EF.Functions.ILike(a.Name, search) ||
-                EF.Functions.ILike(a.Id.ToString(), search));
+            dbQuery = dbQuery.Where(encounter =>
+                EF.Functions.ILike(encounter.Name, search) ||
+                EF.Functions.ILike(encounter.Id.ToString(), search));
         }
 
         var matchingCount = await dbQuery.CountAsync(cancellationToken);
