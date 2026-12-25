@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -325,7 +324,7 @@ public sealed class EarthDbContext : DbContext
             .HasColumnName("IsFinalSeasonChallenge");
 
         modelBuilder.Entity<RewardedActivityLogEntryEF>()
-            .OwnsOne(e => e.Rewards, ConfigureRewardsJson);
+            .ComplexProperty(e => e.Rewards, ConfigureRewardsJson);
 
         // boosts
         modelBuilder.Entity<BoostsEF>()
@@ -428,7 +427,7 @@ public sealed class EarthDbContext : DbContext
             .ValueGeneratedOnAdd();
 
         modelBuilder.Entity<RewardedTokenEF>()
-            .OwnsOne(e => e.Rewards, ConfigureRewardsJson);
+            .ComplexProperty(e => e.Rewards, ConfigureRewardsJson);
 
         modelBuilder.Entity<FTUESeasonsTokenEF>()
             .Property(e => e.SeasonId)
@@ -494,7 +493,7 @@ public sealed class EarthDbContext : DbContext
                 .HasForeignKey(c => c.SeasonId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            builder.OwnsOne(s => s.ExclusiveRewards, ConfigureRewardsJson);
+            builder.ComplexProperty(s => s.ExclusiveRewards, ConfigureRewardsJson);
         });
 
         // challenges
@@ -505,7 +504,7 @@ public sealed class EarthDbContext : DbContext
             builder.HasIndex(c => new { c.Type, c.IsEnabled });
             builder.HasIndex(c => new { c.Duration, c.IsEnabled });
 
-            builder.OwnsOne(c => c.Rewards, ConfigureRewardsJson);
+            builder.ComplexProperty(c => c.Rewards, ConfigureRewardsJson);
         });
 
         // player season progress
@@ -603,28 +602,18 @@ public sealed class EarthDbContext : DbContext
 #pragma warning restore CS8634 // The type cannot be used as type parameter in the generic type or method. Nullability of type argument doesn't match 'class' constraint.
     }
 
-    private static void ConfigureRewardsJson<
-        [DynamicallyAccessedMembers(
-            DynamicallyAccessedMemberTypes.PublicConstructors
-            | DynamicallyAccessedMemberTypes.NonPublicConstructors
-            | DynamicallyAccessedMemberTypes.PublicFields
-            | DynamicallyAccessedMemberTypes.NonPublicFields
-            | DynamicallyAccessedMemberTypes.PublicProperties
-            | DynamicallyAccessedMemberTypes.NonPublicProperties
-            | DynamicallyAccessedMemberTypes.Interfaces)]
-        TEntity>(OwnedNavigationBuilder<TEntity, Rewards> navigationBuilder)
-        where TEntity : class
+    private static void ConfigureRewardsJson(ComplexPropertyBuilder<Rewards> complexPropertyBuilder)
     {
-        navigationBuilder.ToJson();
+        complexPropertyBuilder.ToJson();
 
-        navigationBuilder.Property(rewards => rewards.Items)
+        complexPropertyBuilder.Property(rewards => rewards.Items)
             .HasConversion(
                 items => JsonSerializer.Serialize(items, DbJsonContext.Default.DictionaryGuidInt32),
                 json => JsonSerializer.Deserialize(json, DbJsonContext.Default.DictionaryGuidInt32) ?? new Dictionary<Guid, int>()
             )
             .Metadata.SetValueComparer(new DictionaryGuidIntValueComparer());
 
-        navigationBuilder.OwnsMany(rewards => rewards.Challenges);
+        complexPropertyBuilder.ComplexCollection(rewards => rewards.Challenges);
     }
 
     [Obsolete("Make sure to only call from the DeleteAll endpoint", false)]
