@@ -36,7 +36,7 @@ public sealed partial class SolaceIntegrationTests
         var entry = result![encounterId.ToString()] as JsonObject;
         await Assert.That(entry).IsNotNull();
         var state = (entry!["activeEncounterState"] ?? entry["ActiveEncounterState"])?.GetValue<string>();
-        await Assert.That(state).IsEqualTo("PRISTINE");
+        await Assert.That(state).IsEqualTo("Pristine");
     }
 
     [Test, NotInParallel(["adventures", "inventory"])]
