@@ -1,0 +1,8 @@
+{
+  "dotnetChannel": "11.0",
+  "zigVersion": "0.17.1",
+  "javaMajorVersion": 21,
+  "bellSoftArm32Version": "21.0.13.1+5",
+  "postgresVersion": "18.7",
+  "postgresClientMajorVersion": 18
+}

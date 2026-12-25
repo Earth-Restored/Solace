@@ -9,14 +9,26 @@ param(
     [string]$InformationalVersion = "",
     [string]$SourceUrl = "",
     [string]$DigestOutputDir = "",
-    [string]$DotnetChannel = "11.0",
-    [string]$ZigVersion = "0.17.1",
-    [int]$JavaMajorVersion = 21,
-    [string]$BellSoftArm32Version = "21.0.13.1+5",
-    [int]$PostgresClientMajorVersion = 18,
+    [string]$DotnetChannel = "",
+    [string]$ZigVersion = "",
+    [int]$JavaMajorVersion = 0,
+    [string]$BellSoftArm32Version = "",
+    [int]$PostgresClientMajorVersion = 0,
     [switch]$UseGhaCache,
     [switch]$SkipLoginCheck
 )
+
+$toolchainVersionsPath = Join-Path $PSScriptRoot "toolchain-versions.json"
+if (-not (Test-Path $toolchainVersionsPath)) {
+    Write-Error "Toolchain versions file not found: $toolchainVersionsPath"
+    exit 1
+}
+$toolchainVersions = Get-Content -Path $toolchainVersionsPath -Raw | ConvertFrom-Json
+if ([string]::IsNullOrWhiteSpace($DotnetChannel)) { $DotnetChannel = [string]$toolchainVersions.dotnetChannel }
+if ([string]::IsNullOrWhiteSpace($ZigVersion)) { $ZigVersion = [string]$toolchainVersions.zigVersion }
+if ($JavaMajorVersion -le 0) { $JavaMajorVersion = [int]$toolchainVersions.javaMajorVersion }
+if ([string]::IsNullOrWhiteSpace($BellSoftArm32Version)) { $BellSoftArm32Version = [string]$toolchainVersions.bellSoftArm32Version }
+if ($PostgresClientMajorVersion -le 0) { $PostgresClientMajorVersion = [int]$toolchainVersions.postgresClientMajorVersion }
 
 $InformationPreference = 'Continue'
 

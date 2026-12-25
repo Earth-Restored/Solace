@@ -48,6 +48,10 @@ jobs:
       should_upload_release: ${{ steps.meta.outputs.should_upload_release }}
       android_version_code: ${{ steps.meta.outputs.android_version_code }}
       android_display_version: ${{ steps.meta.outputs.android_display_version }}
+      dotnet_channel: ${{ steps.meta.outputs.dotnet_channel }}
+      zig_version: ${{ steps.meta.outputs.zig_version }}
+      java_major_version: ${{ steps.meta.outputs.java_major_version }}
+      bellsoft_arm32_key: ${{ steps.meta.outputs.bellsoft_arm32_key }}
     steps:
       - uses: actions/checkout@v7
 
@@ -129,6 +133,11 @@ jobs:
           IMAGES_MATRIX=$(jq -c '.' scripts/images.json)
           ARCHITECTURES_KEY=$(printf '%s' "$ARCHITECTURES" | tr ',' '-')
 
+          DOTNET_CHANNEL=$(jq -r '.dotnetChannel' scripts/toolchain-versions.json)
+          ZIG_VERSION=$(jq -r '.zigVersion' scripts/toolchain-versions.json)
+          JAVA_MAJOR_VERSION=$(jq -r '.javaMajorVersion' scripts/toolchain-versions.json)
+          BELLSOFT_ARM32_KEY=$(jq -r '.bellSoftArm32Version' scripts/toolchain-versions.json | tr '+' '_')
+
           {
             echo "tag=$TAG"
             echo "semver=$SEMVER"
@@ -141,6 +150,10 @@ jobs:
             echo "should_upload_release=$SHOULD_UPLOAD_RELEASE"
             echo "android_version_code=$ANDROID_VERSION_CODE"
             echo "android_display_version=$ANDROID_DISPLAY_VERSION"
+            echo "dotnet_channel=$DOTNET_CHANNEL"
+            echo "zig_version=$ZIG_VERSION"
+            echo "java_major_version=$JAVA_MAJOR_VERSION"
+            echo "bellsoft_arm32_key=$BELLSOFT_ARM32_KEY"
           } >> "$GITHUB_OUTPUT"
 
           echo "Release tag: $TAG (semver: $SEMVER, android: $ANDROID_DISPLAY_VERSION [$ANDROID_VERSION_CODE], channel: $CHANNEL, image tags: $IMAGE_TAGS, archs: $ARCHITECTURES)"
@@ -165,7 +178,7 @@ jobs:
         if: ${{ !matrix.service.aot && !matrix.service.requiresJava && !matrix.service.requiresPostgresClient }}
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "11.0.x"
+          dotnet-version: "${{ needs.prepare.outputs.dotnet_channel }}.x"
 
       - name: Set up QEMU
         if: ${{ contains(needs.prepare.outputs.architectures, 'arm') }}
@@ -186,14 +199,14 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/docker/zig
-          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.17.1
+          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.zig_version }}
 
       - name: Cache Java host archives
         if: ${{ matrix.service.requiresJava }}
         uses: actions/cache@v6
         with:
           path: .cache/docker/java
-          key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java21-jre-21.0.13.1_5-${{ needs.prepare.outputs.architectures_key }}
+          key: docker-host-java-${{ runner.os }}-${{ runner.arch }}-java${{ needs.prepare.outputs.java_major_version }}-jre-${{ needs.prepare.outputs.bellsoft_arm32_key }}-${{ needs.prepare.outputs.architectures_key }}
 
       - name: Build and push ${{ matrix.service.packageName }}
         shell: pwsh
@@ -271,7 +284,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "11.0.x"
+          dotnet-version: "${{ needs.prepare.outputs.dotnet_channel }}.x"
 
       - name: Install Native AOT prerequisites (Linux)
         if: runner.os == 'Linux'
@@ -286,20 +299,22 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/docker/zig
-          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-0.17.1
+          key: docker-host-zig-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.zig_version }}
 
-      - name: Install Zig 0.17.1 for Linux cross-compilation
+      - name: Install Zig ${{ needs.prepare.outputs.zig_version }} for Linux cross-compilation
         if: matrix.zig_target != ''
         shell: bash
+        env:
+          ZIG_VERSION: ${{ needs.prepare.outputs.zig_version }}
         run: |
           set -euo pipefail
           ZIG_ARCH=$(uname -m)
-          ZIG_FILE="zig-${ZIG_ARCH}-linux-0.17.1.tar.xz"
+          ZIG_FILE="zig-${ZIG_ARCH}-linux-${ZIG_VERSION}.tar.xz"
           ZIG_CACHE_PATH=".cache/docker/zig/${ZIG_FILE}"
           mkdir -p .cache/docker/zig
 
           if [ ! -s "$ZIG_CACHE_PATH" ]; then
-            curl -fsSL --retry 5 "https://ziglang.org/download/0.17.1/${ZIG_FILE}" -o "${ZIG_CACHE_PATH}.tmp"
+            curl -fsSL --retry 5 "https://ziglang.org/download/${ZIG_VERSION}/${ZIG_FILE}" -o "${ZIG_CACHE_PATH}.tmp"
             mv "${ZIG_CACHE_PATH}.tmp" "$ZIG_CACHE_PATH"
           fi
 
@@ -402,7 +417,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "11.0.x"
+          dotnet-version: "${{ needs.prepare.outputs.dotnet_channel }}.x"
 
       - name: Install Android workload and build dependencies
         shell: bash
@@ -491,7 +506,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "11.0.x"
+          dotnet-version: "${{ needs.prepare.outputs.dotnet_channel }}.x"
 
       - name: Install Aspire CLI
         shell: bash
@@ -501,20 +516,20 @@ jobs:
           echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
 
       - name: Download image digests
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: digest-*
           path: digests
           merge-multiple: true
 
       - name: Download CLI and migrator binaries
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: bin-*
           path: cli-bins
 
       - name: Download Android APKs
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: android-apks
           path: android-apks

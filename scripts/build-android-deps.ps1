@@ -4,7 +4,7 @@
     Cross-compiles native Android Bionic dependencies for Solace.Mobile.Android:
       - libandroid-shmem.so (SysV shared memory shim over ashmem/memfd)
       - libjava_launcher.so (W^X-compliant OpenJDK launcher via libjli.so)
-      - PostgreSQL 18.6 (libpostgres.so, libinitdb.so, libpg_isready.so,
+      - PostgreSQL (version from scripts/toolchain-versions.json; libpostgres.so, libinitdb.so, libpg_isready.so,
                          libpg_dump.so, libpg_restore.so, libpq.so,
                          plpgsql/snowball/conversion_procs, and postgres-share.tar.gz)
       - Bundled headless Android Bionic JRE 21 (jre21-<abi>.tar.gz + cacerts)
@@ -13,7 +13,7 @@
     ./scripts/build-android-deps.ps1 -Abis x86_64
 #>
 param(
-    [string]$PgVersion = "18.6",
+    [string]$PgVersion = "",
     [int]$AndroidApi = 29,
     [string[]]$Abis = @("x86_64", "arm64-v8a"),
     [int]$Jobs = [Environment]::ProcessorCount,
@@ -23,6 +23,15 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($PgVersion)) {
+    $toolchainVersionsPath = Join-Path $PSScriptRoot "toolchain-versions.json"
+    if (-not (Test-Path $toolchainVersionsPath)) {
+        throw "Toolchain versions file not found: $toolchainVersionsPath"
+    }
+    $toolchainVersions = Get-Content -Path $toolchainVersionsPath -Raw | ConvertFrom-Json
+    $PgVersion = [string]$toolchainVersions.postgresVersion
+}
 
 function Invoke-Checked {
     param(
