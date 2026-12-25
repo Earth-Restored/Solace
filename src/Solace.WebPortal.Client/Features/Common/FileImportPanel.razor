@@ -1,0 +1,322 @@
+@implements IDisposable
+@using System.Net.Http.Headers
+@using Microsoft.AspNetCore.Components.Forms
+@using Solace.WebPortal.Client.Utils
+@inject NavigationManager NavManager
+@inject HttpClient Http
+@inject AntiforgeryStateProvider Antiforgery
+@inject IDialogService DialogService
+
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 800px; margin: 16px auto;">
+    <div>
+        <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowLeft())" OnClick="GoBack">
+            @BackButtonText
+        </FluentButton>
+    </div>
+
+    <FluentCard Style="width: 100%; padding: 24px;">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+            <div>
+                <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold">@Title</FluentText>
+                <FluentText Size="TextSize.Size300" Style="color: var(--colorNeutralForeground3);">@Subtitle</FluentText>
+            </div>
+
+            <div class="drop-zone @(_isHovering ? "hovering" : "") @(_isImporting ? "disabled-zone" : "")" @ondragenter="@(() => { if (!_isImporting) _isHovering = true; })" @ondragleave="@(() => _isHovering = false)" @ondrop="@(() => _isHovering = false)">
+
+                @foreach (var batchId in _batchIds)
+                {
+                    <InputFile @key="batchId" OnChange="(e) => HandleFileSelection(e, batchId)" multiple accept="@AcceptAttribute" class="file-input" style="@(batchId == ActiveBatchId ? "" : "display: none;")" />
+                }
+
+                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalGap="8px" Class="drop-zone-content">
+                    <FluentIcon Value="@(new Icons.Regular.Size24.ArrowUpload())" Width="48px" Color="Color.Primary" />
+                    <FluentText><strong>Drag and drop</strong> your files here, or <strong>click to browse</strong></FluentText>
+                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">
+                        @AcceptedFormatsHint
+                    </FluentText>
+                </FluentStack>
+            </div>
+
+            @if (_selectedFiles.Count > 0)
+            {
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                    @foreach (var file in _selectedFiles)
+                    {
+                        <div class="file-item">
+                            <div class="file-header">
+                                <FluentText Weight="TextWeight.Semibold" Style="flex: 1; min-width: 0; word-break: break-all;">@file.File.Name</FluentText>
+                                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Width="auto" Style="flex-shrink: 0;">
+                                    @if (file.HasError && !_isImporting)
+                                    {
+                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" OnClick="@(() => RetryFile(file))">
+                                            Retry
+                                        </FluentButton>
+                                    }
+                                    <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Remove file" aria-label="Remove file" Disabled="@(file.IsComplete || file.IsUploading || _isImporting)" IconStart="@(new Icons.Regular.Size16.Dismiss())" OnClick="@(() => RemoveFile(file))" />
+                                </FluentStack>
+                            </div>
+
+                            @if (file.HasError)
+                            {
+                                <FluentText Size="TextSize.Size200" Color="Color.Error">@file.ErrorMessage</FluentText>
+                            }
+                            else if (file.IsComplete)
+                            {
+                                <FluentText Size="TextSize.Size200" Color="Color.Success">Import Complete</FluentText>
+                            }
+                            else if (file.IsProcessing)
+                            {
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px" Width="100%">
+                                    <FluentProgressBar Width="100%" />
+                                    <FluentText Size="TextSize.Size200" Color="Color.Primary">Processing on server...</FluentText>
+                                </FluentStack>
+                            }
+                            else if (file.IsUploading)
+                            {
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px" Width="100%">
+                                    <FluentProgressBar Min="0" Max="100" Value="@((int)file.ProgressPercentage)" Width="100%" />
+                                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Uploading: @(double.Round(file.ProgressPercentage))%</FluentText>
+                                </FluentStack>
+                            }
+                            else
+                            {
+                                <FluentText Size="TextSize.Size200" Color="Color.Info">Ready to Import</FluentText>
+                            }
+                        </div>
+                    }
+                </FluentStack>
+
+                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px" Width="100%">
+                    <FluentButton Appearance="ButtonAppearance.Primary" Style="flex: 1;" Loading="@_isImporting" Disabled="@(_isImporting || !_selectedFiles.Any(f => f.IsReady && !f.HasError && !f.IsComplete))" OnClick="ProcessImportsAsync">
+                        @(_isImporting ? "Importing..." : ImportButtonText)
+                    </FluentButton>
+
+                    @if (!_isImporting)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="GoBack">Cancel</FluentButton>
+                    }
+                </FluentStack>
+            }
+        </FluentStack>
+    </FluentCard>
+</FluentStack>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Subtitle { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string BackButtonText { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string BackUri { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string UploadEndpoint { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<string> AllowedExtensions { get; set; } = [];
+    [Parameter, EditorRequired] public string AcceptedFormatsHint { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string ImportButtonText { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string ItemNounPlural { get; set; } = string.Empty;
+    [Parameter] public long MaxFileSize { get; set; } = 1024 * 1024 * 25;
+
+    private bool _isHovering;
+    private bool _isImporting;
+    private readonly List<FileUploadState> _selectedFiles = [];
+    private readonly List<Guid> _batchIds = [Guid.NewGuid()];
+
+    private Guid ActiveBatchId => _batchIds[^1];
+    private string AcceptAttribute => string.Join(",", AllowedExtensions);
+
+    private sealed class FileUploadState
+    {
+        public IBrowserFile File { get; set; } = null!;
+        public long UploadedBytes { get; set; }
+        public double ProgressPercentage => File.Size == 0 ? 0 : ((double)UploadedBytes / File.Size) * 100;
+
+        public bool IsReady => !IsUploading && !IsComplete && !HasError;
+        public bool IsUploading { get; set; }
+        public bool IsProcessing { get; set; }
+        public bool IsComplete { get; set; }
+
+        public bool HasError { get; set; }
+        public string ErrorMessage { get; set; } = string.Empty;
+        public CancellationTokenSource Cts { get; set; } = new();
+
+        public void Reset()
+        {
+            HasError = false;
+            ErrorMessage = string.Empty;
+            UploadedBytes = 0;
+            IsUploading = false;
+            IsProcessing = false;
+            IsComplete = false;
+            Cts.Dispose();
+            Cts = new CancellationTokenSource();
+        }
+    }
+
+    private void GoBack()
+        => NavManager.NavigateTo(BackUri);
+
+    private void HandleFileSelection(InputFileChangeEventArgs args, Guid batchId)
+    {
+        if (_isImporting)
+        {
+            return;
+        }
+
+        var filesAdded = false;
+
+        foreach (var file in args.GetMultipleFiles(maximumFileCount: 50))
+        {
+            var extension = Path.GetExtension(file.Name);
+            if (!AllowedExtensions.Any(extension => extension.Equals(extension, StringComparison.OrdinalIgnoreCase)))
+            {
+                _selectedFiles.Add(new FileUploadState
+                {
+                    File = file,
+                    HasError = true,
+                    ErrorMessage = $"Invalid format. Requires {string.Join(" or ", AllowedExtensions)}"
+                });
+
+                filesAdded = true;
+                continue;
+            }
+
+            if (!_selectedFiles.Any(selectedFile => selectedFile.File.Name == file.Name))
+            {
+                _selectedFiles.Add(new FileUploadState
+                {
+                    File = file,
+                });
+                filesAdded = true;
+            }
+        }
+
+        if (filesAdded && batchId == ActiveBatchId)
+        {
+            _batchIds.Add(Guid.NewGuid());
+        }
+    }
+
+    private void RemoveFile(FileUploadState fileState)
+    {
+        if (!fileState.IsComplete && !fileState.HasError)
+        {
+            fileState.Cts.Cancel();
+        }
+
+        fileState.Cts.Dispose();
+        _selectedFiles.Remove(fileState);
+    }
+
+    private static void RetryFile(FileUploadState fileState)
+        => fileState.Reset();
+
+    private async Task ProcessImportsAsync()
+    {
+        if (_isImporting)
+        {
+            return;
+        }
+
+        var filesToImport = _selectedFiles.Where(selectedFile => selectedFile.IsReady).ToList();
+        if (filesToImport.Count is 0)
+        {
+            return;
+        }
+
+        _isImporting = true;
+
+        var successCount = 0;
+
+        foreach (var fileState in filesToImport)
+        {
+            fileState.IsUploading = true;
+
+            try
+            {
+                using var content = new MultipartFormDataContent();
+
+                var antiforgeryToken = Antiforgery.GetAntiforgeryToken();
+                if (antiforgeryToken is not null)
+                {
+                    content.Headers.Add("RequestVerificationToken", antiforgeryToken.Value);
+                }
+
+                var progressStream = new ProgressReportingStream(
+                    fileState.File.OpenReadStream(MaxFileSize, fileState.Cts.Token),
+                    bytesRead =>
+                    {
+                        fileState.UploadedBytes = bytesRead;
+                        if (fileState.UploadedBytes >= fileState.File.Size)
+                        {
+                            fileState.IsUploading = false;
+                            fileState.IsProcessing = true;
+                        }
+
+                        InvokeAsync(StateHasChanged);
+                    }
+                );
+
+                using var streamContent = new StreamContent(progressStream);
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrEmpty(fileState.File.ContentType) ? "application/octet-stream" : fileState.File.ContentType);
+
+                content.Add(streamContent, "File", fileState.File.Name);
+
+                using var response = await Http.PostAsync(UploadEndpoint, content, fileState.Cts.Token);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    fileState.IsComplete = true;
+                    successCount++;
+                }
+                else
+                {
+                    var errorString = await response.Content.ReadAsStringAsync(fileState.Cts.Token);
+                    fileState.HasError = true;
+                    fileState.ErrorMessage = string.IsNullOrWhiteSpace(errorString)
+                        ? $"HTTP {response.StatusCode}."
+                        : errorString;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                fileState.HasError = true;
+                fileState.ErrorMessage = "Upload cancelled.";
+            }
+            catch (Exception exception)
+            {
+                fileState.HasError = true;
+                fileState.ErrorMessage = $"Failed: {exception.Message}";
+            }
+            finally
+            {
+                fileState.IsUploading = false;
+                fileState.IsProcessing = false;
+            }
+        }
+
+        var totalAttempted = filesToImport.Count;
+        _isImporting = false;
+
+        if (successCount == totalAttempted)
+        {
+            await DialogService.ShowSuccessAsync(
+                message: $"Successfully imported {successCount} {ItemNounPlural}.",
+                title: "Import Complete",
+                button: BackButtonText);
+            NavManager.NavigateTo(BackUri);
+        }
+        else
+        {
+            await DialogService.ShowWarningAsync(
+                message: $"Finished. {successCount} succeeded, {totalAttempted - successCount} failed.",
+                title: "Finished with Errors",
+                button: "Close");
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var file in _selectedFiles)
+        {
+            file.Cts.Cancel();
+            file.Cts.Dispose();
+        }
+    }
+}

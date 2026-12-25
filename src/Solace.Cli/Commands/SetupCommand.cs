@@ -691,7 +691,7 @@ internal static class SetupCommand
                 !entry.FullName.EndsWith('\\'))
             .ToList();
 
-        progressTask.MaxValue = Math.Max(1, assetEntries.Count);
+        progressTask.MaxValue = int.Max(1, assetEntries.Count);
 
         foreach (var entry in assetEntries)
         {

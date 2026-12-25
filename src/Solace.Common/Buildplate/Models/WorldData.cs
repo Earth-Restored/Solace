@@ -15,14 +15,21 @@ public sealed partial record class WorldData(
     byte[] ServerData,
     int Size,
     int Offset,
-    bool Night
+    bool Night,
+    string? Name = null,
+    int? RequiredLevel = null,
+    AdventureMetadata? Adventure = null,
+    string? AdventureLogicJson = null
 )
 {
     public const string MetadataFileName = "buildplate_metadata.json";
+    public const string AdventureLogicFileName = "adventure_logic.json";
 
     public static async Task<WorldData?> LoadFromZipAsync(Stream stream, ILogger logger, CancellationToken cancellationToken = default)
     {
         Dictionary<string, byte[]> worldFileContents = [with(StringComparer.Ordinal)];
+
+        var parts = new Range[3];
 
         try
         {
@@ -37,12 +44,9 @@ public sealed partial record class WorldData(
 
                     var entryPath = entry.FullName.AsSpan().Trim(['/', '\\']);
 
-                    if (entryPath is not MetadataFileName)
+                    if (entryPath is not MetadataFileName and not AdventureLogicFileName)
                     {
-                        // must be allocated here because of await
-#pragma warning disable CA2014 // Do not use stackalloc in loops
-                        Span<Range> parts = stackalloc Range[3];
-#pragma warning restore CA2014 // Do not use stackalloc in loops
+                        parts.AsSpan().Clear();
                         var partCount = entryPath.SplitAny(parts, ['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
 
                         if (partCount != 2)
@@ -61,12 +65,13 @@ public sealed partial record class WorldData(
                         }
                     }
 
+                    var normalizedPath = entryPath.ToString();
                     using (var entryStream = await entry.OpenAsync(cancellationToken))
                     using (var ms = new MemoryStream())
                     {
                         await entryStream.CopyToAsync(ms, cancellationToken);
 
-                        worldFileContents[entry.FullName] = ms.ToArray();
+                        worldFileContents[normalizedPath] = ms.ToArray();
                     }
                 }
             }
@@ -119,11 +124,18 @@ public sealed partial record class WorldData(
             ? Encoding.UTF8.GetString(buildplateMetadataFileData)
             : null;
 
-        return WorldData.Load(serverData, buildplateMetadataString, logger);
+        var adventureLogicFileData = worldFileContents.GetValueOrDefault(AdventureLogicFileName);
+        var adventureLogicJson = adventureLogicFileData is not null
+            ? Encoding.UTF8.GetString(adventureLogicFileData)
+            : null;
 
+        return WorldData.Load(serverData, buildplateMetadataString, adventureLogicJson, logger);
     }
 
     public static WorldData? Load(byte[] serverData, string? buildplateMetadataString, ILogger logger)
+        => Load(serverData, buildplateMetadataString, null, logger);
+
+    public static WorldData? Load(byte[] serverData, string? buildplateMetadataString, string? adventureLogicJson, ILogger logger)
     {
         var metadata = LoadMetadata(buildplateMetadataString, logger);
         if (metadata is null)
@@ -131,14 +143,26 @@ public sealed partial record class WorldData(
             return null;
         }
 
-        return new WorldData(serverData, metadata.Size, metadata.Offset, metadata.Night);
+        return new WorldData(
+            serverData,
+            metadata.Size,
+            metadata.Offset,
+            metadata.Night,
+            metadata.Name,
+            metadata.RequiredLevel,
+            metadata.Adventure,
+            adventureLogicJson
+        );
     }
 
-    public static BuildplateMetadataV1? LoadMetadata(string? metadataJson, ILogger logger)
+    public static BuildplateMetadataV2? LoadMetadata(string? metadataJson, ILogger logger)
     {
         int size;
         int offset;
         bool night;
+        string? name = null;
+        int? requiredLevel = null;
+        AdventureMetadata? adventure = null;
 
         try
         {
@@ -177,6 +201,25 @@ public sealed partial record class WorldData(
                         }
 
                         break;
+                    case 2:
+                        {
+                            var buildplateMetadata = JsonSerializer.Deserialize(metadataJson, AppJsonContext.Default.BuildplateMetadataV2);
+
+                            if (buildplateMetadata is null)
+                            {
+                                LogInvalidBuildplateMetadata(logger);
+                                return null;
+                            }
+
+                            size = buildplateMetadata.Size;
+                            offset = buildplateMetadata.Offset;
+                            night = buildplateMetadata.Night;
+                            name = buildplateMetadata.Name;
+                            requiredLevel = buildplateMetadata.RequiredLevel;
+                            adventure = buildplateMetadata.Adventure;
+                        }
+
+                        break;
                     default:
                         {
                             LogUnsupportedBuildplateMetadataVersion(logger, buildplateMetadataVersion.Version);
@@ -191,21 +234,24 @@ public sealed partial record class WorldData(
             return null;
         }
 
-        if (size is not 8 and not 16 and not 32)
+        if (size is not 4 and not 8 and not 16 and not 32)
         {
             LogInvalidBuildplateSite(logger, size);
             return null;
         }
 
-        return new BuildplateMetadataV1(size, offset, night);
+        return new BuildplateMetadataV2(size, offset, night, name, requiredLevel, adventure);
     }
 
     public static void WriteMetadata(Stream stream, BuildplateMetadataV1 data)
+        => WriteMetadata(stream, new BuildplateMetadataV2(data.Size, data.Offset, data.Night));
+
+    public static void WriteMetadata(Stream stream, BuildplateMetadataV2 data)
     {
-        var versionData = new BuildplateMetadataVersion(1);
+        var versionData = new BuildplateMetadataVersion(2);
 
         if (JsonSerializer.SerializeToNode(versionData, AppJsonContext.Default.BuildplateMetadataVersion) is not JsonObject versionNode ||
-            JsonSerializer.SerializeToNode(data, AppJsonContext.Default.BuildplateMetadataV1) is not JsonObject v1Node)
+            JsonSerializer.SerializeToNode(data, AppJsonContext.Default.BuildplateMetadataV2) is not JsonObject v2Node)
         {
             throw new InvalidOperationException("Failed to serialize metadata records to JsonNodes.");
         }
@@ -217,7 +263,7 @@ public sealed partial record class WorldData(
             combinedObject.Add(property.Key, property.Value?.DeepClone());
         }
 
-        foreach (var property in v1Node)
+        foreach (var property in v2Node)
         {
             combinedObject.Add(property.Key, property.Value?.DeepClone());
         }
@@ -250,7 +296,7 @@ public sealed partial record class WorldData(
         [LoggerMessage(Level = LogLevel.Error, Message = "Could not read buildplate metadata file")]
         internal static partial void LogBuildplateMetadataReadError(ILogger logger, Exception exception);
 
-        [LoggerMessage(Level = LogLevel.Error, Message = "Invalid buildplate size {Size}, must be on of: 8, 16, 32")]
+        [LoggerMessage(Level = LogLevel.Error, Message = "Invalid buildplate size {Size}, must be on of: 4, 8, 16, 32")]
         internal static partial void LogInvalidBuildplateSite(ILogger logger, int Size);
     }
 }

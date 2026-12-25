@@ -5,5 +5,7 @@ import org.jetbrains.annotations.Nullable;
 
 public record PlayerDisconnectedRequest(
 		@NotNull String playerId,
-		@Nullable InventoryResponse backpackContents) {
+		@Nullable InventoryResponse backpackContents,
+		float health,
+		boolean hasDied) {
 }

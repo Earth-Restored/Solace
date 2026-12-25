@@ -7,6 +7,7 @@ using Solace.ApiServer.Services;
 using Solace.ApiServer.Types.Common;
 using Solace.ApiServer.Types.Tappables;
 using Solace.ApiServer.Utils;
+using Solace.Buildplate.Model;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
@@ -23,14 +24,16 @@ namespace Solace.ApiServer.Controllers;
 internal sealed class TappablesController : SolaceControllerBase
 {
     private readonly TappablesManager _tappablesManager;
+    private readonly BuildplateInstancesManager _buildplateInstancesManager;
     private readonly EarthDbContext _earthDb;
     private readonly ObjectStoreClient _objectStore;
     private readonly StaticDataProvider _staticData;
     private readonly ChallengeService _challengeService;
 
-    public TappablesController(TappablesManager tappablesManager, EarthDbContext earthDb, ObjectStoreClient objectStore, StaticDataProvider staticData, ChallengeService challengeService)
+    public TappablesController(TappablesManager tappablesManager, BuildplateInstancesManager buildplateInstancesManager, EarthDbContext earthDb, ObjectStoreClient objectStore, StaticDataProvider staticData, ChallengeService challengeService)
     {
         _tappablesManager = tappablesManager;
+        _buildplateInstancesManager = buildplateInstancesManager;
         _earthDb = earthDb;
         _objectStore = objectStore;
         _staticData = staticData;
@@ -96,8 +99,7 @@ internal sealed class TappablesController : SolaceControllerBase
                 new ActiveLocationMetadata(Guid.NewGuid(), Rarity.FromEncounter(encounter.Rarity)),
                 null,
                 new ActiveLocationEncounterMetadata(
-                    ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_4X4_PEACEFUL,    // TODO
-                                                                                          //UUID.randomUUID().toString(),    // TODO: what is this field for and does it matter what we put here?
+                    ParseEncounterType(encounter.EncounterType),
                     encounter.Id,
                     encounter.EncounterBuildplateId,
                     ActiveLocationEncounterMetadata.AnchorStateE.OFF,
@@ -253,18 +255,38 @@ internal sealed class TappablesController : SolaceControllerBase
             }
         }
 
-        // TODO
-
         var encounterStates = new Dictionary<Guid, EncounterState>();
-#pragma warning disable IDE0059 // Unnecessary assignment of a value
-        foreach (var (encounterId, tileId) in requestedIds)
+        foreach (var (encounterIdStr, _) in requestedIds)
         {
-            encounterStates[Guid.Parse(encounterId)] = new EncounterState(EncounterState.ActiveEncounterStateE.PRISTINE);
+            var encounterId = Guid.Parse(encounterIdStr);
+            encounterStates[encounterId] = new EncounterState(
+                _buildplateInstancesManager.IsEncounterDirty(encounterId)
+                    ? EncounterState.ActiveEncounterStateE.DIRTY
+                    : EncounterState.ActiveEncounterStateE.PRISTINE
+            );
         }
-#pragma warning restore IDE0059 // Unnecessary assignment of a value
 
         return TypedResults.Ok(new EarthApiResponse<Dictionary<Guid, EncounterState>>(encounterStates));
     }
+
+    private static ActiveLocationEncounterMetadata.EncounterTypeE ParseEncounterType(AdventureEncounterType encounterType)
+        => encounterType switch
+        {
+            AdventureEncounterType.NONE => ActiveLocationEncounterMetadata.EncounterTypeE.NONE,
+            AdventureEncounterType.SHORT_4X4_PEACEFUL => ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_4X4_PEACEFUL,
+            AdventureEncounterType.SHORT_4X4_HOSTILE => ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_4X4_HOSTILE,
+            AdventureEncounterType.SHORT_8X8_PEACEFUL => ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_8X8_PEACEFUL,
+            AdventureEncounterType.SHORT_8X8_HOSTILE => ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_8X8_HOSTILE,
+            AdventureEncounterType.SHORT_16X16_PEACEFUL => ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_16X16_PEACEFUL,
+            AdventureEncounterType.SHORT_16X16_HOSTILE => ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_16X16_HOSTILE,
+            AdventureEncounterType.TALL_4X4_PEACEFUL => ActiveLocationEncounterMetadata.EncounterTypeE.TALL_4X4_PEACEFUL,
+            AdventureEncounterType.TALL_4X4_HOSTILE => ActiveLocationEncounterMetadata.EncounterTypeE.TALL_4X4_HOSTILE,
+            AdventureEncounterType.TALL_8X8_PEACEFUL => ActiveLocationEncounterMetadata.EncounterTypeE.TALL_8X8_PEACEFUL,
+            AdventureEncounterType.TALL_8X8_HOSTILE => ActiveLocationEncounterMetadata.EncounterTypeE.TALL_8X8_HOSTILE,
+            AdventureEncounterType.TALL_16X16_PEACEFUL => ActiveLocationEncounterMetadata.EncounterTypeE.TALL_16X16_PEACEFUL,
+            AdventureEncounterType.TALL_16X16_HOSTILE => ActiveLocationEncounterMetadata.EncounterTypeE.TALL_16X16_HOSTILE,
+            _ => ActiveLocationEncounterMetadata.EncounterTypeE.SHORT_8X8_HOSTILE,
+        };
 
     internal sealed record TappableRequest(
         Guid Id,

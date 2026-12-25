@@ -61,7 +61,7 @@ else
                 {
                     <div @key="@buildplate.Id" style="min-width: 0;">
                         <FluentCard Class="@(buildplate.IsBusy ? "bp-card bp-card-busy" : "bp-card")" Style="padding: 0; overflow: hidden;">
-                            <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@buildplate.Id" IsTemplate="false" PlayerId="@AccountId" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
+                            <Solace.WebPortal.Client.Features.Buildplates.BuildplatePreview BuildplateId="@buildplate.Id" Type="Solace.WebPortal.Common.Features.Buildplates.BuildplatePreviewType.Player" PlayerId="@AccountId" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
 
                             <div class="bp-card-body">
                                 @if (!string.IsNullOrEmpty(buildplate.ErrorMessage))
@@ -76,39 +76,28 @@ else
                                     </FluentMessageBar>
                                 }
 
-                                <div class="bp-name-block">
-                                    <div class="bp-card-top-row">
-                                        <div class="bp-badges">
-                                            @if (buildplate.RequiredLevel is { } requiredLevel)
-                                            {
-                                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">
-                                                    Level @requiredLevel
-                                                </FluentBadge>
-                                            }
-                                            @if (buildplate.Locked)
-                                            {
-                                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">
-                                                    Locked
-                                                </FluentBadge>
-                                            }
-                                            @if (buildplate.RequiredLevel is null && !buildplate.Locked)
-                                            {
-                                                <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold">Name</FluentText>
-                                            }
-                                        </div>
-
-                                        <FluentButton Id="@($"pbp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
-                                    </div>
-
-                                    @if (buildplate.RequiredLevel is not null || buildplate.Locked)
-                                    {
-                                        <FluentTextInput Label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
-                                    }
-                                    else
-                                    {
-                                        <FluentTextInput aria-label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="80" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
-                                    }
+                                <div class="bp-card-top-row">
+                                    <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold" Truncate="true" Tooltip="@buildplate.Name" Style="min-width: 0;">@buildplate.Name</FluentText>
+                                    <FluentButton Id="@($"pbp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
                                 </div>
+
+                                @if (buildplate.RequiredLevel is not null || buildplate.Locked)
+                                {
+                                    <div class="bp-badges">
+                                        @if (buildplate.RequiredLevel is { } requiredLevel)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">
+                                                Level @requiredLevel
+                                            </FluentBadge>
+                                        }
+                                        @if (buildplate.Locked)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">
+                                                Locked
+                                            </FluentBadge>
+                                        }
+                                    </div>
+                                }
 
                                 <div class="bp-meta-row">
                                     <div class="bp-meta-item">
@@ -116,38 +105,28 @@ else
                                         <span class="bp-meta-value">@(buildplate.Size)x@(buildplate.Size)</span>
                                     </div>
                                     <div class="bp-meta-item">
-                                        <span class="bp-meta-label">BPM</span>
-                                        <FluentNumberInput TValue="int" aria-label="Blocks per meter" @bind-Value="buildplate.BlocksPerMeter" Min="1" Max="100" Disabled="@(!HasPermission(Permissions.ManagePlayers) || buildplate.IsBusy)" Style="width: 100%;" />
+                                        <span class="bp-meta-label">Blocks/m</span>
+                                        <span class="bp-meta-value">@buildplate.BlocksPerMeter</span>
                                     </div>
                                 </div>
+
+                                @if (buildplate.IsRegeneratingPreview)
+                                {
+                                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Style="padding-top: 2px;">
+                                        <FluentSpinner Size="SpinnerSize.Tiny" />
+                                        <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Regenerating...</FluentText>
+                                    </FluentStack>
+                                }
                             </div>
-
-                            @if (buildplate.IsRegeneratingPreview || (HasPermission(Permissions.ManagePlayers) && (buildplate.IsDirty || buildplate.IsSaving)))
-                            {
-                                <div class="bp-card-footer">
-                                    @if (buildplate.IsRegeneratingPreview)
-                                    {
-                                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Width="auto">
-                                            <FluentSpinner Size="SpinnerSize.Tiny" />
-                                            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Regenerating...</FluentText>
-                                        </FluentStack>
-                                    }
-                                    else
-                                    {
-                                        <span></span>
-                                    }
-
-                                    @if (HasPermission(Permissions.ManagePlayers) && (buildplate.IsDirty || buildplate.IsSaving))
-                                    {
-                                        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplate(buildplate))">
-                                            Save
-                                        </FluentButton>
-                                    }
-                                </div>
-                            }
                         </FluentCard>
                         <FluentMenu Trigger="@($"pbp-actions-{buildplate.Id}")">
                             <FluentMenuList>
+                                @if (HasPermission(Permissions.ManagePlayers))
+                                {
+                                    <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Edit())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestEditAsync(buildplate))">
+                                        Edit
+                                    </FluentMenuItem>
+                                }
                                 @if (buildplate.TemplateId.HasValue && HasPermission(Permissions.ViewBuildplates))
                                 {
                                     <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Open())" OnClick="@(() => NavigationManager.NavigateTo($"/BuildplateTemplates?q={buildplate.TemplateId.Value}"))">
@@ -269,11 +248,6 @@ else
                 })
                 .ToList();
 
-            foreach (var buildplate in buildplates)
-            {
-                buildplate.AcceptChanges();
-            }
-
             return new PagedSearchResult<List<PlayerBuildplate>>(buildplates, response.TotalCount, response.MatchingCount);
         }
         catch
@@ -368,14 +342,14 @@ else
         }
     }
 
-    private async Task DeleteBuildplateAsync(PlayerBuildplate bp)
+    private async Task DeleteBuildplateAsync(PlayerBuildplate buildplate)
     {
         ClearMessages();
 
         var result = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
         {
             Title = "Remove Buildplate",
-            Message = $"Are you sure you want to remove '{bp.Name}' from this player? This action cannot be undone.",
+            Message = $"Are you sure you want to remove '{buildplate.Name}' from this player? This action cannot be undone.",
             Icon = new Icons.Filled.Size24.Warning(),
             IconColor = Color.Warning,
             PrimaryButton = "Remove",
@@ -387,12 +361,12 @@ else
             return;
         }
 
-        bp.IsDeleting = true;
-        bp.ErrorMessage = null;
+        buildplate.IsDeleting = true;
+        buildplate.ErrorMessage = null;
 
         try
         {
-            var uri = $"/api/players/{AccountId}/buildplates/{bp.Id}";
+            var uri = $"/api/players/{AccountId}/buildplates/{buildplate.Id}";
             using var response = await Http.DeleteAsync(uri);
 
             if (response.IsSuccessStatusCode)
@@ -401,115 +375,99 @@ else
                 {
                     await _buildplatePagedView.ReloadCurrentPageAsync();
                 }
-                await NotificationService.ShowSuccessToastAsync($"Removed buildplate '{bp.Name}'.");
+                await NotificationService.ShowSuccessToastAsync($"Removed buildplate '{buildplate.Name}'.");
             }
             else
             {
                 var error = await response.Content.ReadAsStringAsync();
-                bp.ErrorMessage = string.IsNullOrEmpty(error) ? "Failed to remove the buildplate. Please try again." : error;
+                buildplate.ErrorMessage = string.IsNullOrEmpty(error) ? "Failed to remove the buildplate. Please try again." : error;
             }
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Failed to remove buildplate '{BuildplateId}' from player '{AccountId}'", bp.Id, AccountId);
-            bp.ErrorMessage = $"An error occurred while deleting: {exception.Message}";
+            Logger.LogError(exception, "Failed to remove buildplate '{BuildplateId}' from player '{AccountId}'", buildplate.Id, AccountId);
+            buildplate.ErrorMessage = $"An error occurred while deleting: {exception.Message}";
         }
         finally
         {
-            bp.IsDeleting = false;
+            buildplate.IsDeleting = false;
         }
     }
 
-    private async Task SaveBuildplate(PlayerBuildplate bp)
+    private async Task RequestEditAsync(PlayerBuildplate buildplate)
     {
         if (!HasPermission(Permissions.ManagePlayers))
         {
             return;
         }
 
-        bp.IsSaving = true;
-        bp.ErrorMessage = null;
-        bp.Name = bp.Name.Trim();
-
-        if (string.IsNullOrEmpty(bp.Name))
+        var result = await DialogService.ShowDialogAsync<EditPlayerBuildplateDialog>(options =>
         {
-            bp.ErrorMessage = "Name cannot be empty.";
-            bp.IsSaving = false;
-            return;
-        }
+            options.Modal = true;
+            options.Parameters.Add(nameof(EditPlayerBuildplateDialog.AccountId), AccountId);
+            options.Parameters.Add(nameof(EditPlayerBuildplateDialog.BuildplateId), buildplate.Id);
+            options.Parameters.Add(nameof(EditPlayerBuildplateDialog.Name), buildplate.Name);
+            options.Parameters.Add(nameof(EditPlayerBuildplateDialog.BlocksPerMeter), buildplate.BlocksPerMeter);
+        });
 
-        try
+        if (!result.Cancelled && result.Value is UpdateBuildplateCommand updated)
         {
-            var uri = $"/api/players/{AccountId}/buildplates/{bp.Id}";
-            var response = await Http.PutAsJsonAsync(uri, new UpdateBuildplateCommand(bp.Name, bp.BlocksPerMeter));
-
-            if (response.IsSuccessStatusCode)
+            if (updated.Name is not null)
             {
-                bp.AcceptChanges();
-                Logger.LogInformation("Successfully updated buildplate {Id} for player {AccountId}", bp.Id, AccountId);
-                await NotificationService.ShowSuccessToastAsync($"Saved '{bp.Name}'.");
+                buildplate.Name = updated.Name;
             }
-            else
+            if (updated.BlocksPerMeter is { } bpm)
             {
-                var error = await response.Content.ReadAsStringAsync();
-                bp.ErrorMessage = string.IsNullOrEmpty(error) ? "Failed to update buildplate." : error;
+                buildplate.BlocksPerMeter = bpm;
             }
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to save buildplate '{Id}' for player '{AccountId}'", bp.Id, AccountId);
-            bp.ErrorMessage = "Failed to save. Try again?";
-        }
-        finally
-        {
-            bp.IsSaving = false;
+            await NotificationService.ShowSuccessToastAsync($"Saved '{buildplate.Name}'.");
         }
     }
 
-    private async Task RegeneratePreview(PlayerBuildplate bp)
+    private async Task RegeneratePreview(PlayerBuildplate buildplate)
     {
         if (!HasPermission(Permissions.ManagePlayers))
         {
             return;
         }
 
-        bp.IsRegeneratingPreview = true;
-        bp.ErrorMessage = null;
+        buildplate.IsRegeneratingPreview = true;
+        buildplate.ErrorMessage = null;
 
         try
         {
-            var uri = $"/api/players/{AccountId}/buildplates/{bp.Id}/regenerate-in-game-preview";
+            var uri = $"/api/players/{AccountId}/buildplates/{buildplate.Id}/regenerate-in-game-preview";
             var response = await Http.PostAsync(uri, null);
 
             if (response.IsSuccessStatusCode)
             {
-                Logger.LogInformation("Successfully regenerated preview for player buildplate {Id}", bp.Id);
-                await NotificationService.ShowSuccessToastAsync($"Regenerated preview for '{bp.Name}'.");
+                Logger.LogInformation("Successfully regenerated preview for player buildplate {Id}", buildplate.Id);
+                await NotificationService.ShowSuccessToastAsync($"Regenerated preview for '{buildplate.Name}'.");
             }
             else
             {
-                bp.ErrorMessage = "Failed to regenerate preview.";
+                buildplate.ErrorMessage = "Failed to regenerate preview.";
             }
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Failed to regenerate preview for player buildplate '{Id}'", bp.Id);
-            bp.ErrorMessage = "Failed to regenerate preview. Try again?";
+            Logger.LogError(exception, "Failed to regenerate preview for player buildplate '{Id}'", buildplate.Id);
+            buildplate.ErrorMessage = "Failed to regenerate preview. Try again?";
         }
         finally
         {
-            bp.IsRegeneratingPreview = false;
+            buildplate.IsRegeneratingPreview = false;
         }
     }
 
-    private async Task OpenExportDialogAsync(PlayerBuildplate bp)
+    private async Task OpenExportDialogAsync(PlayerBuildplate buildplate)
     {
         await DialogService.ShowDialogAsync<ExportPlayerBuildplateDialog>(options =>
         {
             options.Modal = true;
             options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.AccountId), AccountId);
-            options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.BuildplateId), bp.Id);
-            options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.BuildplateName), bp.Name);
+            options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.BuildplateId), buildplate.Id);
+            options.Parameters.Add(nameof(ExportPlayerBuildplateDialog.BuildplateName), buildplate.Name);
         });
     }
 
@@ -527,21 +485,9 @@ else
         public bool Locked { get; set; }
         public bool IsNight { get; set; }
 
-        private string? _originalName;
-        private int _originalBlocksPerMeter = -1;
-
-        public bool IsDirty => Name != _originalName || BlocksPerMeter != _originalBlocksPerMeter;
-
-        public bool IsSaving { get; set; }
         public bool IsRegeneratingPreview { get; set; }
         public bool IsDeleting { get; set; }
-        public bool IsBusy => IsSaving || IsRegeneratingPreview || IsDeleting;
+        public bool IsBusy => IsRegeneratingPreview || IsDeleting;
         public string? ErrorMessage { get; set; }
-
-        public void AcceptChanges()
-        {
-            _originalName = Name;
-            _originalBlocksPerMeter = BlocksPerMeter;
-        }
     }
 }

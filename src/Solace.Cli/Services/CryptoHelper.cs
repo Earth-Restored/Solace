@@ -20,7 +20,7 @@ internal static class CryptoHelper
 
     public static string GenerateIdentityPassword(int length = 20)
     {
-        var chars = new char[Math.Max(length, 8)];
+        var chars = new char[int.Max(length, 8)];
         chars[0] = RandomNumberGenerator.GetString(UpperChars, 1)[0];
         chars[1] = RandomNumberGenerator.GetString(LowerChars, 1)[0];
         chars[2] = RandomNumberGenerator.GetString(DigitChars, 1)[0];

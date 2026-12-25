@@ -428,10 +428,45 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
         string TileId
     );
 
+    internal sealed record JoinMultiplayerInstanceRequest(
+        string PlayerJoinCode
+    );
+
+    [HttpPost("multiplayer/join/instances")]
+    public async Task<Results<Ok<EarthApiResponse<BuildplateInstance>>, NotFound, BadRequest, InternalServerError>> JoinMultiplayerInstance(CancellationToken cancellationToken)
+    {
+        if (!TryGetProfileId(out var profileId))
+        {
+            return TypedResults.BadRequest();
+        }
+
+        var joinRequest = await Request.Body.AsJsonAsync(AppJsonContext.Default.JoinMultiplayerInstanceRequest, cancellationToken);
+        if (joinRequest is null || string.IsNullOrWhiteSpace(joinRequest.PlayerJoinCode))
+        {
+            return TypedResults.BadRequest();
+        }
+
+        var instanceInfo = _buildplateInstancesManager.FindInstanceByJoinCode(joinRequest.PlayerJoinCode);
+        if (instanceInfo is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        _buildplateInstancesManager.MapPlayerToInstance(profileId, instanceInfo.InstanceId);
+
+        var buildplateInstance = await InstanceInfoToApiResponse(instanceInfo, cancellationToken);
+        if (buildplateInstance is null)
+        {
+            return TypedResults.InternalServerError();
+        }
+
+        return TypedResults.Ok(new EarthApiResponse<BuildplateInstance>(buildplateInstance));
+    }
+
     [HttpPost("multiplayer/encounters/{encounterId}/instances")]
     public async Task<Results<Ok<EarthApiResponse<BuildplateInstance>>, NotFound, BadRequest, InternalServerError>> CreateEncounterInstance(Guid encounterId, CancellationToken cancellationToken)
     {
-        if (!TryGetProfileId(out _))
+        if (!TryGetProfileId(out var profileId))
         {
             return TypedResults.BadRequest();
         }
@@ -440,10 +475,71 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
 
         return encounterInstanceRequest is null
             ? TypedResults.BadRequest()
-            : await GetNewEncounterBuildplateInstanceResponse(encounterId, encounterInstanceRequest.TileId, _tappablesManager, cancellationToken);
+            : await GetNewEncounterBuildplateInstanceResponse(profileId, encounterId, encounterInstanceRequest.TileId, _tappablesManager, cancellationToken);
     }
 
-    // TODO: should we restrict this to matching player ID?
+    [HttpPost("multiplayer/player/adventures/{adventureId}/instances")]
+    public async Task<Results<Ok<EarthApiResponse<BuildplateInstance>>, NotFound, BadRequest, InternalServerError>> CreatePlayerAdventureInstance(Guid adventureId, CancellationToken cancellationToken)
+    {
+        if (!TryGetProfileId(out var profileId))
+        {
+            return TypedResults.BadRequest();
+        }
+
+        var now = HttpContext.GetTimestamp();
+        var activeAdventure = await _earthDb.PlayerActiveAdventures
+            .AsNoTracking()
+            .FirstOrDefaultAsync(activeAdventure => activeAdventure.Id == adventureId && activeAdventure.ProfileId == profileId && activeAdventure.ExpirationTime > now, cancellationToken);
+
+        if (activeAdventure is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var encounterBuildplate = await _earthDb.EncounterBuildplates
+            .AsNoTracking()
+            .Where(encounter => encounter.Id == activeAdventure.AdventureBuildplateId)
+            .Select(encounter => new { encounter.Night })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (encounterBuildplate is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(
+            profileId,
+            activeAdventure.Id,
+            activeAdventure.AdventureBuildplateId,
+            null,
+            BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE,
+            activeAdventure.ExpirationTime,
+            encounterBuildplate.Night,
+            cancellationToken
+        );
+
+        if (instanceId is null)
+        {
+            return TypedResults.InternalServerError();
+        }
+
+        _buildplateInstancesManager.MapPlayerToInstance(profileId, instanceId.Value);
+
+        var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(instanceId.Value);
+        if (instanceInfo is null)
+        {
+            return TypedResults.InternalServerError();
+        }
+
+        var buildplateInstance = await InstanceInfoToApiResponse(instanceInfo, cancellationToken);
+        if (buildplateInstance is null)
+        {
+            return TypedResults.InternalServerError();
+        }
+
+        return TypedResults.Ok(new EarthApiResponse<BuildplateInstance>(buildplateInstance));
+    }
+
     [HttpGet("multiplayer/partitions/{partitionId}/instances/{instanceId}")]
 #pragma warning disable IDE0060 // Remove unused parameter
     public async Task<Results<Ok<EarthApiResponse<BuildplateInstance>>, BadRequest, NotFound>> GetInstanceStatus(Guid partitionId, Guid instanceId, CancellationToken cancellationToken)
@@ -460,13 +556,25 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             return TypedResults.NotFound();
         }
 
-        var buildplateExists = await _earthDb.PlayerBuildplates
-            .AsNoTracking()
-            .AnyAsync(buildplate => buildplate.Id == instanceInfo.BuildplateId && buildplate.ProfileId == profileId, cancellationToken: cancellationToken);
-
-        if (!buildplateExists)
+        if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.BUILD or BuildplateInstancesManager.InstanceType.PLAY)
         {
-            return TypedResults.NotFound();
+            var isMappedGuest = _buildplateInstancesManager.GetInstanceIdForPlayer(profileId) == instanceId;
+            if (!isMappedGuest)
+            {
+                var buildplateExists = await _earthDb.PlayerBuildplates
+                    .AsNoTracking()
+                    .AnyAsync(buildplate => buildplate.Id == instanceInfo.BuildplateId && buildplate.ProfileId == profileId, cancellationToken: cancellationToken);
+
+                if (!buildplateExists)
+                {
+                    return TypedResults.NotFound();
+                }
+            }
+        }
+        else if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE)
+        {
+            // Keep player mapping alive when client polls status
+            _buildplateInstancesManager.MapPlayerToInstance(profileId, instanceId);
         }
 
         var buildplateInstance = await InstanceInfoToApiResponse(instanceInfo, cancellationToken);
@@ -547,7 +655,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
         return TypedResults.Ok(new EarthApiResponse<BuildplateInstance>(buildplateInstance));
     }
 
-    private async Task<Results<Ok<EarthApiResponse<BuildplateInstance>>, NotFound, BadRequest, InternalServerError>> GetNewEncounterBuildplateInstanceResponse(Guid encounterId, string tileIdStr, TappablesManager tappablesManager, CancellationToken cancellationToken)
+    private async Task<Results<Ok<EarthApiResponse<BuildplateInstance>>, NotFound, BadRequest, InternalServerError>> GetNewEncounterBuildplateInstanceResponse(Guid profileId, Guid encounterId, string tileIdStr, TappablesManager tappablesManager, CancellationToken cancellationToken)
     {
         if (!TappablesManager.TryParseTileId(tileIdStr, out var tileId))
         {
@@ -560,12 +668,30 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             return TypedResults.NotFound();
         }
 
-        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(null, encounterId, encounter.EncounterBuildplateId, null, BuildplateInstancesManager.InstanceType.ENCOUNTER, encounter.SpawnTime + encounter.ValidFor, false, cancellationToken);
+        var encounterBuildplate = await _earthDb.EncounterBuildplates
+            .AsNoTracking()
+            .Where(dbEncounter => dbEncounter.Id == encounter.EncounterBuildplateId)
+            .Select(dbEncounter => new { dbEncounter.Night })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var instanceId = await _buildplateInstancesManager.RequestBuildplateInstanceAsync(
+            null,
+            encounterId,
+            encounter.EncounterBuildplateId,
+            null,
+            BuildplateInstancesManager.InstanceType.ENCOUNTER,
+            encounter.SpawnTime + encounter.ValidFor,
+            encounterBuildplate?.Night ?? false,
+            cancellationToken
+        );
 
         if (instanceId is null)
         {
             return TypedResults.InternalServerError();
         }
+
+        _buildplateInstancesManager.MapPlayerToInstance(profileId, instanceId.Value);
+        _buildplateInstancesManager.MarkEncounterDirty(encounterId);
 
         var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(instanceId.Value);
         if (instanceInfo is null)
@@ -598,13 +724,14 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             BuildplateInstancesManager.InstanceType.PLAY => (true, BuildplateInstance.GameplayMetadataR.GameplayModeE.BUILDPLATE_PLAY, Source.PLAYER),
             BuildplateInstancesManager.InstanceType.SHARED_BUILD => (true, BuildplateInstance.GameplayMetadataR.GameplayModeE.SHARED_BUILDPLATE_PLAY, Source.SHARED),
             BuildplateInstancesManager.InstanceType.SHARED_PLAY => (true, BuildplateInstance.GameplayMetadataR.GameplayModeE.SHARED_BUILDPLATE_PLAY, Source.SHARED),
-            BuildplateInstancesManager.InstanceType.ENCOUNTER => (true, BuildplateInstance.GameplayMetadataR.GameplayModeE.ENCOUNTER, Source.ENCOUNTER),
+            BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE => (true, BuildplateInstance.GameplayMetadataR.GameplayModeE.ENCOUNTER, Source.ENCOUNTER),
             _ => throw new UnreachableException(),
         };
 
         int size;
         int offset;
         int scale;
+        Rarity? rarity = null;
         switch (source)
         {
             case Source.PLAYER:
@@ -658,6 +785,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
                     size = geometry.Size;
                     offset = geometry.Offset;
                     scale = geometry.Scale;
+                    rarity = geometry.Rarity is { } r ? Rarity.FromAdventure(r) : null;
                 }
 
                 break;
@@ -684,7 +812,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
                 instanceInfo.TemplateId ?? Guid.Empty,
                 instanceInfo.PlayerId,
                 "2020.1217.02",
-                "CK06Yzm2", // TODO
+                instanceInfo.PlayerJoinCode ?? "CK06Yzm2",
                 new Dimension(size, size),
                 new Offset(0, offset, 0),
                 !fullsize ? scale : 1,
@@ -692,7 +820,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
                 gameplayMode,
                 SurfaceOrientation.HORIZONTAL,
                 null,
-                null, // TODO
+                rarity,
                 [with(StringComparer.Ordinal)]
             ),
             //new Coordinate(50.99636722700025f, -0.7234904312500047f)
@@ -700,7 +828,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
         );
     }
 
-    private sealed record BuildplateGeometry(int Size, int Offset, int Scale);
+    private sealed record BuildplateGeometry(int Size, int Offset, int Scale, Buildplate.Model.AdventureRarity? Rarity = null);
 
     private async Task<BuildplateGeometry?> GetEncounterBuildplateGeometry(Guid buildplateId, CancellationToken cancellationToken)
     {
@@ -709,7 +837,7 @@ internal sealed partial class BuildplatesController : SolaceControllerBase
             .FirstOrDefaultAsync(encounterBuildplate => encounterBuildplate.Id == buildplateId, cancellationToken);
         if (encounterBuildplate is not null)
         {
-            return new BuildplateGeometry(encounterBuildplate.Size, encounterBuildplate.Offset, encounterBuildplate.BlocksPerMeter);
+            return new BuildplateGeometry(encounterBuildplate.Size, encounterBuildplate.Offset, encounterBuildplate.BlocksPerMeter, encounterBuildplate.Rarity);
         }
 
         var templateBuildplate = await _earthDb.TemplateBuildplates

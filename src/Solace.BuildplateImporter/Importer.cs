@@ -83,6 +83,186 @@ public sealed partial class Importer : IAsyncDisposable
         return await StoreTemplate(templateId, name, preview, worldData, overwrite, cancellationToken);
     }
 
+    public async Task<EncounterBuildplateEF?> ImportAdventureBuildplateAsync(Guid adventureId, string name, AdventureRarity rarity, AdventureEncounterType encounterType, string mapIcon, int weight, int blocksPerMeter, AdventureRarity chestRarity, Stream stream, bool fixUpBuildplate = false, bool overwrite = false, CancellationToken cancellationToken = default)
+    {
+        if (fixUpBuildplate)
+        {
+            if (EventBusClient is null)
+            {
+                throw new InvalidOperationException($"Cannot fix up buildplate when {nameof(EventBusClient)} has not been provided.");
+            }
+
+            await using var sender = await EventBusClient.AddRequestSenderAsync();
+
+            var fixedUpData = await sender.RequestAsync("buildplate-update", "updateBuildplate", stream, cancellationToken);
+
+            if (fixedUpData is null)
+            {
+                LogBuildplateUpdaterNoResponse();
+                return null;
+            }
+
+            stream = fixedUpData.Value.Value switch
+            {
+                string stringData => new MemoryStream(Base64.DecodeFromChars(stringData)),
+                ReadOnlyMemory<byte> byteData => new ReadOnlyMemoryStream(byteData),
+                Stream streamData => streamData,
+                _ => throw new UnreachableException(),
+            };
+        }
+
+        var worldData = await WorldData.LoadFromZipAsync(stream, Logger, cancellationToken);
+        await stream.DisposeAsync();
+
+        if (worldData is null)
+        {
+            return null;
+        }
+
+        EncounterBuildplateEF? existing;
+        try
+        {
+            existing = await EarthDb.EncounterBuildplates
+                .AsTracking()
+                .FirstOrDefaultAsync(encounter => encounter.Id == adventureId, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            LogTemplateFetchError(exception, adventureId);
+            return null;
+        }
+
+        if (existing is not null && !overwrite)
+        {
+            LogTemplateAlreadyExists(adventureId);
+            return null;
+        }
+
+        if (existing is not null)
+        {
+            LogUpdatingTemplate(adventureId);
+        }
+        else
+        {
+            LogTemplateNotFoundDebug(adventureId);
+        }
+
+        var preview = await GeneratePreviewAsync(worldData, cancellationToken);
+
+        Guid? serverDataObjectId;
+        await using (var serverDataStream = new MemoryStream(worldData.ServerData))
+        {
+            serverDataObjectId = await ObjectStoreClient.StoreAsync(serverDataStream, cancellationToken);
+        }
+
+        if (serverDataObjectId is null)
+        {
+            LogTemplateServerDataStoreFail(adventureId);
+            if (preview is not null)
+            {
+                await preview.DisposeAsync();
+            }
+
+            return null;
+        }
+
+        Guid? previewObjectId = null;
+        if (preview is not null)
+        {
+            await using (preview)
+            {
+                previewObjectId = await ObjectStoreClient.StoreAsync(preview, cancellationToken);
+            }
+        }
+
+        if (existing is not null)
+        {
+            var oldServerDataObjectId = existing.ServerDataObjectId;
+            var oldPreviewObjectId = existing.PreviewObjectId;
+
+            existing.Name = worldData.Name ?? name;
+            existing.Rarity = worldData.Adventure?.Rarity ?? rarity;
+            existing.EncounterType = worldData.Adventure?.EncounterType ?? encounterType;
+            existing.MapIcon = worldData.Adventure?.MapIcon ?? mapIcon;
+            existing.Size = worldData.Size;
+            existing.Offset = worldData.Offset;
+            existing.BlocksPerMeter = worldData.Adventure?.BlocksPerMeter ?? blocksPerMeter;
+            existing.Night = worldData.Night;
+            existing.Weight = worldData.Adventure?.Weight ?? weight;
+            existing.ChestRarity = worldData.Adventure?.ChestRarity ?? chestRarity;
+            existing.AdventureLogicJson = worldData.AdventureLogicJson;
+            existing.ServerDataObjectId = serverDataObjectId.Value;
+            existing.PreviewObjectId = previewObjectId;
+
+            try
+            {
+                await EarthDb.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                LogTemplateSaveFail(exception, adventureId);
+                EarthDb.Entry(existing).State = EntityState.Detached;
+                await ObjectStoreClient.DeleteAsync(serverDataObjectId.Value, cancellationToken);
+                if (previewObjectId is not null)
+                {
+                    await ObjectStoreClient.DeleteAsync(previewObjectId.Value, cancellationToken);
+                }
+
+                return null;
+            }
+
+            if (!Guid.IsNullOrZero(oldServerDataObjectId) && oldServerDataObjectId != serverDataObjectId.Value)
+            {
+                LogDeletingServerDataObject(oldServerDataObjectId);
+                await ObjectStoreClient.DeleteAsync(oldServerDataObjectId, cancellationToken);
+            }
+
+            if (oldPreviewObjectId is { } oldPreview && !Guid.IsNullOrZero(oldPreview) && oldPreview != previewObjectId)
+            {
+                LogDeletingPreviewObject(oldPreview);
+                await ObjectStoreClient.DeleteAsync(oldPreview, cancellationToken);
+            }
+
+            return existing;
+        }
+
+        var encounterBuildplate = new EncounterBuildplateEF
+        {
+            Id = adventureId,
+            Name = worldData.Name ?? name,
+            Rarity = worldData.Adventure?.Rarity ?? rarity,
+            EncounterType = worldData.Adventure?.EncounterType ?? encounterType,
+            MapIcon = worldData.Adventure?.MapIcon ?? mapIcon,
+            Size = worldData.Size,
+            Offset = worldData.Offset,
+            BlocksPerMeter = worldData.Adventure?.BlocksPerMeter ?? blocksPerMeter,
+            Night = worldData.Night,
+            Weight = worldData.Adventure?.Weight ?? weight,
+            ChestRarity = worldData.Adventure?.ChestRarity ?? chestRarity,
+            AdventureLogicJson = worldData.AdventureLogicJson,
+            ServerDataObjectId = serverDataObjectId.Value,
+            PreviewObjectId = previewObjectId,
+        };
+
+        try
+        {
+            EarthDb.EncounterBuildplates.Add(encounterBuildplate);
+            await EarthDb.SaveChangesAsync(cancellationToken);
+            return encounterBuildplate;
+        }
+        catch (Exception exception)
+        {
+            LogTemplateSaveFail(exception, adventureId);
+            await ObjectStoreClient.DeleteAsync(serverDataObjectId.Value, cancellationToken);
+            if (previewObjectId is not null)
+            {
+                await ObjectStoreClient.DeleteAsync(previewObjectId.Value, cancellationToken);
+            }
+
+            return null;
+        }
+    }
+
     public async Task<Stream?> RegenerateTemplatePreviewAsync(Guid templateId, CancellationToken cancellationToken = default)
     {
         TemplateBuildplateEF? template;

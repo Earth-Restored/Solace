@@ -177,4 +177,24 @@ public sealed class ChallengeCompleteTokenEF : TokenEF
 
     public DateTimeOffset? ExpirationTime { get; init; }
 }
+
+public sealed class AdventureRewardTokenEF : RewardedTokenEF
+{
+    private AdventureRewardTokenEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public AdventureRewardTokenEF(Guid profileId, Guid instanceId, bool playerDied, Rewards rewards)
+        : base(profileId, rewards)
+    {
+        InstanceId = instanceId;
+        PlayerDied = playerDied;
+    }
+
+    public Guid InstanceId { get; init; }
+
+    public bool PlayerDied { get; init; }
+}
 #pragma warning restore MA0048 // File name must match type name

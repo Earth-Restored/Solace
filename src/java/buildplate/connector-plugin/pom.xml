@@ -5,7 +5,7 @@
 
     <groupId>earthrestored.solace</groupId>
     <artifactId>buildplate-connector-plugin</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.2.0-SNAPSHOT</version>
 
     <properties>
         <maven.compiler.source>21</maven.compiler.source>
@@ -52,7 +52,7 @@
         <dependency>
             <groupId>micheal65536.fountain</groupId>
             <artifactId>connector-plugin-base</artifactId>
-            <version>0.1.0-SNAPSHOT</version>
+            <version>0.3.0-SNAPSHOT</version>
             <scope>provided</scope>
         </dependency>
 
@@ -64,7 +64,7 @@
         <dependency>
             <groupId>earthrestored.solace</groupId>
             <artifactId>buildplate-connector-model</artifactId>
-            <version>0.2.0-SNAPSHOT</version>
+            <version>0.4.0-SNAPSHOT</version>
         </dependency>
 
         <dependency>

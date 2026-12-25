@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using Solace.Buildplate.Model;
 using Solace.Common;
 using Solace.Common.Utils;
 using Solace.EventBus.Client;
@@ -136,7 +137,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
             return false;
         }
 
-        var maxDistanceMeters = BASE_TAPPABLE_INTERACTION_RADIUS_METERS + Math.Max(0, extraRadiusMeters) + TAPPABLE_INTERACTION_RADIUS_MARGIN_METERS;
+        var maxDistanceMeters = BASE_TAPPABLE_INTERACTION_RADIUS_METERS + int.Max(0, extraRadiusMeters) + TAPPABLE_INTERACTION_RADIUS_MARGIN_METERS;
         return CalculateDistanceMeters(tappable.Lat, tappable.Lon, lat, lon) <= maxDistanceMeters;
     }
 
@@ -418,7 +419,8 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         TimeSpan ValidFor,
         string Icon,
         Encounter.RarityE Rarity,
-        Guid EncounterBuildplateId
+        Guid EncounterBuildplateId,
+        AdventureEncounterType EncounterType = AdventureEncounterType.SHORT_8X8_HOSTILE
     )
     {
         [JsonConverter(typeof(JsonStringEnumConverter<RarityE>))]

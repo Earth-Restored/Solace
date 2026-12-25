@@ -141,6 +141,7 @@ internal static partial class Program
         builder.Services.AddSingleton(sp => sp.GetRequiredService<StartupDependencies>().Secrets);
         builder.Services.AddSingleton<TappablesManager>();
         builder.Services.AddSingleton<BuildplateInstancesManager>();
+        builder.Services.AddSingleton<AdventureSessionTracker>();
         builder.Services.AddSingleton<BuildplateInstanceRequestHandler>();
         builder.Services.AddSingleton<SeasonService>();
         builder.Services.AddSingleton<ChallengeService>();
@@ -312,6 +313,7 @@ internal static partial class Program
 
             await StaticBuildplateImporter.ImportStoreBuildplatesAsync(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
             await StaticBuildplateImporter.ImportLevelBuildplatesAsync(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
+            await StaticBuildplateImporter.ImportAdventureBuildplatesAsync(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
         }
 
         // init stuff that needs async initialization

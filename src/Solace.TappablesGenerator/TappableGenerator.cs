@@ -14,11 +14,9 @@ internal sealed partial class TappableGenerator
     private static readonly TimeSpan MIN_DELAY = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan MAX_DELAY = TimeSpan.FromMinutes(2);
 
-    private readonly StaticData.StaticDataProvider _staticData;
+    private readonly StaticDataProvider _staticData;
 
-    private readonly Random _random;
-
-    public TappableGenerator(StaticData.StaticDataProvider staticData, ILogger<TappableGenerator> logger)
+    public TappableGenerator(StaticDataProvider staticData, ILogger<TappableGenerator> logger)
     {
         _staticData = staticData;
 
@@ -26,8 +24,6 @@ internal sealed partial class TappableGenerator
         {
             LogNoTappableConfigsProvided(logger);
         }
-
-        _random = new Random();
     }
 
 #pragma warning disable CA1822 // Mark members as static
@@ -42,8 +38,7 @@ internal sealed partial class TappableGenerator
             return [];
         }
 
-#pragma warning disable CA5394 // Do not use insecure randomness - idc
-        var count = _random.Next(MIN_COUNT, MAX_COUNT + 1);
+        var count = Random.Shared.Next(MIN_COUNT, MAX_COUNT + 1);
 
         var tappables = new List<Tappable>(count);
         Span<float> tileBounds = stackalloc float[4];
@@ -51,16 +46,16 @@ internal sealed partial class TappableGenerator
         {
             var spawnDelay = immediateSpawn
                 ? TimeSpan.Zero
-                : TimeSpan.FromTicks(_random.NextInt64(MIN_DELAY.Ticks, MAX_DELAY.Ticks + 1));
-            var duration = TimeSpan.FromTicks(_random.NextInt64(MIN_DURATION.Ticks, MAX_DURATION.Ticks + 1));
+                : TimeSpan.FromTicks(Random.Shared.NextInt64(MIN_DELAY.Ticks, MAX_DELAY.Ticks + 1));
+            var duration = TimeSpan.FromTicks(Random.Shared.NextInt64(MIN_DURATION.Ticks, MAX_DURATION.Ticks + 1));
 
-            var tappableConfig = _staticData.TappablesConfig.Tappables[_random.Next(0, _staticData.TappablesConfig.Tappables.Length)];
+            var tappableConfig = _staticData.TappablesConfig.Tappables[Random.Shared.Next(0, _staticData.TappablesConfig.Tappables.Length)];
 
             GetTileBounds(tileX, tileY, tileBounds);
-            var lat = _random.NextSingle(tileBounds[1], tileBounds[0]);
-            var lon = _random.NextSingle(tileBounds[2], tileBounds[3]);
+            var lat = Random.Shared.NextSingle(tileBounds[1], tileBounds[0]);
+            var lon = Random.Shared.NextSingle(tileBounds[2], tileBounds[3]);
 
-            var dropSetIndex = _random.Next(0, tappableConfig.DropSets.Select(dropSet => dropSet.Chance).Sum());
+            var dropSetIndex = Random.Shared.Next(0, tappableConfig.DropSets.Sum(dropSet => dropSet.Chance));
             TappablesConfig.TappableConfig.DropSetR? dropSet = null;
 
             foreach (var dropSet1 in tappableConfig.DropSets)
@@ -83,8 +78,7 @@ internal sealed partial class TappableGenerator
             foreach (var itemId in dropSet.Items)
             {
                 var itemCount = tappableConfig.ItemCounts[itemId];
-                items.Add(new TappableItem(itemId, _random.Next(itemCount.Min, itemCount.Max + 1)));
-#pragma warning restore CA5394 // Do not use insecure randomness
+                items.Add(new TappableItem(itemId, Random.Shared.Next(itemCount.Min, itemCount.Max + 1)));
             }
 
             var rarity = TappableRarity.FromStaticData(items.Max(item => _staticData.Catalog.ItemsCatalog.GetItem(item.Id)!.Rarity));

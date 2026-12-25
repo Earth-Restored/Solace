@@ -164,6 +164,7 @@ internal static class TokenTypeExtensions
                 Db.Earth.Models.Player.OOBESeasonChallengeSelectedTokenEF => TokenType.OOBE_SEASON_CHALLENGE_SELECTED,
                 Db.Earth.Models.Player.ChallengeProgressTokenEF => TokenType.CHALLENGE_PROGRESS,
                 Db.Earth.Models.Player.ChallengeCompleteTokenEF => TokenType.CHALLENGE_COMPLETE,
+                Db.Earth.Models.Player.AdventureRewardTokenEF => TokenType.ADVENTURE_REWARD,
                 _ => throw new UnreachableException(),
             };
     }

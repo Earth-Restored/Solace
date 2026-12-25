@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json.Serialization;
 using Solace.ApiServer.Utils;
+using Solace.Buildplate.Model;
 
 namespace Solace.ApiServer.Controllers;
 
@@ -12,6 +13,20 @@ namespace Solace.ApiServer.Controllers;
 [ApiController]
 internal sealed class EnvironmentSettingsController : ControllerBase
 {
+    public const int DefaultCrystalSlotCap = 3;
+
+    public static int GetCrystalDurationMinutes(AdventureRarity rarity)
+        => rarity switch
+        {
+            AdventureRarity.COMMON => 10,
+            AdventureRarity.UNCOMMON => 10,
+            AdventureRarity.RARE => 10,
+            AdventureRarity.EPIC => 10,
+            AdventureRarity.LEGENDARY => 10,
+            AdventureRarity.OOBE => 10,
+            _ => 10,
+        };
+
     internal sealed record FeatureFlags
     {
         [JsonPropertyName("workshop_enabled")]
@@ -209,6 +224,9 @@ internal sealed class EnvironmentSettingsController : ControllerBase
         [JsonPropertyName("crystallegendaryduration")]
         public required int CrystalLegendaryDuration { get; init; }
 
+        [JsonPropertyName("crystaloobeduration")]
+        public required int CrystalOobeDuration { get; init; }
+
         [JsonPropertyName("maximumpersonaltimedchallenges")]
         public required int MaximumPersonalTimedChallenges { get; init; }
 
@@ -287,12 +305,13 @@ internal sealed class EnvironmentSettingsController : ControllerBase
             AsaAnchorMaxPlaneHeightThreshold = 0.5f,
             MaxAnnouncementsCount = 0,
             RemoveThisLater = 23,
-            CrystalSlotCap = 3,
-            CrystalUncommonDuration = 10,
-            CrystalRareDuration = 10,
-            CrystalEpicDuration = 10,
-            CrystalCommonDuration = 10,
-            CrystalLegendaryDuration = 10,
+            CrystalSlotCap = DefaultCrystalSlotCap,
+            CrystalUncommonDuration = GetCrystalDurationMinutes(AdventureRarity.UNCOMMON),
+            CrystalRareDuration = GetCrystalDurationMinutes(AdventureRarity.RARE),
+            CrystalEpicDuration = GetCrystalDurationMinutes(AdventureRarity.EPIC),
+            CrystalCommonDuration = GetCrystalDurationMinutes(AdventureRarity.COMMON),
+            CrystalLegendaryDuration = GetCrystalDurationMinutes(AdventureRarity.LEGENDARY),
+            CrystalOobeDuration = GetCrystalDurationMinutes(AdventureRarity.OOBE),
             MaximumPersonalTimedChallenges = 3,
             MaximumPersonalContinuousChallenges = 3,
         });

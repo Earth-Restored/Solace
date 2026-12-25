@@ -1,0 +1,134 @@
+@inherits FluentDialogInstance
+@using Solace.WebPortal.Common.Features.Adventures
+@inject HttpClient Http
+@inject ILogger<EditAdventureDialog> Logger
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        <FluentTextInput Label="Name" @bind-Value="_name" MinLength="1" MaxLength="100" Disabled="@_isSaving" Style="width: 100%;" />
+
+        <FluentSelect TOption="AdventureRarityDto" TValue="AdventureRarityDto" Label="Rarity" Items="@RarityOptions" OptionText="@(rarity => rarity.ToString().ToUpperInvariant())" @bind-Value="_rarity" Disabled="@_isSaving" Style="width: 100%;" />
+
+        <FluentSelect TOption="AdventureRarityDto" TValue="AdventureRarityDto" Label="Chest Rarity" Items="@RarityOptions" OptionText="@(rarity => rarity.ToString().ToUpperInvariant())" @bind-Value="_chestRarity" Disabled="@_isSaving" Style="width: 100%;" />
+
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%;">
+            <FluentNumberInput TValue="int" Label="Weight" Tooltip="Relative spawn chance compared to other adventures of the same rarity. Higher values spawn more often." Min="1" Max="1000" @bind-Value="_weight" Disabled="@_isSaving" Style="width: 100%;" />
+            <FluentNumberInput TValue="int" Label="Blocks per meter" Min="1" Max="100" @bind-Value="_blocksPerMeter" Disabled="@_isSaving" Style="width: 100%;" />
+        </div>
+
+        <FluentCheckbox Label="Night" @bind-Value="_isNight" Disabled="@_isSaving" />
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    private static readonly AdventureRarityDto[] RarityOptions = Enum.GetValues<AdventureRarityDto>();
+
+    [Parameter] public Guid AdventureId { get; set; }
+    [Parameter] public string Name { get; set; } = string.Empty;
+    [Parameter] public AdventureRarityDto Rarity { get; set; } = AdventureRarityDto.Common;
+    [Parameter] public AdventureEncounterTypeDto EncounterType { get; set; } = AdventureEncounterTypeDto.Short4X4Hostile;
+    [Parameter] public AdventureRarityDto ChestRarity { get; set; } = AdventureRarityDto.Common;
+    [Parameter] public int Weight { get; set; } = 1;
+    [Parameter] public int BlocksPerMeter { get; set; } = 2;
+    [Parameter] public bool IsNight { get; set; }
+
+    private string _name = string.Empty;
+    private AdventureRarityDto _rarity = AdventureRarityDto.Common;
+    private AdventureRarityDto _chestRarity = AdventureRarityDto.Common;
+    private int _weight = 1;
+    private int _blocksPerMeter = 2;
+    private bool _isNight;
+    private bool _isSaving;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        _name = Name;
+        _rarity = Rarity;
+        _chestRarity = ChestRarity;
+        _weight = Weight;
+        _blocksPerMeter = BlocksPerMeter;
+        _isNight = IsNight;
+
+        DialogInstance.Options.Header.Title = "Edit Adventure";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Save";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isSaving)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            
+            return;
+        }
+
+        if (_isSaving)
+        {
+            return;
+        }
+
+        var trimmedName = _name.Trim();
+        if (string.IsNullOrEmpty(trimmedName))
+        {
+            _errorMessage = "Name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        _isSaving = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var command = new UpdateAdventureCommand(
+                AdventureId,
+                trimmedName,
+                _rarity,
+                EncounterType,
+                _chestRarity,
+                _weight,
+                _blocksPerMeter,
+                _isNight);
+
+            using var response = await Http.PutAsJsonAsync($"/api/adventures/templates/{AdventureId}", command);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(command);
+            }
+            else
+            {
+                _errorMessage = await response.Content.ReadAsStringAsync();
+                if (string.IsNullOrWhiteSpace(_errorMessage))
+                {
+                    _errorMessage = "Failed to save. Try again?";
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to save adventure '{Id}'", AdventureId);
+            _errorMessage = $"Failed to save: {exception.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+            StateHasChanged();
+        }
+    }
+}

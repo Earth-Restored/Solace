@@ -32,6 +32,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         SHARED_BUILD,
         SHARED_PLAY,
         ENCOUNTER,
+        PLAYER_ADVENTURE,
     }
 
     [JsonConverter(typeof(JsonStringEnumConverter<BuildplateSource>))]
@@ -77,7 +78,13 @@ internal sealed partial class InstanceManager : IAsyncDisposable
     );
 
     internal sealed record BuildplateLoadResponse(
-        string ServerDataBase64
+        string ServerDataBase64,
+        AdventureRarity? Rarity = null,
+        AdventureRarity? ChestRarity = null,
+        bool Night = false,
+        string? AdventureLogicJson = null,
+        int? Size = null,
+        int? Offset = null
     );
 
     private sealed class ActiveInstance
@@ -175,6 +182,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                             shutdownTime = null;
                             break;
                         case InstanceType.ENCOUNTER:
+                        case InstanceType.PLAYER_ADVENTURE:
                             survival = true;
                             saveEnabled = false;
                             inventoryType = InventoryType.BACKPACK;
@@ -195,14 +203,26 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                     var instanceId = Guid.CreateVersion7();
                     LogStartingBuildplateInstance(instanceId);
 
-                    var serverDataBase64 = await FetchServerDataAsync(buildplateSource, startRequest.PlayerId, startRequest.BuildplateId, cancellationToken);
-                    if (serverDataBase64 is null)
+                    var loadResponse = await FetchServerDataAsync(buildplateSource, startRequest.PlayerId, startRequest.BuildplateId, cancellationToken);
+                    if (loadResponse is null)
                     {
                         LogErrorStartingBuildplateInstance(instanceId);
                         return null;
                     }
 
-                    var createDimensionSuccess = await CreateDimensionAsync(instanceId, serverDataBase64, survival, startRequest.Night, saveEnabled, inventoryType, cancellationToken);
+                    CreateDimensionRequest.AdventureDimensionConfig? adventureConfig = null;
+                    if (buildplateSource is BuildplateSource.ENCOUNTER)
+                    {
+                        adventureConfig = new CreateDimensionRequest.AdventureDimensionConfig(
+                            startRequest.EncounterId,
+                            loadResponse.Rarity?.ToString(),
+                            loadResponse.ChestRarity?.ToString(),
+                            loadResponse.AdventureLogicJson,
+                            shutdownTime?.ToUnixTimeMilliseconds()
+                        );
+                    }
+
+                    var createDimensionSuccess = await CreateDimensionAsync(instanceId, loadResponse.ServerDataBase64, survival, startRequest.Night || loadResponse.Night, saveEnabled, inventoryType, adventureConfig, cancellationToken);
                     if (!createDimensionSuccess)
                     {
                         LogErrorStartingBuildplateInstance(instanceId);
@@ -298,7 +318,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         );
     }
 
-    private async Task<string?> FetchServerDataAsync(BuildplateSource source, Guid? playerId, Guid buildplateId, CancellationToken cancellationToken)
+    private async Task<BuildplateLoadResponse?> FetchServerDataAsync(BuildplateSource source, Guid? playerId, Guid buildplateId, CancellationToken cancellationToken)
     {
         Debug.Assert(_requestSender is not null);
 
@@ -331,7 +351,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
             }
 
             var loadResponse = JsonSerializer.Deserialize((string)response.Value.Value!, AppJsonContext.Default.BuildplateLoadResponse);
-            return loadResponse?.ServerDataBase64;
+            return loadResponse;
         }
         catch (Exception exception)
         {
@@ -340,13 +360,13 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         }
     }
 
-    private async Task<bool> CreateDimensionAsync(Guid instanceId, string serverDataBase64, bool survival, bool night, bool saveEnabled, InventoryType inventoryType, CancellationToken cancellationToken)
+    private async Task<bool> CreateDimensionAsync(Guid instanceId, string serverDataBase64, bool survival, bool night, bool saveEnabled, InventoryType inventoryType, CreateDimensionRequest.AdventureDimensionConfig? adventureConfig, CancellationToken cancellationToken)
     {
         Debug.Assert(_requestSender is not null);
 
         try
         {
-            var req = new CreateDimensionRequest(instanceId, serverDataBase64, survival, night, saveEnabled, inventoryType);
+            var req = new CreateDimensionRequest(instanceId, serverDataBase64, survival, night, saveEnabled, inventoryType, adventureConfig);
             var json = JsonSerializer.Serialize(req, AppJsonContext.Default.CreateDimensionRequest);
 
             var response = await _requestSender.RequestAsync(Starter.FABRIC_QUEUE_NAME, "createDimension", json, cancellationToken);

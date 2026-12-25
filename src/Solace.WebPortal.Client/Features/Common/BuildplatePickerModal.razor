@@ -27,7 +27,7 @@
                                 {
                                     <div @key="template.Id" style="min-width: 0;">
                                         <FluentCard Style="@($"height: 100%; width: 100%; display: flex; flex-direction: column; overflow: hidden; {(template.IsAdding ? "opacity: 0.75;" : "")}")">
-                                            <BuildplatePreview BuildplateId="@template.Id" IsTemplate="true" BlocksPerMeter="@template.BlocksPerMeter" IsNight="@template.IsNight" />
+                                            <BuildplatePreview BuildplateId="@template.Id" Type="BuildplatePreviewType.Template" BlocksPerMeter="@template.BlocksPerMeter" IsNight="@template.IsNight" />
 
                                             <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Style="padding: 12px; flex: 1;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                                                 <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size300" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="@template.Name">

@@ -107,13 +107,55 @@ public final class SolaceConnectorPlugin implements ConnectorPlugin {
 				((BackpackPlayerInventory) this.getInventoryForPlayer(playerId)).getContentsAsInventoryResponse();
 		};
 		String instanceId = this.playerInstanceIds.getOrDefault(playerId, "");
-		PlayerDisconnectedRequest playerDisconnectedRequest = new PlayerDisconnectedRequest(playerId, backpackContents);
-		PlayerDisconnectedResponse playerDisconnectedResponse = EventBusHelper.doRequestResponseSync(this.requestSender,
+		boolean hasDied = health <= 0.0f;
+		PlayerDisconnectedRequest playerDisconnectedRequest = new PlayerDisconnectedRequest(playerId, backpackContents, health, hasDied);
+		PlayerDisconnectedResponse resp = EventBusHelper.doRequestResponseSync(this.requestSender,
 				this.queueName, "playerDisconnected", new RequestWithInstanceId<>(instanceId, playerDisconnectedRequest), PlayerDisconnectedResponse.class);
 		this.playerInventories.remove(playerId);
 		this.playerInventoryTypes.remove(playerId);
 		this.playerInstanceIds.remove(playerId);
-		return new DisconnectResponse();
+		if (resp == null) {
+			return new DisconnectResponse();
+		}
+
+		java.util.List<DisconnectResponse.RewardSummaryItem> rewardSummary = resp.rewardSummary() != null
+				? resp.rewardSummary().stream()
+						.map(r -> new DisconnectResponse.RewardSummaryItem(r.type(), r.amount(), java.util.UUID.fromString(r.itemUuid())))
+						.toList()
+				: java.util.Collections.emptyList();
+
+		java.util.Map<java.util.UUID, Integer> collectedItems = new java.util.HashMap<>();
+		if (resp.collectedItems() != null) {
+			resp.collectedItems().forEach((k, v) -> collectedItems.put(java.util.UUID.fromString(k), v));
+		}
+
+		java.util.List<DisconnectResponse.ChestRewardItem> chestRewards = resp.adventureChestRewards() != null
+				? resp.adventureChestRewards().stream()
+						.map(c -> new DisconnectResponse.ChestRewardItem(java.util.UUID.fromString(c.itemUuid()), c.count()))
+						.toList()
+				: java.util.Collections.emptyList();
+
+		java.util.List<java.util.UUID> rewardedTokens = resp.rewardedTokens() != null
+				? resp.rewardedTokens().stream().map(java.util.UUID::fromString).toList()
+				: java.util.Collections.emptyList();
+
+		return new DisconnectResponse(
+				resp.buildplatesStreamVersion(),
+				resp.challengesStreamVersion(),
+				resp.profilesStreamVersion(),
+				resp.craftingStreamVersion(),
+				resp.inventoryStreamVersion(),
+				resp.smeltingStreamVersion(),
+				resp.tokensStreamVersion(),
+				rewardSummary,
+				collectedItems,
+				chestRewards,
+				resp.adventureChestRarity() != null ? resp.adventureChestRarity() : 6,
+				rewardedTokens,
+				resp.brokenBlocks(),
+				resp.hasDied() != null ? resp.hasDied() : hasDied,
+				resp.mobsKilledXp() != null ? resp.mobsKilledXp() : 0,
+				resp.boostBonusXp() != null ? resp.boostBonusXp() : 0);
 	}
 
 	@Override

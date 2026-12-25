@@ -153,7 +153,7 @@ else
                                             <strong>@PlayerAccount.Health / @PlayerAccount.MaxHealth</strong>
                                         </div>
                                         <div class="hp-bar-track">
-                                            <div class="hp-bar-fill" style="width: @(Math.Clamp(((double)PlayerAccount.Health / Math.Max(1, PlayerAccount.MaxHealth)) * 100, 0, 100))%;"></div>
+                                            <div class="hp-bar-fill" style="width: @(double.Clamp(((double)PlayerAccount.Health / int.Max(1, PlayerAccount.MaxHealth)) * 100, 0, 100))%;"></div>
                                         </div>
                                     </div>
                                 </div>

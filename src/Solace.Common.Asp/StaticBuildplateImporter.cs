@@ -17,6 +17,7 @@ namespace Solace.Common.Asp;
 public static partial class StaticBuildplateImporter
 {
     public const string TemplateBuildplateEntityType = "TemplateBuildplate";
+    public const string EncounterBuildplateEntityType = "EncounterBuildplate";
 
     public static async Task ImportStoreBuildplatesAsync(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
     {
@@ -44,11 +45,10 @@ public static partial class StaticBuildplateImporter
 
         foreach (var staticBuildplate in staticData.Buildplates.StoreBuildplates)
         {
-            var name = "unknown buildplate";
-            var buildplatePlayfabItem = staticData.Playfab.Items.Values.FirstOrDefault(item => item.Data is Playfab.Item.BuildplateData bpData && bpData.Id == staticBuildplate.Id);
-            if (buildplatePlayfabItem is not null)
+            var name = staticBuildplate.ReadMetadata()?.Name;
+            if (string.IsNullOrWhiteSpace(name))
             {
-                name = buildplatePlayfabItem.Title;
+                name = "unknown buildplate";
             }
 
             var templateName = $"[STORE] {name}";
@@ -100,7 +100,7 @@ public static partial class StaticBuildplateImporter
                     continue;
                 }
 
-                UpsertSeededEntity(earthDbContext, seededMap, entityKey, desiredHash);
+                UpsertSeededEntity(earthDbContext, seededMap, TemplateBuildplateEntityType, entityKey, desiredHash);
                 await earthDbContext.SaveChangesAsync(cancellationToken);
             }
             catch (Exception exception)
@@ -195,7 +195,7 @@ public static partial class StaticBuildplateImporter
                 template.RequiredLevel = buildplateInfo.RequiredLevel;
                 template.Order = buildplateOrder;
 
-                UpsertSeededEntity(earthDbContext, seededMap, entityKey, desiredHash);
+                UpsertSeededEntity(earthDbContext, seededMap, TemplateBuildplateEntityType, entityKey, desiredHash);
                 await earthDbContext.SaveChangesAsync(cancellationToken);
             }
             catch (Exception exception)
@@ -205,6 +205,134 @@ public static partial class StaticBuildplateImporter
         }
 
         LogImportedTemplates(logger, "level");
+    }
+
+    public static async Task ImportAdventureBuildplatesAsync(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
+    {
+        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger, timeProvider)
+        {
+            OwnsEarthDb = false,
+            OwnsEventBusClient = false,
+            OwnsObjectStoreClient = false,
+        };
+
+        await ImportAdventureBuildplatesAsync(
+            earthDbContext,
+            staticData,
+            objectStore.ExistsAsync,
+            (adventure, stream, overwrite, cancellationToken) => importer.ImportAdventureBuildplateAsync(
+                adventure.Id,
+                adventure.Name,
+                adventure.Rarity,
+                adventure.EncounterType,
+                adventure.MapIcon,
+                adventure.Weight,
+                adventure.BlocksPerMeter,
+                adventure.ChestRarity,
+                stream,
+                fixUpBuildplates,
+                overwrite,
+                cancellationToken),
+            logger,
+            cancellationToken);
+    }
+
+    internal static async Task ImportAdventureBuildplatesAsync(EarthDbContext earthDbContext, StaticDataProvider staticData, Func<Guid, CancellationToken, Task<bool>> objectExistsAsync, Func<StaticAdventures.StaticAdventure, Stream, bool, CancellationToken, Task<EncounterBuildplateEF?>> importAdventureAsync, ILogger logger, CancellationToken cancellationToken = default)
+    {
+        LogImportingTemplates(logger, "adventure");
+
+        var seededMap = await LoadSeededEntitiesAsync(earthDbContext, EncounterBuildplateEntityType, cancellationToken);
+
+        foreach (var staticAdventure in staticData.StaticAdventures.Adventures)
+        {
+            try
+            {
+                var entityKey = staticAdventure.Id.ToString("D");
+                var desiredHash = await ComputeAdventureHashAsync(staticAdventure, cancellationToken);
+
+                var existing = await earthDbContext.EncounterBuildplates
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(buildplate => buildplate.Id == staticAdventure.Id, cancellationToken);
+
+                var isUpdate = existing is not null;
+
+                if (existing is not null)
+                {
+                    seededMap.TryGetValue(entityKey, out var tracked);
+                    var hashMatches = tracked is not null && string.Equals(tracked.ContentHash, desiredHash, StringComparison.Ordinal);
+                    var objectsExist = await objectExistsAsync(existing.ServerDataObjectId, cancellationToken)
+                        && (existing.PreviewObjectId is null || await objectExistsAsync(existing.PreviewObjectId.Value, cancellationToken));
+
+                    if (hashMatches && objectsExist)
+                    {
+                        LogTemplateUpToDate(logger, "adventure", staticAdventure.Id);
+                        continue;
+                    }
+
+                    if (!hashMatches)
+                    {
+                        LogTemplateHashChanged(logger, "adventure", staticAdventure.Id);
+                    }
+                    else
+                    {
+                        LogTemplateObjectsMissing(logger, "adventure", staticAdventure.Id);
+                    }
+                }
+
+                LogImportingTemplate(logger, "adventure", staticAdventure.Id);
+
+                EncounterBuildplateEF? imported;
+                await using (var adventureData = staticAdventure.OpenRead())
+                {
+                    imported = await importAdventureAsync(staticAdventure, adventureData, isUpdate, cancellationToken);
+                }
+
+                if (imported is null)
+                {
+                    continue;
+                }
+
+                UpsertSeededEntity(earthDbContext, seededMap, EncounterBuildplateEntityType, entityKey, desiredHash);
+                await earthDbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                LogFailedToImportTemplate(logger, exception, "adventure", staticAdventure.Id);
+            }
+        }
+
+        LogImportedTemplates(logger, "adventure");
+    }
+
+    internal static async Task<string> ComputeAdventureHashAsync(StaticAdventures.StaticAdventure staticAdventure, CancellationToken cancellationToken = default)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        WriteString(hash, staticAdventure.Name);
+        WriteInt(hash, (int)staticAdventure.Rarity);
+        WriteInt(hash, (int)staticAdventure.EncounterType);
+        WriteString(hash, staticAdventure.MapIcon);
+        WriteInt(hash, staticAdventure.Weight);
+        WriteInt(hash, staticAdventure.BlocksPerMeter);
+        WriteInt(hash, (int)staticAdventure.ChestRarity);
+        WriteInt(hash, staticAdventure.Night ? 1 : 0);
+
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            await using var stream = staticAdventure.OpenRead();
+            int bytesRead;
+            while ((bytesRead = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                hash.AppendData(buffer.AsSpan(0, bytesRead));
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     internal static async Task<string> ComputeBuildplateHashAsync(StaticBuidplate staticBuildplate, string templateName, int? requiredLevel, int? order, CancellationToken cancellationToken = default)
@@ -233,17 +361,20 @@ public static partial class StaticBuildplateImporter
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    private static async Task<Dictionary<string, SeededEntity>> LoadSeededBuildplatesAsync(EarthDbContext earthDbContext, CancellationToken cancellationToken)
+    private static Task<Dictionary<string, SeededEntity>> LoadSeededBuildplatesAsync(EarthDbContext earthDbContext, CancellationToken cancellationToken)
+        => LoadSeededEntitiesAsync(earthDbContext, TemplateBuildplateEntityType, cancellationToken);
+
+    private static async Task<Dictionary<string, SeededEntity>> LoadSeededEntitiesAsync(EarthDbContext earthDbContext, string entityType, CancellationToken cancellationToken)
     {
         var seededRows = await earthDbContext.SeededEntities
             .AsTracking()
-            .Where(entity => entity.EntityType == TemplateBuildplateEntityType)
+            .Where(entity => entity.EntityType == entityType)
             .ToListAsync(cancellationToken);
 
         return seededRows.ToDictionary(row => row.EntityKey, StringComparer.Ordinal);
     }
 
-    private static void UpsertSeededEntity(EarthDbContext earthDbContext, Dictionary<string, SeededEntity> seededMap, string entityKey, string contentHash)
+    private static void UpsertSeededEntity(EarthDbContext earthDbContext, Dictionary<string, SeededEntity> seededMap, string entityType, string entityKey, string contentHash)
     {
         if (seededMap.TryGetValue(entityKey, out var existing))
         {
@@ -253,7 +384,7 @@ public static partial class StaticBuildplateImporter
 
         var entry = new SeededEntity
         {
-            EntityType = TemplateBuildplateEntityType,
+            EntityType = entityType,
             EntityKey = entityKey,
             ContentHash = contentHash,
         };

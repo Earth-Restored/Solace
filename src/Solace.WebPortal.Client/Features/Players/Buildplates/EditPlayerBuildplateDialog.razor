@@ -1,0 +1,98 @@
+@inherits FluentDialogInstance
+@using Solace.WebPortal.Common.Features.Players.Buildplates
+@inject HttpClient Http
+@inject ILogger<EditPlayerBuildplateDialog> Logger
+
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_errorMessage
+            </FluentMessageBar>
+        }
+
+        <FluentTextInput Label="Name" @bind-Value="_name" MinLength="1" MaxLength="80" Disabled="@_isSaving" Style="width: 100%;" />
+
+        <FluentNumberInput TValue="int" Label="Blocks per meter" Min="1" Max="100" @bind-Value="_blocksPerMeter" Disabled="@_isSaving" Style="width: 100%;" />
+    </FluentStack>
+</FluentDialogBody>
+
+@code {
+    [Parameter] public Guid AccountId { get; set; }
+    [Parameter] public Guid BuildplateId { get; set; }
+    [Parameter] public string Name { get; set; } = string.Empty;
+    [Parameter] public int BlocksPerMeter { get; set; }
+
+    private string _name = string.Empty;
+    private int _blocksPerMeter;
+    private bool _isSaving;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        _name = Name;
+        _blocksPerMeter = BlocksPerMeter;
+
+        DialogInstance.Options.Header.Title = "Edit Buildplate";
+        DialogInstance.Options.Footer.PrimaryAction.Label = "Save";
+        DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
+    }
+
+    protected override async Task OnActionClickedAsync(bool primary)
+    {
+        if (!primary)
+        {
+            if (!_isSaving)
+            {
+                await DialogInstance.CancelAsync();
+            }
+            return;
+        }
+
+        if (_isSaving)
+        {
+            return;
+        }
+
+        var trimmedName = _name.Trim();
+        if (string.IsNullOrEmpty(trimmedName))
+        {
+            _errorMessage = "Name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        _isSaving = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var command = new UpdateBuildplateCommand(trimmedName, _blocksPerMeter);
+            using var response = await Http.PutAsJsonAsync($"/api/players/{AccountId}/buildplates/{BuildplateId}", command);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await DialogInstance.CloseAsync(command);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _errorMessage = string.IsNullOrEmpty(error) ? "Failed to update buildplate." : error;
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to save buildplate '{Id}' for player '{AccountId}'", BuildplateId, AccountId);
+            _errorMessage = $"Failed to save: {exception.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+            StateHasChanged();
+        }
+    }
+}

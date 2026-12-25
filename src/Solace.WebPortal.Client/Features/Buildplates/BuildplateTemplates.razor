@@ -42,9 +42,9 @@
             {
                 <div @key="buildplate.Id" style="min-width: 0;">
                     <FluentCard Style="@($"height: 100%; width: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; {(buildplate.IsBusy ? "opacity: 0.6;" : "")}")">
-                        <BuildplatePreview BuildplateId="@buildplate.Id" IsTemplate="true" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
+                        <BuildplatePreview BuildplateId="@buildplate.Id" Type="BuildplatePreviewType.Template" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
 
-                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Style="padding: 14px; flex: 1;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Style="padding: 10px 12px; flex: 1;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                             @if (!string.IsNullOrEmpty(buildplate.ErrorMessage))
                             {
                                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
@@ -55,59 +55,43 @@
                                 </FluentMessageBar>
                             }
 
-                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="4px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                                <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Width="100%">
-                                    <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold">Name</FluentText>
-                                    <FluentButton Id="@($"bp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
-                                </FluentStack>
-                                <FluentTextInput aria-label="Name" @bind-Value="buildplate.Name" Immediate="true" MinLength="1" MaxLength="100" Disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" Style="width: 100%;" />
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px" Width="100%">
+                                <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold" Truncate="true" Tooltip="@buildplate.Name" Style="min-width: 0;">@buildplate.Name</FluentText>
+                                <FluentButton Id="@($"bp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
                             </FluentStack>
 
-                            <FluentGrid Spacing="2" Style="width: 100%;">
-                                <FluentGridItem xs="6">
-                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
-                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Size</FluentText>
-                                        <FluentText Size="TextSize.Size200">@(buildplate.Size)x@(buildplate.Size)</FluentText>
-                                    </FluentStack>
-                                </FluentGridItem>
-                                <FluentGridItem xs="6">
-                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="2px">
-                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Offset</FluentText>
-                                        <FluentText Size="TextSize.Size200">@buildplate.Offset</FluentText>
-                                    </FluentStack>
-                                </FluentGridItem>
-                                <FluentGridItem xs="12">
-                                    <FluentNumberInput TValue="int" Label="Blocks per meter" Min="1" Max="100" @bind-Value="buildplate.BlocksPerMeter" Disabled="@(!HasPermission(Permissions.ManageBuildplates) || buildplate.IsBusy)" Style="width: 100%;" />
-                                </FluentGridItem>
-                            </FluentGrid>
+                            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; width: 100%;">
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Size</FluentText>
+                                    <FluentText Size="TextSize.Size200">@(buildplate.Size)x@(buildplate.Size)</FluentText>
+                                </FluentStack>
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Offset</FluentText>
+                                    <FluentText Size="TextSize.Size200">@buildplate.Offset</FluentText>
+                                </FluentStack>
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Blocks/m</FluentText>
+                                    <FluentText Size="TextSize.Size200">@buildplate.BlocksPerMeter</FluentText>
+                                </FluentStack>
+                            </div>
 
-                            @if (buildplate.IsRegeneratingPreview || (HasPermission(Permissions.ManageBuildplates) && (buildplate.IsDirty || buildplate.IsSaving)))
+                            @if (buildplate.IsRegeneratingPreview)
                             {
-                                <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" Style="margin-top: auto; padding-top: 8px;" Width="100%">
-                                    @if (buildplate.IsRegeneratingPreview)
-                                    {
-                                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Width="auto">
-                                            <FluentSpinner Size="SpinnerSize.Tiny" />
-                                            <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Regenerating...</FluentText>
-                                        </FluentStack>
-                                    }
-                                    else
-                                    {
-                                        <span></span>
-                                    }
-
-                                    @if (HasPermission(Permissions.ManageBuildplates) && (buildplate.IsDirty || buildplate.IsSaving))
-                                    {
-                                        <FluentButton Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Loading="@buildplate.IsSaving" Disabled="@buildplate.IsBusy" OnClick="@(() => SaveBuildplateAsync(buildplate))">
-                                            Save
-                                        </FluentButton>
-                                    }
+                                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="6px" Style="padding-top: 2px;">
+                                    <FluentSpinner Size="SpinnerSize.Tiny" />
+                                    <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3);">Regenerating...</FluentText>
                                 </FluentStack>
                             }
                         </FluentStack>
                     </FluentCard>
                     <FluentMenu Trigger="@($"bp-actions-{buildplate.Id}")">
                         <FluentMenuList>
+                            @if (HasPermission(Permissions.ManageBuildplates))
+                            {
+                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Edit())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestEditAsync(buildplate))">
+                                    Edit
+                                </FluentMenuItem>
+                            }
                             <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
                                 Export
                             </FluentMenuItem>
@@ -181,11 +165,6 @@
                 })
                 .ToList();
 
-            foreach (var buildplate in buildplates)
-            {
-                buildplate.AcceptChanges();
-            }
-
             return new PagedSearchResult<List<BuildplateViewModel>>(buildplates, response.TotalCount, response.MatchingCount);
         }
         catch
@@ -213,47 +192,26 @@
         await SearchAsync();
     }
 
-    private async Task SaveBuildplateAsync(BuildplateViewModel buildplate)
+    private async Task RequestEditAsync(BuildplateViewModel buildplate)
     {
         if (!HasPermission(Permissions.ManageBuildplates))
         {
             return;
         }
 
-        buildplate.IsSaving = true;
-        buildplate.ErrorMessage = null;
-        buildplate.Name = buildplate.Name.Trim();
+        var result = await DialogService.ShowDialogAsync<EditTemplateDialog>(options =>
+        {
+            options.Modal = true;
+            options.Parameters.Add(nameof(EditTemplateDialog.TemplateId), buildplate.Id);
+            options.Parameters.Add(nameof(EditTemplateDialog.Name), buildplate.Name);
+            options.Parameters.Add(nameof(EditTemplateDialog.BlocksPerMeter), buildplate.BlocksPerMeter);
+        });
 
-        if (string.IsNullOrEmpty(buildplate.Name))
+        if (!result.Cancelled && result.Value is UpdateTemplateCommand updated)
         {
-            buildplate.ErrorMessage = "Name cannot be empty.";
-            buildplate.IsSaving = false;
-            return;
-        }
-
-        try
-        {
-            using var response = await Http.PutAsJsonAsync($"/api/buildplates/templates/{buildplate.Id}", new UpdateTemplateCommand(buildplate.Id, buildplate.Name, buildplate.BlocksPerMeter));
-
-            if (response.IsSuccessStatusCode)
-            {
-                buildplate.AcceptChanges();
-                Logger.LogInformation("Successfully updated buildplate '{Id}'", buildplate.Id);
-                await NotificationService.ShowSuccessToastAsync("Buildplate saved", lifetime: 3);
-            }
-            else
-            {
-                buildplate.ErrorMessage = "Failed to save. Try again?";
-            }
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to save buildplate '{Id}'", buildplate.Id);
-            buildplate.ErrorMessage = "Failed to save. Try again?";
-        }
-        finally
-        {
-            buildplate.IsSaving = false;
+            buildplate.Name = updated.Name;
+            buildplate.BlocksPerMeter = updated.BlocksPerMeter;
+            await NotificationService.ShowSuccessToastAsync("Buildplate saved", lifetime: 3);
         }
     }
 
@@ -341,20 +299,8 @@
         public int Size { get; set; }
         public int Offset { get; set; }
         public bool IsNight { get; set; }
-
-        private string? _originalName;
-        private int _originalBlocksPerMeter = -1;
-
-        public bool IsDirty => Name != _originalName || BlocksPerMeter != _originalBlocksPerMeter;
-        public bool IsSaving { get; set; }
         public bool IsRegeneratingPreview { get; set; }
-        public bool IsBusy => IsSaving || IsRegeneratingPreview;
+        public bool IsBusy => IsRegeneratingPreview;
         public string? ErrorMessage { get; set; }
-
-        public void AcceptChanges()
-        {
-            _originalName = Name;
-            _originalBlocksPerMeter = BlocksPerMeter;
-        }
     }
 }

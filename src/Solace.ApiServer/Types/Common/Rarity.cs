@@ -55,6 +55,18 @@ internal static class RarityExtensions
                 _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(Utils.TappablesManager.Tappable)),
             };
 
+        public static Rarity FromAdventure(Buildplate.Model.AdventureRarity rarity)
+            => rarity switch
+            {
+                Buildplate.Model.AdventureRarity.COMMON => Rarity.COMMON,
+                Buildplate.Model.AdventureRarity.UNCOMMON => Rarity.UNCOMMON,
+                Buildplate.Model.AdventureRarity.RARE => Rarity.RARE,
+                Buildplate.Model.AdventureRarity.EPIC => Rarity.EPIC,
+                Buildplate.Model.AdventureRarity.LEGENDARY => Rarity.LEGENDARY,
+                Buildplate.Model.AdventureRarity.OOBE => Rarity.OOBE,
+                _ => throw new InvalidEnumArgumentException(nameof(rarity), (int)rarity, typeof(Buildplate.Model.AdventureRarity)),
+            };
+
         public static Rarity FromDb(RarityEF rarity)
             => rarity switch
             {

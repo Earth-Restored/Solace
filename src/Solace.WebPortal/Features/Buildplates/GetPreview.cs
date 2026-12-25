@@ -33,7 +33,7 @@ public sealed partial class GetPreview(
 {
     public sealed record Query(
         Guid BuildplateId,
-        bool IsTemplate,
+        BuildplatePreviewType Type,
         Guid? PlayerId,
         bool ForceRefresh = false
     );
@@ -84,7 +84,7 @@ public sealed partial class GetPreview(
                 });
 
                 (byte[] Data, Vector3 BoundsMin, Vector3 BoundsMax)? previewData = null;
-                if (query.IsTemplate)
+                if (query.Type is BuildplatePreviewType.Template or BuildplatePreviewType.Adventure)
                 {
                     var dbBuildplatePreview = await appDb.BuildplatePreviews
                         .AsNoTracking()
@@ -112,7 +112,7 @@ public sealed partial class GetPreview(
 
                             var resourcePackManager = await ResourcePackManagerSingleton.GetResourcePackManagerAsync(configuration["StaticDataPath"]!);
 
-                            previewData = await importer.GenerateTemplateWebPortalPreviewAsync(query.BuildplateId, appDb, resourcePackManager, progress: progress, cancellationToken);
+                            previewData = await importer.GenerateTemplateWebPortalPreviewAsync(query.BuildplateId, appDb, resourcePackManager, isEncounter: query.Type is BuildplatePreviewType.Adventure, progress: progress, cancellationToken);
                         }
                         finally
                         {

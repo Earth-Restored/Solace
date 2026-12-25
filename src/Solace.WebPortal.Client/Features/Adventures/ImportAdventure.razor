@@ -1,0 +1,14 @@
+@page "/AdventureTemplates/Import"
+@using Microsoft.AspNetCore.Authorization
+@using Solace.WebPortal.Client.Features.Common
+@using Solace.WebPortal.Common
+@attribute [Authorize(Policy = Permissions.ManageBuildplates)]
+@rendermode InteractiveWebAssembly
+
+<PageTitle>Import Adventure(s) - Solace</PageTitle>
+
+<FileImportPanel Title="Import Adventure" Subtitle="Upload your adventures here." BackButtonText="Back to Adventures" BackUri="/AdventureTemplates" UploadEndpoint="/api/adventures/templates/import" AllowedExtensions="@AllowedExtensions" AcceptedFormatsHint="Accepts .zip (Solace adventure package)" ImportButtonText="Import Adventures" ItemNounPlural="adventure(s)" MaxFileSize="@(1024 * 1024 * 32)" />
+
+@code {
+    private static readonly string[] AllowedExtensions = [".zip"];
+}

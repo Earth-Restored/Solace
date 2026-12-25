@@ -1,5 +1,8 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.IO.Compression;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Solace.Buildplate.Model;
 
 namespace Solace.StaticData;
 
@@ -17,27 +20,48 @@ public readonly struct StaticBuidplate : IEquatable<StaticBuidplate>
     public Stream OpenRead()
         => File.OpenRead(_path);
 
-    public bool TryGetInfo([NotNullWhen(true)] out StaticBuidplateInfo? info)
+    public BuildplateMetadataV2? ReadMetadata()
     {
-        var infoFile = Path.Combine(Path.GetDirectoryName(_path)!, Path.GetFileNameWithoutExtension(_path) + ".info");
-
         try
         {
-            info = JsonSerializer.Deserialize(File.ReadAllText(infoFile), AppJsonContext.Default.StaticBuidplateInfo);
+            using var zip = ZipFile.OpenRead(_path);
+            var entry = zip.GetEntry(WorldData.MetadataFileName);
+            if (entry is null)
+            {
+                return null;
+            }
+
+            using var stream = entry.Open();
+            using var reader = new StreamReader(stream);
+            return WorldData.LoadMetadata(reader.ReadToEnd(), NullLogger.Instance);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    public bool TryGetInfo([NotNullWhen(true)] out StaticBuidplateInfo? info)
+    {
+        var metadata = ReadMetadata();
+        if (metadata?.Name is not null)
+        {
+            info = new StaticBuidplateInfo(metadata.Name, metadata.RequiredLevel);
             return true;
         }
-        catch (FileNotFoundException)
-        {
-            info = default;
-            return false;
-        }
+
+        info = default;
+        return false;
     }
 
     public StaticBuidplateInfo GetInfo()
     {
-        var infoFile = Path.Combine(Path.GetDirectoryName(_path)!, Path.GetFileNameWithoutExtension(_path) + ".info");
+        if (TryGetInfo(out var info))
+        {
+            return info.Value;
+        }
 
-        return JsonSerializer.Deserialize(File.ReadAllText(infoFile), AppJsonContext.Default.StaticBuidplateInfo);
+        throw new FileNotFoundException($"No v2 metadata name found for buildplate '{_path}'.");
     }
 
     public bool Equals(StaticBuidplate other)
