@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.Versioning;
@@ -18,6 +19,9 @@ namespace Solace.Buildplate.ServerSetup;
 
 internal sealed partial class SetupService : IDisposable
 {
+    private static readonly Version MinFabricLoaderVersion = new(0, 20, 1);
+    private const string FabricInstallerVersion = "1.1.2";
+
     private static readonly (string Name, string Pattern)[] Mods =
     [
         ("fabric-api", "fabric-api-*.jar"),
@@ -221,11 +225,18 @@ internal sealed partial class SetupService : IDisposable
     {
         if (File.TryFindCompatibleFile(_serverDirectory.Value, GameVersion, "server-{{version}}.jar", out var serverJarPath))
         {
-            LogServerFileFound(serverJarPath);
-            return new AbsoluteFile(serverJarPath);
+            if (TryGetFabricLoaderVersion(serverJarPath, out var installedLoaderVersion) &&
+                installedLoaderVersion.Major == MinFabricLoaderVersion.Major &&
+                installedLoaderVersion >= MinFabricLoaderVersion)
+            {
+                LogServerFileFound(serverJarPath, installedLoaderVersion);
+                return new AbsoluteFile(serverJarPath);
+            }
+
+            LogServerFileOutdated(serverJarPath, installedLoaderVersion, MinFabricLoaderVersion);
         }
 
-        // delete any incompatible files
+        // delete any incompatible or outdated files
         foreach (var file in _serverDirectory.EnumerateFiles(SearchOption.TopDirectoryOnly, "server-*.jar"))
         {
             try
@@ -238,15 +249,51 @@ internal sealed partial class SetupService : IDisposable
             }
         }
 
+        (_serverDirectory / new RelativeFile(".preDownloadDone")).SafeDelete();
+        (_serverDirectory / ".fabric").SafeDelete(recursive: true);
+
         var serverFile = _serverDirectory / new RelativeFile($"server-{GameVersion}.jar");
 
-        LogDownloadServerStart();
+        LogDownloadServerStart(MinFabricLoaderVersion);
 
-        await DownloadFileAsync($"https://meta.fabricmc.net/v2/versions/loader/{GameVersion}/0.19.3/1.1.2/server/jar", serverFile, cancellationToken);
+        await DownloadFileAsync($"https://meta.fabricmc.net/v2/versions/loader/{GameVersion}/{MinFabricLoaderVersion}/{FabricInstallerVersion}/server/jar", serverFile, cancellationToken);
 
         LogDownloadServerDone();
 
         return serverFile;
+    }
+
+    private static bool TryGetFabricLoaderVersion(string serverJarPath, [NotNullWhen(true)] out Version? loaderVersion)
+    {
+        loaderVersion = null;
+
+        try
+        {
+            using var archive = ZipFile.OpenRead(serverJarPath);
+            var entry = archive.GetEntry("install.properties");
+            if (entry is null)
+            {
+                return false;
+            }
+
+            using var stream = entry.Open();
+            using var reader = new StreamReader(stream);
+
+            while (reader.ReadLine() is { } line)
+            {
+                const string Prefix = "fabric-loader-version=";
+                if (line.StartsWith(Prefix, StringComparison.Ordinal))
+                {
+                    return Version.TryParse(line.AsSpan(Prefix.Length).Trim(), out loaderVersion);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException)
+        {
+            return false;
+        }
+
+        return false;
     }
 
     private async Task<bool> DownloadModAsync(string name, CancellationToken cancellationToken)
@@ -355,11 +402,14 @@ internal sealed partial class SetupService : IDisposable
         public required bool Primary { get; init; }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Found fabric server: {Path}")]
-    private partial void LogServerFileFound(string Path);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Found fabric server: {Path} (Fabric Loader {LoaderVersion})")]
+    private partial void LogServerFileFound(string Path, Version LoaderVersion);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Downloading fabric server")]
-    private partial void LogDownloadServerStart();
+    [LoggerMessage(Level = LogLevel.Information, Message = "Fabric server {Path} has outdated Fabric Loader {CurrentLoaderVersion} (minimum {MinLoaderVersion}), updating")]
+    private partial void LogServerFileOutdated(string Path, Version? CurrentLoaderVersion, Version MinLoaderVersion);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Downloading fabric server (Fabric Loader {LoaderVersion})")]
+    private partial void LogDownloadServerStart(Version LoaderVersion);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Fabric server downloaded")]
     private partial void LogDownloadServerDone();
