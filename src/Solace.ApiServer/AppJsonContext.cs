@@ -23,6 +23,7 @@ namespace Solace.ApiServer;
 [JsonSerializable(typeof(Boosts))]
 [JsonSerializable(typeof(BuildplateInstance))]
 [JsonSerializable(typeof(BuildplatesController.EncounterInstanceRequest))]
+[JsonSerializable(typeof(BuildplatesController.JoinMultiplayerInstanceRequest))]
 [JsonSerializable(typeof(BuildplatesController.SharedBuildplateInstanceRequest))]
 [JsonSerializable(typeof(ChallengeRecord))]
 [JsonSerializable(typeof(ChallengesResponse))]

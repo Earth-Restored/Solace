@@ -17,6 +17,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private readonly Dictionary<Guid, InstanceInfo> _instances = [];
     private readonly Dictionary<Guid, HashSet<Guid>> _instancesByBuildplateId = [];
     private readonly Dictionary<Guid, Guid> _playerToInstance = [];
+    private readonly Dictionary<string, Guid> _joinCodeToInstance = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly HashSet<Guid> _dirtyEncounters = [];
 
     public BuildplateInstancesManager(ILogger<BuildplateInstancesManager> logger)
@@ -134,6 +135,26 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         }
 
         return instanceId;
+    }
+
+    public InstanceInfo? FindInstanceByJoinCode(string joinCode)
+    {
+        if (string.IsNullOrWhiteSpace(joinCode))
+        {
+            return null;
+        }
+
+        lock (_instances)
+        {
+            if (_joinCodeToInstance.TryGetValue(joinCode.Trim(), out var instanceId)
+                && _instances.TryGetValue(instanceId, out var info)
+                && !info.ShuttingDown)
+            {
+                return info;
+            }
+
+            return null;
+        }
     }
 
     public InstanceInfo? FindInstanceByEncounterId(Guid encounterId)
@@ -273,6 +294,15 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                             LogBuildplateInstanceHasStarted(startNotification.InstanceId);
                             isReady = _instances.TryGetValue(startNotification.InstanceId, out var existingInfo) && existingInfo.Ready;
                             var isShuttingDown = existingInfo?.ShuttingDown ?? false;
+                            var joinCode = existingInfo?.PlayerJoinCode;
+                            if (joinCode is null)
+                            {
+                                do
+                                {
+                                    joinCode = GenerateJoinCode();
+                                }
+                                while (_joinCodeToInstance.ContainsKey(joinCode));
+                            }
 
                             _instances[startNotification.InstanceId] = new InstanceInfo(
                                 startNotification.Type,
@@ -284,8 +314,11 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                                 startNotification.Address,
                                 startNotification.Port,
                                 isReady,
-                                isShuttingDown
+                                isShuttingDown,
+                                joinCode
                             );
+
+                            _joinCodeToInstance[joinCode] = startNotification.InstanceId;
 
                             _instancesByBuildplateId.ComputeIfAbsent(startNotification.BuildplateId, buildplateId => [])!.Add(startNotification.InstanceId);
                             if (startNotification.PlayerId is not null)
@@ -378,7 +411,8 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                                 instanceInfo.Address,
                                 instanceInfo.Port,
                                 instanceInfo.Ready,
-                                true
+                                true,
+                                instanceInfo.PlayerJoinCode
                             );
                         }
                     }
@@ -401,9 +435,18 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
 
                             var instanceIds = _instancesByBuildplateId.GetValueOrDefault(instanceInfo.BuildplateId);
                             instanceIds?.Remove(instanceInfo.InstanceId);
-                            if (instanceInfo.PlayerId is not null && _playerToInstance.TryGetValue(instanceInfo.PlayerId.Value, out var mapped) && mapped == instanceId)
+                            if (instanceInfo.PlayerJoinCode is not null)
                             {
-                                _playerToInstance.Remove(instanceInfo.PlayerId.Value);
+                                _joinCodeToInstance.Remove(instanceInfo.PlayerJoinCode);
+                            }
+
+                            var stalePlayers = _playerToInstance
+                                .Where(item => item.Value == instanceId)
+                                .Select(item => item.Key)
+                                .ToList();
+                            foreach (var stalePlayerId in stalePlayers)
+                            {
+                                _playerToInstance.Remove(stalePlayerId);
                             }
                         }
                     }
@@ -470,8 +513,21 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         int Port,
 
         bool Ready,
-        bool ShuttingDown
+        bool ShuttingDown,
+        string? PlayerJoinCode = null
     );
+
+    private static string GenerateJoinCode()
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        Span<char> chars = stackalloc char[8];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = alphabet[Random.Shared.Next(alphabet.Length)];
+        }
+
+        return new string(chars);
+    }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Buildplates event bus subscriber error")]
     private partial void LogBuildplatesEventBusSubscriberError(Exception? exception);
