@@ -27,7 +27,7 @@ Replacement server for Minecraft Earth™, based on [Vienna](https://github.com/
 | Feature       | Status             | Notes                                                                                    |
 |---------------|--------------------|------------------------------------------------------------------------------------------|
 | Map           | :white_check_mark: |                                                                                          |
-| Profile       | :construction:     | Loads, can view activity log/settings, cannot chage skin, statistics are not implemented |
+| Profile       | :construction:     | Loads, can view activity log/settings, statistics are not implemented |
 | Journal       | :white_check_mark: |                                                                                          |
 | Activity Log  | :white_check_mark: |                                                                                          |
 | Inventory     | :white_check_mark: |                                                                                          |
@@ -38,11 +38,11 @@ Replacement server for Minecraft Earth™, based on [Vienna](https://github.com/
 | Tappables     | :white_check_mark: | Map is not used for generation, e.g. tappables can spawn on water                        |
 | Buildplates   | :white_check_mark: |                                                                                          |
 | Store         | :white_check_mark: | 2 buildplates are missing                                                                |
-| Challenges    | :construction:     |                                                                                          |
-| Seasons       | :construction:     |                                                                                          |
-| Adventures    | :construction:     |                                                                                          |
+| Challenges    | :white_check_mark: |                                                                                          |
+| Seasons       | :white_check_mark: |                                                                                          |
+| Adventures    | :white_check_mark: |                                                                                          |
 | Tutorial      | :x:                |                                                                                          |
-| Daily rewards | :x:                |                                                                                          |
+| Daily rewards | :white_check_mark: |                                                                                          |
 
 :white_check_mark: - Complete
 
