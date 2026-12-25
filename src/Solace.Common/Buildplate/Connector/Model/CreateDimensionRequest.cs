@@ -8,5 +8,15 @@ public sealed record CreateDimensionRequest(
     bool Survival,
     bool Night,
     bool SaveEnabled,
-    InventoryType InventoryType
-);
+    InventoryType InventoryType,
+    CreateDimensionRequest.AdventureDimensionConfig? AdventureConfig = null
+)
+{
+    public sealed record AdventureDimensionConfig(
+        Guid? AdventureId,
+        string? Rarity,
+        string? ChestRarity,
+        string? AdventureLogicJson,
+        long? ShutdownTimeEpochMs
+    );
+}
