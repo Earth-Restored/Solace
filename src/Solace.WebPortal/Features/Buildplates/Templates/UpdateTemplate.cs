@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Global;
 using Solace.WebPortal.Common;
 using Solace.WebPortal.Common.Features.Buildplates;
 
@@ -34,8 +35,14 @@ public static partial class UpdateTemplate
             return TypedResults.BadRequest("Name cannot be empty.");
         }
 
+        if (!Enum.IsDefined(command.Type) || command.Type == BuildplateTemplateTypeDto.Adventure)
+        {
+            return TypedResults.BadRequest($"Invalid template type '{command.Type}'.");
+        }
+
         template.Name = name;
-        template.BlocksPerMeter = command.BlocksPerMeter;
+        template.BlocksPerMeter = int.Clamp(command.BlocksPerMeter, 1, 100);
+        template.Type = (TemplateBuildplateTypeEF)command.Type;
 
         await earthDb.SaveChangesAsync(cancellationToken);
         return TypedResults.NoContent();

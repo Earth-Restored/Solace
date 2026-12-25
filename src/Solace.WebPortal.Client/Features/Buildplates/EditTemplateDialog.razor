@@ -14,17 +14,28 @@
 
         <FluentTextInput Label="Name" @bind-Value="_name" MinLength="1" MaxLength="100" Disabled="@_isSaving" Style="width: 100%;" />
 
+        <FluentSelect TOption="BuildplateTemplateTypeDto" TValue="BuildplateTemplateTypeDto" Label="Type" Items="@TypeOptions" OptionText="@GetTypeDisplayName" @bind-Value="_type" Disabled="@_isSaving" Style="width: 100%;" />
+
         <FluentNumberInput TValue="int" Label="Blocks per meter" Min="1" Max="100" @bind-Value="_blocksPerMeter" Disabled="@_isSaving" Style="width: 100%;" />
     </FluentStack>
 </FluentDialogBody>
 
 @code {
+    private static readonly BuildplateTemplateTypeDto[] TypeOptions =
+    [
+        BuildplateTemplateTypeDto.Store,
+        BuildplateTemplateTypeDto.LevelUp,
+        BuildplateTemplateTypeDto.Other,
+    ];
+
     [Parameter] public Guid TemplateId { get; set; }
     [Parameter] public string Name { get; set; } = string.Empty;
     [Parameter] public int BlocksPerMeter { get; set; }
+    [Parameter] public BuildplateTemplateTypeDto Type { get; set; } = BuildplateTemplateTypeDto.Other;
 
     private string _name = string.Empty;
     private int _blocksPerMeter;
+    private BuildplateTemplateTypeDto _type = BuildplateTemplateTypeDto.Other;
     private bool _isSaving;
     private string? _errorMessage;
 
@@ -34,11 +45,21 @@
 
         _name = Name;
         _blocksPerMeter = BlocksPerMeter;
+        _type = Type == BuildplateTemplateTypeDto.Adventure ? BuildplateTemplateTypeDto.Other : Type;
 
         DialogInstance.Options.Header.Title = "Edit Buildplate Template";
         DialogInstance.Options.Footer.PrimaryAction.Label = "Save";
         DialogInstance.Options.Footer.SecondaryAction.Label = "Cancel";
     }
+
+    private static string GetTypeDisplayName(BuildplateTemplateTypeDto type)
+        => type switch
+        {
+            BuildplateTemplateTypeDto.Store => "Store",
+            BuildplateTemplateTypeDto.LevelUp => "Level Up",
+            BuildplateTemplateTypeDto.Adventure => "Adventure",
+            _ => "Other",
+        };
 
     protected override async Task OnActionClickedAsync(bool primary)
     {
@@ -70,7 +91,7 @@
 
         try
         {
-            var command = new UpdateTemplateCommand(TemplateId, trimmedName, _blocksPerMeter);
+            var command = new UpdateTemplateCommand(TemplateId, trimmedName, _blocksPerMeter, _type);
             using var response = await Http.PutAsJsonAsync($"/api/buildplates/templates/{TemplateId}", command);
 
             if (response.IsSuccessStatusCode)

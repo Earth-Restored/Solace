@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223205911_AddAdventureRewardToken";
+    public override string LastMigrationId => "20261225193653_AddTemplateBuildplateType";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -85,6 +85,41 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("Weight")
                     .HasColumnType("integer");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Rewards", "Solace.Db.Earth.Models.Challenges.ChallengeDefinitionEF.Rewards#Rewards", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.PrimitiveCollection<string>("Buildplates")
+                            .IsRequired();
+
+                        b1.Property<int>("ExperiencePoints");
+
+                        b1.Property<string>("Items")
+                            .IsRequired();
+
+                        b1.Property<int?>("Level");
+
+                        b1.PrimitiveCollection<string>("PersonaItems")
+                            .IsRequired();
+
+                        b1.Property<int>("Rubies");
+
+                        b1.ComplexCollection(typeof(List<Dictionary<string, object>>), "Challenges", "Solace.Db.Earth.Models.Challenges.ChallengeDefinitionEF.Rewards#Rewards.Challenges#RewardChallengeEntry", b2 =>
+                            {
+                                b2.IsRequired();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+                            });
+
+                        b1
+                            .ToJson("Rewards")
+                            .HasColumnType("jsonb");
+                    });
 
                 b.HasKey("Id");
 
@@ -259,6 +294,39 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Version")
                     .HasColumnType("integer");
 
+                b.ComplexProperty(typeof(Dictionary<string, object>), "ExclusiveRewards", "Solace.Db.Earth.Models.Challenges.SeasonEF.ExclusiveRewards#Rewards", b1 =>
+                    {
+                        b1.PrimitiveCollection<string>("Buildplates")
+                            .IsRequired();
+
+                        b1.Property<int>("ExperiencePoints");
+
+                        b1.Property<string>("Items")
+                            .IsRequired();
+
+                        b1.Property<int?>("Level");
+
+                        b1.PrimitiveCollection<string>("PersonaItems")
+                            .IsRequired();
+
+                        b1.Property<int>("Rubies");
+
+                        b1.ComplexCollection(typeof(List<Dictionary<string, object>>), "Challenges", "Solace.Db.Earth.Models.Challenges.SeasonEF.ExclusiveRewards#Rewards.Challenges#RewardChallengeEntry", b2 =>
+                            {
+                                b2.IsRequired();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+                            });
+
+                        b1
+                            .ToJson("ExclusiveRewards")
+                            .HasColumnType("jsonb");
+                    });
+
                 b.HasKey("Id");
 
                 b.HasIndex("IsActive");
@@ -414,6 +482,9 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.Property<int>("Size")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Type")
                     .HasColumnType("integer");
 
                 b.HasKey("Id");
@@ -960,6 +1031,41 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasBaseType("Solace.Db.Earth.Models.Player.ActivityLogEntryEF");
 
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Rewards", "Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF.Rewards#Rewards", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.PrimitiveCollection<string>("Buildplates")
+                            .IsRequired();
+
+                        b1.Property<int>("ExperiencePoints");
+
+                        b1.Property<string>("Items")
+                            .IsRequired();
+
+                        b1.Property<int?>("Level");
+
+                        b1.PrimitiveCollection<string>("PersonaItems")
+                            .IsRequired();
+
+                        b1.Property<int>("Rubies");
+
+                        b1.ComplexCollection(typeof(List<Dictionary<string, object>>), "Challenges", "Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF.Rewards#Rewards.Challenges#RewardChallengeEntry", b2 =>
+                            {
+                                b2.IsRequired();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+                            });
+
+                        b1
+                            .ToJson("Rewards")
+                            .HasColumnType("jsonb");
+                    });
+
                 b.HasDiscriminator().HasValue("RewardedActivityLogEntryEF");
             });
 
@@ -1058,6 +1164,41 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasBaseType("Solace.Db.Earth.Models.Player.TokenEF");
 
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Rewards", "Solace.Db.Earth.Models.Player.RewardedTokenEF.Rewards#Rewards", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.PrimitiveCollection<string>("Buildplates")
+                            .IsRequired();
+
+                        b1.Property<int>("ExperiencePoints");
+
+                        b1.Property<string>("Items")
+                            .IsRequired();
+
+                        b1.Property<int?>("Level");
+
+                        b1.PrimitiveCollection<string>("PersonaItems")
+                            .IsRequired();
+
+                        b1.Property<int>("Rubies");
+
+                        b1.ComplexCollection(typeof(List<Dictionary<string, object>>), "Challenges", "Solace.Db.Earth.Models.Player.RewardedTokenEF.Rewards#Rewards.Challenges#RewardChallengeEntry", b2 =>
+                            {
+                                b2.IsRequired();
+
+                                b2.Property<Guid>("ChallengeId");
+
+                                b2.Property<Guid?>("ChallengeToRemoveId");
+
+                                b2.Property<int>("Rarity");
+                            });
+
+                        b1
+                            .ToJson("Rewards")
+                            .HasColumnType("jsonb");
+                    });
+
                 b.HasDiscriminator().HasValue("RewardedTokenEF");
             });
 
@@ -1153,63 +1294,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("SeasonId")
                     .OnDelete(DeleteBehavior.Cascade);
 
-                b.OwnsOne("Solace.Db.Earth.Models.Common.Rewards", "Rewards", b1 =>
-                    {
-                        b1.Property<Guid>("ChallengeDefinitionEFId");
-
-                        b1.PrimitiveCollection<string>("Buildplates")
-                            .IsRequired();
-
-                        b1.Property<int>("ExperiencePoints");
-
-                        b1.Property<string>("Items")
-                            .IsRequired();
-
-                        b1.Property<int?>("Level");
-
-                        b1.PrimitiveCollection<string>("PersonaItems")
-                            .IsRequired();
-
-                        b1.Property<int>("Rubies");
-
-                        b1.HasKey("ChallengeDefinitionEFId");
-
-                        b1.ToTable("Challenges");
-
-                        b1
-                            .ToJson("Rewards")
-                            .HasColumnType("jsonb");
-
-                        b1.WithOwner()
-                            .HasForeignKey("ChallengeDefinitionEFId");
-
-                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
-                            {
-                                b2.Property<Guid>("RewardsChallengeDefinitionEFId");
-
-                                b2.Property<int>("__synthesizedOrdinal")
-                                    .ValueGeneratedOnAdd();
-
-                                b2.Property<Guid>("ChallengeId");
-
-                                b2.Property<Guid?>("ChallengeToRemoveId");
-
-                                b2.Property<int>("Rarity");
-
-                                b2.HasKey("RewardsChallengeDefinitionEFId", "__synthesizedOrdinal");
-
-                                b2.ToTable("Challenges");
-
-                                b2.WithOwner()
-                                    .HasForeignKey("RewardsChallengeDefinitionEFId");
-                            });
-
-                        b1.Navigation("Challenges");
-                    });
-
-                b.Navigation("Rewards")
-                    .IsRequired();
-
                 b.Navigation("Season");
             });
 
@@ -1279,65 +1363,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Profile");
 
                 b.Navigation("Season");
-            });
-
-        modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.SeasonEF", b =>
-            {
-                b.OwnsOne("Solace.Db.Earth.Models.Common.Rewards", "ExclusiveRewards", b1 =>
-                    {
-                        b1.Property<Guid>("SeasonEFId");
-
-                        b1.PrimitiveCollection<string>("Buildplates")
-                            .IsRequired();
-
-                        b1.Property<int>("ExperiencePoints");
-
-                        b1.Property<string>("Items")
-                            .IsRequired();
-
-                        b1.Property<int?>("Level");
-
-                        b1.PrimitiveCollection<string>("PersonaItems")
-                            .IsRequired();
-
-                        b1.Property<int>("Rubies");
-
-                        b1.HasKey("SeasonEFId");
-
-                        b1.ToTable("Seasons");
-
-                        b1
-                            .ToJson("ExclusiveRewards")
-                            .HasColumnType("jsonb");
-
-                        b1.WithOwner()
-                            .HasForeignKey("SeasonEFId");
-
-                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
-                            {
-                                b2.Property<Guid>("RewardsSeasonEFId");
-
-                                b2.Property<int>("__synthesizedOrdinal")
-                                    .ValueGeneratedOnAdd();
-
-                                b2.Property<Guid>("ChallengeId");
-
-                                b2.Property<Guid?>("ChallengeToRemoveId");
-
-                                b2.Property<int>("Rarity");
-
-                                b2.HasKey("RewardsSeasonEFId", "__synthesizedOrdinal");
-
-                                b2.ToTable("Seasons");
-
-                                b2.WithOwner()
-                                    .HasForeignKey("RewardsSeasonEFId");
-                            });
-
-                        b1.Navigation("Challenges");
-                    });
-
-                b.Navigation("ExclusiveRewards");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Global.SharedBuildplateEF", b =>
@@ -1525,134 +1550,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("ProfileRef");
-            });
-
-        modelBuilder.Entity("Solace.Db.Earth.Models.Player.RewardedActivityLogEntryEF", b =>
-            {
-                b.OwnsOne("Solace.Db.Earth.Models.Common.Rewards", "Rewards", b1 =>
-                    {
-                        b1.Property<Guid>("RewardedActivityLogEntryEFProfileId");
-
-                        b1.Property<long>("RewardedActivityLogEntryEFEntryId");
-
-                        b1.PrimitiveCollection<string>("Buildplates")
-                            .IsRequired();
-
-                        b1.Property<int>("ExperiencePoints");
-
-                        b1.Property<string>("Items")
-                            .IsRequired();
-
-                        b1.Property<int?>("Level");
-
-                        b1.PrimitiveCollection<string>("PersonaItems")
-                            .IsRequired();
-
-                        b1.Property<int>("Rubies");
-
-                        b1.HasKey("RewardedActivityLogEntryEFProfileId", "RewardedActivityLogEntryEFEntryId");
-
-                        b1.ToTable("ActivityLogs");
-
-                        b1
-                            .ToJson("Rewards")
-                            .HasColumnType("jsonb");
-
-                        b1.WithOwner()
-                            .HasForeignKey("RewardedActivityLogEntryEFProfileId", "RewardedActivityLogEntryEFEntryId");
-
-                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
-                            {
-                                b2.Property<Guid>("RewardsRewardedActivityLogEntryEFProfileId");
-
-                                b2.Property<long>("RewardsRewardedActivityLogEntryEFEntryId");
-
-                                b2.Property<int>("__synthesizedOrdinal")
-                                    .ValueGeneratedOnAdd();
-
-                                b2.Property<Guid>("ChallengeId");
-
-                                b2.Property<Guid?>("ChallengeToRemoveId");
-
-                                b2.Property<int>("Rarity");
-
-                                b2.HasKey("RewardsRewardedActivityLogEntryEFProfileId", "RewardsRewardedActivityLogEntryEFEntryId", "__synthesizedOrdinal");
-
-                                b2.ToTable("ActivityLogs");
-
-                                b2.WithOwner()
-                                    .HasForeignKey("RewardsRewardedActivityLogEntryEFProfileId", "RewardsRewardedActivityLogEntryEFEntryId");
-                            });
-
-                        b1.Navigation("Challenges");
-                    });
-
-                b.Navigation("Rewards")
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Solace.Db.Earth.Models.Player.RewardedTokenEF", b =>
-            {
-                b.OwnsOne("Solace.Db.Earth.Models.Common.Rewards", "Rewards", b1 =>
-                    {
-                        b1.Property<Guid>("RewardedTokenEFProfileId");
-
-                        b1.Property<Guid>("RewardedTokenEFTokenId");
-
-                        b1.PrimitiveCollection<string>("Buildplates")
-                            .IsRequired();
-
-                        b1.Property<int>("ExperiencePoints");
-
-                        b1.Property<string>("Items")
-                            .IsRequired();
-
-                        b1.Property<int?>("Level");
-
-                        b1.PrimitiveCollection<string>("PersonaItems")
-                            .IsRequired();
-
-                        b1.Property<int>("Rubies");
-
-                        b1.HasKey("RewardedTokenEFProfileId", "RewardedTokenEFTokenId");
-
-                        b1.ToTable("Tokens");
-
-                        b1
-                            .ToJson("Rewards")
-                            .HasColumnType("jsonb");
-
-                        b1.WithOwner()
-                            .HasForeignKey("RewardedTokenEFProfileId", "RewardedTokenEFTokenId");
-
-                        b1.OwnsMany("Solace.Db.Earth.Models.Common.RewardChallengeEntry", "Challenges", b2 =>
-                            {
-                                b2.Property<Guid>("RewardsRewardedTokenEFProfileId");
-
-                                b2.Property<Guid>("RewardsRewardedTokenEFTokenId");
-
-                                b2.Property<int>("__synthesizedOrdinal")
-                                    .ValueGeneratedOnAdd();
-
-                                b2.Property<Guid>("ChallengeId");
-
-                                b2.Property<Guid?>("ChallengeToRemoveId");
-
-                                b2.Property<int>("Rarity");
-
-                                b2.HasKey("RewardsRewardedTokenEFProfileId", "RewardsRewardedTokenEFTokenId", "__synthesizedOrdinal");
-
-                                b2.ToTable("Tokens");
-
-                                b2.WithOwner()
-                                    .HasForeignKey("RewardsRewardedTokenEFProfileId", "RewardsRewardedTokenEFTokenId");
-                            });
-
-                        b1.Navigation("Challenges");
-                    });
-
-                b.Navigation("Rewards")
-                    .IsRequired();
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.SeasonEF", b =>

@@ -1,8 +1,11 @@
 @page "/BuildplateTemplates"
-@using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
+@using System.Web
+@using Microsoft.AspNetCore.Authorization
+@using Solace.WebPortal.Client.Features.Adventures
 @using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Common
+@using Solace.WebPortal.Common.Features.Adventures
 @using Solace.WebPortal.Common.Features.Buildplates
 @using Solace.WebPortal.Common.Features.Common
 @attribute [Authorize(Policy = Permissions.ViewBuildplates)]
@@ -19,20 +22,39 @@
 
 <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="margin: 16px 0;">
     <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Wrap="true" HorizontalGap="12px" VerticalGap="10px" Width="100%">
-        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px">
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="10px" Width="auto">
             <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Bold">Buildplate Templates</FluentText>
             <FluentBadge Appearance="BadgeAppearance.Outline" Size="BadgeSize.Large">
                 @(_pagedView?.MatchingItems?.ToString() ?? "?")/@(_pagedView?.TotalItems?.ToString() ?? "?")
             </FluentBadge>
         </FluentStack>
 
-        <SearchBar @bind-Value="_searchTerm" Placeholder="name or ID" Style="width: 100%; max-width: 400px;" QueryStringKey="q" OnSearch="SearchAsync" OnClear="ClearSearch" />
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px" VerticalGap="10px" Wrap="true" Width="auto">
+            <SearchBar @bind-Value="_searchTerm" Placeholder="name or ID" Style="width: 260px;" QueryStringKey="q" OnSearch="SearchAsync" OnClear="ClearSearch" />
+            <FluentSelect TOption="SelectOption" TValue="string" Items="@TypeFilterOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" Value="@SelectedTypeValue" ValueChanged="OnTypeFilterChanged" Placeholder="All Types" Width="160px" />
+            @if (_typeFilter == BuildplateTemplateTypeDto.Adventure)
+            {
+                <FluentSelect @key="@("rarity-filter")" TOption="SelectOption" TValue="string" Items="@RarityFilterOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" Value="@SelectedRarityValue" ValueChanged="OnRarityFilterChanged" Placeholder="All Rarities" Width="160px" />
+            }
+        </FluentStack>
 
         @if (HasPermission(Permissions.ManageBuildplates))
         {
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" OnClick="@(() => NavigationManager.NavigateTo("/BuildplateTemplates/Import"))">
-                Import Buildplate(s)
-            </FluentButton>
+            <div>
+                <FluentButton Id="import-templates-btn" Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())" IconEnd="@(new Icons.Regular.Size16.ChevronDown())">
+                    Import
+                </FluentButton>
+                <FluentMenu Trigger="import-templates-btn">
+                    <FluentMenuList>
+                        <FluentMenuItem IconStart="@(new Icons.Regular.Size20.CubeMultiple())" OnClick="@(() => NavigationManager.NavigateTo("/BuildplateTemplates/Import"))">
+                            Import Buildplate(s)
+                        </FluentMenuItem>
+                        <FluentMenuItem IconStart="@(new Icons.Regular.Size20.CompassNorthwest())" OnClick="@(() => NavigationManager.NavigateTo("/BuildplateTemplates/ImportAdventure"))">
+                            Import Adventure(s)
+                        </FluentMenuItem>
+                    </FluentMenuList>
+                </FluentMenu>
+            </div>
         }
     </FluentStack>
 
@@ -42,7 +64,7 @@
             {
                 <div @key="buildplate.Id" style="min-width: 0;">
                     <FluentCard Style="@($"height: 100%; width: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; {(buildplate.IsBusy ? "opacity: 0.6;" : "")}")">
-                        <BuildplatePreview BuildplateId="@buildplate.Id" Type="BuildplatePreviewType.Template" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
+                        <BuildplatePreview BuildplateId="@buildplate.Id" Type="@(buildplate.IsAdventure ? BuildplatePreviewType.Adventure : BuildplatePreviewType.Template)" BlocksPerMeter="@buildplate.BlocksPerMeter" IsNight="@buildplate.IsNight" />
 
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px" Style="padding: 10px 12px; flex: 1;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                             @if (!string.IsNullOrEmpty(buildplate.ErrorMessage))
@@ -57,23 +79,86 @@
 
                             <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px" Width="100%">
                                 <FluentText Size="TextSize.Size300" Weight="TextWeight.Semibold" Truncate="true" Tooltip="@buildplate.Name" Style="min-width: 0;">@buildplate.Name</FluentText>
-                                <FluentButton Id="@($"bp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
+                                @if (!buildplate.IsAdventure || HasPermission(Permissions.ManageBuildplates))
+                                {
+                                    <FluentButton Id="@($"bp-actions-{buildplate.Id}")" Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" IconOnly="true" Title="Actions" aria-label="Actions" Disabled="@buildplate.IsBusy" IconStart="@(new Icons.Regular.Size20.MoreVertical())" Style="flex-shrink: 0;" />
+                                }
                             </FluentStack>
 
-                            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; width: 100%;">
-                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
-                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Size</FluentText>
-                                    <FluentText Size="TextSize.Size200">@(buildplate.Size)x@(buildplate.Size)</FluentText>
+                            @{
+                                var showTypeBadge = _typeFilter != buildplate.Type;
+                                var adventureBadges = buildplate.Adventure;
+                                var showRarityBadge = adventureBadges is not null && _rarityFilter != adventureBadges.Rarity;
+                                var showChestRarityBadge = adventureBadges is not null && adventureBadges.ChestRarity != adventureBadges.Rarity;
+                                var showScriptedBadge = adventureBadges is not null && adventureBadges.HasLogic;
+                            }
+
+                            @if (showTypeBadge || showRarityBadge || showChestRarityBadge || showScriptedBadge)
+                            {
+                                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6px" VerticalGap="4px" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
+                                    @if (showTypeBadge)
+                                    {
+                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="@GetTypeBadgeColor(buildplate.Type)">@GetTypeDisplayName(buildplate.Type)</FluentBadge>
+                                    }
+                                    @if (adventureBadges is not null)
+                                    {
+                                        @if (showRarityBadge)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Filled" Color="@GetRarityBadgeColor(adventureBadges.Rarity)">@adventureBadges.Rarity.ToString().ToUpperInvariant()</FluentBadge>
+                                        }
+                                        @if (showChestRarityBadge)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Outline" Color="@GetRarityBadgeColor(adventureBadges.ChestRarity)">Chest: @adventureBadges.ChestRarity.ToString().ToUpperInvariant()</FluentBadge>
+                                        }
+                                        @if (showScriptedBadge)
+                                        {
+                                            <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative">Scripted</FluentBadge>
+                                        }
+                                    }
                                 </FluentStack>
-                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
-                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Offset</FluentText>
-                                    <FluentText Size="TextSize.Size200">@buildplate.Offset</FluentText>
-                                </FluentStack>
-                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
-                                    <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Blocks/m</FluentText>
-                                    <FluentText Size="TextSize.Size200">@buildplate.BlocksPerMeter</FluentText>
-                                </FluentStack>
-                            </div>
+                            }
+
+                            @if (buildplate.Adventure is { } adventure)
+                            {
+                                <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 6px; width: 100%;">
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Size</FluentText>
+                                        <FluentText Size="TextSize.Size200">@(buildplate.Size)x@(buildplate.Size)</FluentText>
+                                    </FluentStack>
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Offset</FluentText>
+                                        <FluentText Size="TextSize.Size200">@buildplate.Offset</FluentText>
+                                    </FluentStack>
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="3px">
+                                            <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Tooltip="@WeightTooltip" Style="text-transform: uppercase; color: var(--colorNeutralForeground3); cursor: help;">Weight</FluentText>
+                                            <FluentIcon Value="@(new Icons.Regular.Size12.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" Tooltip="@WeightTooltip" Style="cursor: help;" />
+                                        </FluentStack>
+                                        <FluentText Size="TextSize.Size200">@adventure.Weight</FluentText>
+                                    </FluentStack>
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Blocks/m</FluentText>
+                                        <FluentText Size="TextSize.Size200">@buildplate.BlocksPerMeter</FluentText>
+                                    </FluentStack>
+                                </div>
+                            }
+                            else
+                            {
+                                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; width: 100%;">
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Size</FluentText>
+                                        <FluentText Size="TextSize.Size200">@(buildplate.Size)x@(buildplate.Size)</FluentText>
+                                    </FluentStack>
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Offset</FluentText>
+                                        <FluentText Size="TextSize.Size200">@buildplate.Offset</FluentText>
+                                    </FluentStack>
+                                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="0px">
+                                        <FluentText Size="TextSize.Size100" Weight="TextWeight.Bold" Style="text-transform: uppercase; color: var(--colorNeutralForeground3);">Blocks/m</FluentText>
+                                        <FluentText Size="TextSize.Size200">@buildplate.BlocksPerMeter</FluentText>
+                                    </FluentStack>
+                                </div>
+                            }
 
                             @if (buildplate.IsRegeneratingPreview)
                             {
@@ -84,29 +169,38 @@
                             }
                         </FluentStack>
                     </FluentCard>
-                    <FluentMenu Trigger="@($"bp-actions-{buildplate.Id}")">
-                        <FluentMenuList>
-                            @if (HasPermission(Permissions.ManageBuildplates))
-                            {
-                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Edit())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestEditAsync(buildplate))">
-                                    Edit
-                                </FluentMenuItem>
-                            }
-                            <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
-                                Export
-                            </FluentMenuItem>
-                            @if (HasPermission(Permissions.ManageBuildplates))
-                            {
-                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreviewAsync(buildplate))">
-                                    Regenerate preview
-                                </FluentMenuItem>
-                                <FluentDivider />
-                                <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1);" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestDeleteAsync(buildplate))">
-                                    Delete
-                                </FluentMenuItem>
-                            }
-                        </FluentMenuList>
-                    </FluentMenu>
+                    @if (!buildplate.IsAdventure || HasPermission(Permissions.ManageBuildplates))
+                    {
+                        <FluentMenu Trigger="@($"bp-actions-{buildplate.Id}")">
+                            <FluentMenuList>
+                                @if (HasPermission(Permissions.ManageBuildplates))
+                                {
+                                    <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Edit())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestEditAsync(buildplate))">
+                                        Edit
+                                    </FluentMenuItem>
+                                }
+                                @if (!buildplate.IsAdventure)
+                                {
+                                    <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowDownload())" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestExportAsync(buildplate))">
+                                        Export
+                                    </FluentMenuItem>
+                                    @if (HasPermission(Permissions.ManageBuildplates))
+                                    {
+                                        <FluentMenuItem IconStart="@(new Icons.Regular.Size16.ArrowClockwise())" Disabled="@buildplate.IsBusy" OnClick="@(() => RegeneratePreviewAsync(buildplate))">
+                                            Regenerate preview
+                                        </FluentMenuItem>
+                                    }
+                                }
+                                @if (HasPermission(Permissions.ManageBuildplates))
+                                {
+                                    <FluentDivider />
+                                    <FluentMenuItem IconStart="@(new Icons.Regular.Size16.Delete().WithColor("var(--colorStatusDangerForeground1)"))" Style="color: var(--colorStatusDangerForeground1);" Disabled="@buildplate.IsBusy" OnClick="@(() => RequestDeleteAsync(buildplate))">
+                                        Delete
+                                    </FluentMenuItem>
+                                }
+                            </FluentMenuList>
+                        </FluentMenu>
+                    }
                 </div>
             }
         </div>
@@ -114,12 +208,45 @@
 </FluentStack>
 
 @code {
+    private const string WeightTooltip = "Relative spawn chance compared to other adventures of the same rarity. Higher values spawn more often.";
+    private const string AllOptionValue = "all";
+
+    private sealed record SelectOption(string Value, string Label);
+
+    private static readonly SelectOption[] TypeFilterOptions =
+    [
+        new(AllOptionValue, "All Types"),
+        new(nameof(BuildplateTemplateTypeDto.Store), "Store"),
+        new(nameof(BuildplateTemplateTypeDto.LevelUp), "Level Up"),
+        new(nameof(BuildplateTemplateTypeDto.Adventure), "Adventure"),
+        new(nameof(BuildplateTemplateTypeDto.Other), "Other"),
+    ];
+
+    private static readonly SelectOption[] RarityFilterOptions =
+    [
+        new(AllOptionValue, "All Rarities"),
+        .. Enum.GetValues<AdventureRarityDto>().Select(rarity => new SelectOption(rarity.ToString(), rarity.ToString().ToUpperInvariant())),
+    ];
+
     private PagedDataView<List<BuildplateViewModel>>? _pagedView;
     private ClaimsPrincipal? _user;
     private string _searchTerm = string.Empty;
+    private BuildplateTemplateTypeDto? _typeFilter;
+    private AdventureRarityDto? _rarityFilter;
+
+    private string SelectedTypeValue => _typeFilter?.ToString() ?? AllOptionValue;
+    private string SelectedRarityValue => _rarityFilter?.ToString() ?? AllOptionValue;
 
     protected override async Task OnInitializedAsync()
     {
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = HttpUtility.ParseQueryString(uri.Query);
+        var typeParam = query.Get("type");
+        if (!string.IsNullOrWhiteSpace(typeParam) && Enum.TryParse<BuildplateTemplateTypeDto>(typeParam, ignoreCase: true, out var parsedType))
+        {
+            _typeFilter = parsedType;
+        }
+
         AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
         await UpdateAuthenticationStateAsync(AuthenticationStateProvider.GetAuthenticationStateAsync());
     }
@@ -145,7 +272,11 @@
     {
         try
         {
-            var uri = $"/api/buildplates/templates?searchTerm={Uri.EscapeDataString(query.SearchTerm ?? string.Empty)}&page={query.Page}&pageSize={query.PageSize}";
+            var typeParam = _typeFilter is { } type ? $"&type={type}" : string.Empty;
+            var rarityParam = _typeFilter == BuildplateTemplateTypeDto.Adventure && _rarityFilter is { } rarity
+                ? $"&rarity={rarity}"
+                : string.Empty;
+            var uri = $"/api/buildplates/templates?includeAdventures=true&searchTerm={Uri.EscapeDataString(query.SearchTerm ?? string.Empty)}{typeParam}{rarityParam}&page={query.Page}&pageSize={query.PageSize}";
             var response = await Http.GetFromJsonAsync<PagedSearchResult<List<BuildplateTemplateDto>>>(uri);
 
             if (response is null)
@@ -158,10 +289,21 @@
                 {
                     Id = dto.Id,
                     Name = dto.Name,
+                    Type = dto.Type,
                     Size = dto.Size,
                     Offset = dto.Offset,
                     BlocksPerMeter = dto.BlocksPerMeter,
                     IsNight = dto.IsNight,
+                    Adventure = dto.Adventure is { } adv
+                        ? new AdventureInfoViewModel
+                        {
+                            Rarity = adv.Rarity,
+                            EncounterType = adv.EncounterType,
+                            ChestRarity = adv.ChestRarity,
+                            Weight = adv.Weight,
+                            HasLogic = adv.HasLogic,
+                        }
+                        : null,
                 })
                 .ToList();
 
@@ -169,7 +311,11 @@
         }
         catch
         {
-            _pagedView?.ErrorMessage = "Failed to load templates.";
+            if (_pagedView is not null)
+            {
+                _pagedView.ErrorMessage = "Failed to load templates.";
+            }
+
             return null;
         }
     }
@@ -192,10 +338,79 @@
         await SearchAsync();
     }
 
+    private async Task OnTypeFilterChanged(string? value)
+    {
+        _typeFilter = Enum.TryParse<BuildplateTemplateTypeDto>(value, out var parsed) ? parsed : null;
+        if (_typeFilter != BuildplateTemplateTypeDto.Adventure)
+        {
+            _rarityFilter = null;
+        }
+
+        var uri = NavigationManager.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["type"] = _typeFilter?.ToString(),
+            ["p"] = null,
+        });
+
+        if (NavigationManager.Uri != uri)
+        {
+            NavigationManager.NavigateTo(uri, replace: true);
+        }
+
+        if (_pagedView is not null)
+        {
+            await _pagedView.ResetPageAndReloadAsync();
+        }
+    }
+
+    private async Task OnRarityFilterChanged(string? value)
+    {
+        _rarityFilter = Enum.TryParse<AdventureRarityDto>(value, out var parsed) ? parsed : null;
+        if (_pagedView is not null)
+        {
+            await _pagedView.ResetPageAndReloadAsync();
+        }
+    }
+
     private async Task RequestEditAsync(BuildplateViewModel buildplate)
     {
         if (!HasPermission(Permissions.ManageBuildplates))
         {
+            return;
+        }
+
+        if (buildplate.Adventure is { } adventure)
+        {
+            var advResult = await DialogService.ShowDialogAsync<EditAdventureDialog>(options =>
+            {
+                options.Modal = true;
+                options.Parameters.Add(nameof(EditAdventureDialog.AdventureId), buildplate.Id);
+                options.Parameters.Add(nameof(EditAdventureDialog.Name), buildplate.Name);
+                options.Parameters.Add(nameof(EditAdventureDialog.Rarity), adventure.Rarity);
+                options.Parameters.Add(nameof(EditAdventureDialog.EncounterType), adventure.EncounterType);
+                options.Parameters.Add(nameof(EditAdventureDialog.ChestRarity), adventure.ChestRarity);
+                options.Parameters.Add(nameof(EditAdventureDialog.Weight), adventure.Weight);
+                options.Parameters.Add(nameof(EditAdventureDialog.BlocksPerMeter), buildplate.BlocksPerMeter);
+                options.Parameters.Add(nameof(EditAdventureDialog.IsNight), buildplate.IsNight);
+            });
+
+            if (!advResult.Cancelled && advResult.Value is UpdateAdventureCommand updatedAdventure)
+            {
+                buildplate.Name = updatedAdventure.Name;
+                adventure.Rarity = updatedAdventure.Rarity;
+                adventure.ChestRarity = updatedAdventure.ChestRarity;
+                adventure.Weight = updatedAdventure.Weight;
+                buildplate.BlocksPerMeter = updatedAdventure.BlocksPerMeter;
+                buildplate.IsNight = updatedAdventure.IsNight;
+
+                if (_rarityFilter is not null && updatedAdventure.Rarity != _rarityFilter && _pagedView is not null)
+                {
+                    await _pagedView.ReloadCurrentPageAsync();
+                }
+
+                await NotificationService.ShowSuccessToastAsync("Adventure saved", lifetime: 3);
+            }
+
             return;
         }
 
@@ -205,12 +420,20 @@
             options.Parameters.Add(nameof(EditTemplateDialog.TemplateId), buildplate.Id);
             options.Parameters.Add(nameof(EditTemplateDialog.Name), buildplate.Name);
             options.Parameters.Add(nameof(EditTemplateDialog.BlocksPerMeter), buildplate.BlocksPerMeter);
+            options.Parameters.Add(nameof(EditTemplateDialog.Type), buildplate.Type);
         });
 
         if (!result.Cancelled && result.Value is UpdateTemplateCommand updated)
         {
             buildplate.Name = updated.Name;
             buildplate.BlocksPerMeter = updated.BlocksPerMeter;
+            buildplate.Type = updated.Type;
+
+            if (_typeFilter is not null && updated.Type != _typeFilter && _pagedView is not null)
+            {
+                await _pagedView.ReloadCurrentPageAsync();
+            }
+
             await NotificationService.ShowSuccessToastAsync("Buildplate saved", lifetime: 3);
         }
     }
@@ -219,6 +442,40 @@
     {
         if (!HasPermission(Permissions.ManageBuildplates))
         {
+            return;
+        }
+
+        if (buildplate.IsAdventure)
+        {
+            var confirm = await DialogService.ShowConfirmationAsync($"Delete adventure '{buildplate.Name}'? This cannot be undone.");
+            if (confirm.Cancelled)
+            {
+                return;
+            }
+
+            buildplate.IsDeleting = true;
+
+            try
+            {
+                using var response = await Http.DeleteAsync($"/api/adventures/templates/{buildplate.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    if (_pagedView is not null)
+                    {
+                        await _pagedView.ReloadCurrentPageAsync();
+                    }
+                    await NotificationService.ShowSuccessToastAsync("Adventure deleted", lifetime: 3);
+                }
+                else
+                {
+                    buildplate.ErrorMessage = "Failed to delete adventure.";
+                }
+            }
+            finally
+            {
+                buildplate.IsDeleting = false;
+            }
+
             return;
         }
 
@@ -241,7 +498,7 @@
 
     private async Task RegeneratePreviewAsync(BuildplateViewModel buildplate)
     {
-        if (!HasPermission(Permissions.ManageBuildplates))
+        if (!HasPermission(Permissions.ManageBuildplates) || buildplate.IsAdventure)
         {
             return;
         }
@@ -275,6 +532,11 @@
 
     private async Task RequestExportAsync(BuildplateViewModel buildplate)
     {
+        if (buildplate.IsAdventure)
+        {
+            return;
+        }
+
         var result = await DialogService.ShowDialogAsync<ExportTemplateDialog>(options =>
         {
             options.Modal = true;
@@ -291,16 +553,57 @@
     private bool HasPermission(string permission)
         => _user?.HasPermission(permission) ?? false;
 
+    private static string GetTypeDisplayName(BuildplateTemplateTypeDto type)
+        => type switch
+        {
+            BuildplateTemplateTypeDto.Store => "Store",
+            BuildplateTemplateTypeDto.LevelUp => "Level Up",
+            BuildplateTemplateTypeDto.Adventure => "Adventure",
+            _ => "Other",
+        };
+
+    private static BadgeColor GetTypeBadgeColor(BuildplateTemplateTypeDto type)
+        => type switch
+        {
+            BuildplateTemplateTypeDto.Store => BadgeColor.Informative,
+            BuildplateTemplateTypeDto.LevelUp => BadgeColor.Success,
+            BuildplateTemplateTypeDto.Adventure => BadgeColor.Important,
+            _ => BadgeColor.Subtle,
+        };
+
+    private static BadgeColor GetRarityBadgeColor(AdventureRarityDto rarity)
+        => rarity switch
+        {
+            AdventureRarityDto.Uncommon => BadgeColor.Success,
+            AdventureRarityDto.Rare => BadgeColor.Informative,
+            AdventureRarityDto.Epic => BadgeColor.Important,
+            AdventureRarityDto.Legendary => BadgeColor.Warning,
+            _ => BadgeColor.Subtle,
+        };
+
     public sealed class BuildplateViewModel
     {
         public required Guid Id { get; set; }
         public required string Name { get; set; }
+        public BuildplateTemplateTypeDto Type { get; set; }
         public int BlocksPerMeter { get; set; }
         public int Size { get; set; }
         public int Offset { get; set; }
         public bool IsNight { get; set; }
+        public AdventureInfoViewModel? Adventure { get; set; }
+        public bool IsAdventure => Type == BuildplateTemplateTypeDto.Adventure;
         public bool IsRegeneratingPreview { get; set; }
-        public bool IsBusy => IsRegeneratingPreview;
+        public bool IsDeleting { get; set; }
+        public bool IsBusy => IsRegeneratingPreview || IsDeleting;
         public string? ErrorMessage { get; set; }
+    }
+
+    public sealed class AdventureInfoViewModel
+    {
+        public AdventureRarityDto Rarity { get; set; }
+        public AdventureEncounterTypeDto EncounterType { get; set; }
+        public AdventureRarityDto ChestRarity { get; set; }
+        public int Weight { get; set; }
+        public bool HasLogic { get; set; }
     }
 }

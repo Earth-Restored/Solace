@@ -8,6 +8,8 @@ public sealed class TemplateBuildplateEF : IEntityWithId<Guid>
 
     public required string Name { get; set; }
 
+    public TemplateBuildplateTypeEF Type { get; set; } = TemplateBuildplateTypeEF.Other;
+
     public required int Size { get; set; }
 
     public required int Offset { get; set; }

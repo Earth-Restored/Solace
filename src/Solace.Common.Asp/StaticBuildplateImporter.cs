@@ -32,12 +32,12 @@ public static partial class StaticBuildplateImporter
             earthDbContext,
             staticData,
             objectStore.ExistsAsync,
-            (id, name, stream, overwrite, cancellationToken) => importer.ImportTemplateAsync(id, name, stream, fixUpBuildplates, overwrite, cancellationToken),
+            (id, name, stream, overwrite, type, cancellationToken) => importer.ImportTemplateAsync(id, name, stream, fixUpBuildplates, overwrite, type, cancellationToken),
             logger,
             cancellationToken);
     }
 
-    internal static async Task ImportStoreBuildplatesAsync(EarthDbContext earthDbContext, StaticDataProvider staticData, Func<Guid, CancellationToken, Task<bool>> objectExistsAsync, Func<Guid, string, Stream, bool, CancellationToken, Task<TemplateBuildplateEF?>> importTemplateAsync, ILogger logger, CancellationToken cancellationToken = default)
+    internal static async Task ImportStoreBuildplatesAsync(EarthDbContext earthDbContext, StaticDataProvider staticData, Func<Guid, CancellationToken, Task<bool>> objectExistsAsync, Func<Guid, string, Stream, bool, TemplateBuildplateTypeEF, CancellationToken, Task<TemplateBuildplateEF?>> importTemplateAsync, ILogger logger, CancellationToken cancellationToken = default)
     {
         LogImportingTemplates(logger, "store");
 
@@ -45,18 +45,16 @@ public static partial class StaticBuildplateImporter
 
         foreach (var staticBuildplate in staticData.Buildplates.StoreBuildplates)
         {
-            var name = staticBuildplate.ReadMetadata()?.Name;
-            if (string.IsNullOrWhiteSpace(name))
+            var templateName = staticBuildplate.ReadMetadata()?.Name;
+            if (string.IsNullOrWhiteSpace(templateName))
             {
-                name = "unknown buildplate";
+                templateName = "unknown buildplate";
             }
-
-            var templateName = $"[STORE] {name}";
 
             try
             {
                 var entityKey = staticBuildplate.Id.ToString("D");
-                var desiredHash = await ComputeBuildplateHashAsync(staticBuildplate, templateName, requiredLevel: null, order: null, cancellationToken);
+                var desiredHash = await ComputeBuildplateHashAsync(staticBuildplate, templateName, TemplateBuildplateTypeEF.Store, requiredLevel: null, order: null, cancellationToken);
 
                 var existingBuildplate = await earthDbContext.TemplateBuildplates
                     .AsNoTracking()
@@ -92,7 +90,7 @@ public static partial class StaticBuildplateImporter
                 TemplateBuildplateEF? template;
                 await using (var buildplateData = staticBuildplate.OpenRead())
                 {
-                    template = await importTemplateAsync(staticBuildplate.Id, templateName, buildplateData, isUpdate, cancellationToken);
+                    template = await importTemplateAsync(staticBuildplate.Id, templateName, buildplateData, isUpdate, TemplateBuildplateTypeEF.Store, cancellationToken);
                 }
 
                 if (template is null)
@@ -125,12 +123,12 @@ public static partial class StaticBuildplateImporter
             earthDbContext,
             staticData,
             objectStore.ExistsAsync,
-            (id, name, stream, overwrite, cancellationToken) => importer.ImportTemplateAsync(id, name, stream, fixUpBuildplates, overwrite, cancellationToken),
+            (id, name, stream, overwrite, type, cancellationToken) => importer.ImportTemplateAsync(id, name, stream, fixUpBuildplates, overwrite, type, cancellationToken),
             logger,
             cancellationToken);
     }
 
-    internal static async Task ImportLevelBuildplatesAsync(EarthDbContext earthDbContext, StaticDataProvider staticData, Func<Guid, CancellationToken, Task<bool>> objectExistsAsync, Func<Guid, string, Stream, bool, CancellationToken, Task<TemplateBuildplateEF?>> importTemplateAsync, ILogger logger, CancellationToken cancellationToken = default)
+    internal static async Task ImportLevelBuildplatesAsync(EarthDbContext earthDbContext, StaticDataProvider staticData, Func<Guid, CancellationToken, Task<bool>> objectExistsAsync, Func<Guid, string, Stream, bool, TemplateBuildplateTypeEF, CancellationToken, Task<TemplateBuildplateEF?>> importTemplateAsync, ILogger logger, CancellationToken cancellationToken = default)
     {
         LogImportingTemplates(logger, "level");
 
@@ -143,12 +141,12 @@ public static partial class StaticBuildplateImporter
             .ThenBy(item => item.Buildplate.Id))
         {
             var buildplateOrder = order++;
-            var templateName = $"[LEVEL] {buildplateInfo.Name}";
+            var templateName = buildplateInfo.Name;
 
             try
             {
                 var entityKey = staticBuildplate.Id.ToString("D");
-                var desiredHash = await ComputeBuildplateHashAsync(staticBuildplate, templateName, buildplateInfo.RequiredLevel, buildplateOrder, cancellationToken);
+                var desiredHash = await ComputeBuildplateHashAsync(staticBuildplate, templateName, TemplateBuildplateTypeEF.LevelUp, buildplateInfo.RequiredLevel, buildplateOrder, cancellationToken);
 
                 var existingBuildplate = await earthDbContext.TemplateBuildplates
                     .AsNoTracking()
@@ -184,7 +182,7 @@ public static partial class StaticBuildplateImporter
                 TemplateBuildplateEF? template;
                 await using (var buildplateData = staticBuildplate.OpenRead())
                 {
-                    template = await importTemplateAsync(staticBuildplate.Id, templateName, buildplateData, isUpdate, cancellationToken);
+                    template = await importTemplateAsync(staticBuildplate.Id, templateName, buildplateData, isUpdate, TemplateBuildplateTypeEF.LevelUp, cancellationToken);
                 }
 
                 if (template is null)
@@ -335,11 +333,12 @@ public static partial class StaticBuildplateImporter
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    internal static async Task<string> ComputeBuildplateHashAsync(StaticBuidplate staticBuildplate, string templateName, int? requiredLevel, int? order, CancellationToken cancellationToken = default)
+    internal static async Task<string> ComputeBuildplateHashAsync(StaticBuidplate staticBuildplate, string templateName, TemplateBuildplateTypeEF type, int? requiredLevel, int? order, CancellationToken cancellationToken = default)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
         WriteString(hash, templateName);
+        WriteInt(hash, (int)type);
         WriteNullableInt(hash, requiredLevel);
         WriteNullableInt(hash, order);
 

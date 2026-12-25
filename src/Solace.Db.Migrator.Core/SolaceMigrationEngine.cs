@@ -198,10 +198,24 @@ public sealed class SolaceMigrationEngine
                 continue;
             }
 
+            var templateName = template.Name;
+            var templateType = TemplateBuildplateTypeEF.Other;
+            if (templateName.StartsWith("[STORE] ", StringComparison.Ordinal))
+            {
+                templateName = templateName[8..];
+                templateType = TemplateBuildplateTypeEF.Store;
+            }
+            else if (templateName.StartsWith("[LEVEL] ", StringComparison.Ordinal))
+            {
+                templateName = templateName[8..];
+                templateType = TemplateBuildplateTypeEF.LevelUp;
+            }
+
             newDb.TemplateBuildplates.Add(new TemplateBuildplateEF()
             {
                 Id = template.Id,
-                Name = template.Name,
+                Name = templateName,
+                Type = templateType,
                 Size = template.Size,
                 Offset = template.Offset,
                 BlocksPerMeter = template.Scale,

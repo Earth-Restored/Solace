@@ -18,7 +18,10 @@
             @if (Visible)
             {
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                    <SearchBar @bind-Value="_searchTerm" Placeholder="name or ID" Style="width: 100%; max-width: 360px;" OnSearch="SearchAsync" OnClear="ClearSearchAsync" />
+                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12px" VerticalGap="10px" Wrap="true" Width="100%">
+                        <SearchBar @bind-Value="_searchTerm" Placeholder="name or ID" Style="width: 100%; max-width: 360px;" OnSearch="SearchAsync" OnClear="ClearSearchAsync" />
+                        <FluentSelect TOption="SelectOption" TValue="string" Items="@TypeFilterOptions" OptionText="@(o => o.Label)" OptionValue="@(o => o.Value)" Value="@SelectedTypeValue" ValueChanged="OnTypeFilterChanged" Placeholder="All Types" Width="160px" />
+                    </FluentStack>
 
                     <div style="width: 100%; max-height: 62vh; overflow-y: auto; padding: 4px;">
                         <PagedDataView @ref="_pagedView" TData="List<TemplateViewModel>" DefaultPageSize="6" Provider="FetchTemplatesAsync" OnDataLoaded="HandleDataLoaded" Context="data">
@@ -30,9 +33,15 @@
                                             <BuildplatePreview BuildplateId="@template.Id" Type="BuildplatePreviewType.Template" BlocksPerMeter="@template.BlocksPerMeter" IsNight="@template.IsNight" />
 
                                             <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Style="padding: 12px; flex: 1;" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                                                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size300" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="@template.Name">
-                                                    @template.Name
-                                                </FluentText>
+                                                <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.SpaceBetween" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px" Width="100%">
+                                                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size300" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;" title="@template.Name">
+                                                        @template.Name
+                                                    </FluentText>
+                                                    @if (_typeFilter != template.Type)
+                                                    {
+                                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="@GetTypeBadgeColor(template.Type)" Style="flex-shrink: 0;">@GetTypeDisplayName(template.Type)</FluentBadge>
+                                                    }
+                                                </FluentStack>
 
                                                 @if (!string.IsNullOrEmpty(template.ErrorMessage))
                                                 {
@@ -93,8 +102,23 @@
     [Parameter]
     public EventCallback<TemplateViewModel> OnBuildplateSelected { get; set; }
 
+    private const string AllOptionValue = "all";
+
+    private sealed record SelectOption(string Value, string Label);
+
+    private static readonly SelectOption[] TypeFilterOptions =
+    [
+        new(AllOptionValue, "All Types"),
+        new(nameof(BuildplateTemplateTypeDto.Store), "Store"),
+        new(nameof(BuildplateTemplateTypeDto.LevelUp), "Level Up"),
+        new(nameof(BuildplateTemplateTypeDto.Other), "Other"),
+    ];
+
     private string _searchTerm = string.Empty;
+    private BuildplateTemplateTypeDto? _typeFilter;
     private PagedDataView<List<TemplateViewModel>>? _pagedView;
+
+    private string SelectedTypeValue => _typeFilter?.ToString() ?? AllOptionValue;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -138,11 +162,21 @@
         await SearchAsync();
     }
 
+    private async Task OnTypeFilterChanged(string? value)
+    {
+        _typeFilter = Enum.TryParse<BuildplateTemplateTypeDto>(value, out var parsed) ? parsed : null;
+        if (_pagedView is not null)
+        {
+            await _pagedView.ResetPageAndReloadAsync();
+        }
+    }
+
     private async Task<PagedResult<List<TemplateViewModel>>?> FetchTemplatesAsync(PagedSearchQuery query)
     {
         try
         {
-            var uri = $"/api/buildplates/templates?searchTerm={Uri.EscapeDataString(query.SearchTerm ?? string.Empty)}&page={query.Page}&pageSize={query.PageSize}";
+            var typeParam = _typeFilter is { } type ? $"&type={type}" : string.Empty;
+            var uri = $"/api/buildplates/templates?searchTerm={Uri.EscapeDataString(query.SearchTerm ?? string.Empty)}{typeParam}&page={query.Page}&pageSize={query.PageSize}";
             var response = await Http.GetFromJsonAsync<PagedSearchResult<List<BuildplateTemplateDto>>>(uri);
 
             if (response is null)
@@ -155,6 +189,7 @@
                 {
                     Id = dto.Id,
                     Name = dto.Name,
+                    Type = dto.Type,
                     Size = dto.Size,
                     BlocksPerMeter = dto.BlocksPerMeter,
                     IsNight = dto.IsNight,
@@ -183,6 +218,24 @@
 
     private Task SelectTemplateAsync(TemplateViewModel template)
         => OnBuildplateSelected.InvokeAsync(template);
+
+    private static string GetTypeDisplayName(BuildplateTemplateTypeDto type)
+        => type switch
+        {
+            BuildplateTemplateTypeDto.Store => "Store",
+            BuildplateTemplateTypeDto.LevelUp => "Level Up",
+            BuildplateTemplateTypeDto.Adventure => "Adventure",
+            _ => "Other",
+        };
+
+    private static BadgeColor GetTypeBadgeColor(BuildplateTemplateTypeDto type)
+        => type switch
+        {
+            BuildplateTemplateTypeDto.Store => BadgeColor.Informative,
+            BuildplateTemplateTypeDto.LevelUp => BadgeColor.Success,
+            BuildplateTemplateTypeDto.Adventure => BadgeColor.Important,
+            _ => BadgeColor.Subtle,
+        };
 
     public async Task RefreshAsync()
         => await InvokeAsync(StateHasChanged);

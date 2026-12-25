@@ -71,13 +71,13 @@ public sealed class StaticBuildplateImporterTests
         ds.Write(payloadBytes);
     }
 
-    private static Func<Guid, string, Stream, bool, CancellationToken, Task<TemplateBuildplateEF?>> CreateFakeImport(
+    private static Func<Guid, string, Stream, bool, TemplateBuildplateTypeEF, CancellationToken, Task<TemplateBuildplateEF?>> CreateFakeImport(
         EarthDbContext db,
         HashSet<Guid> objectStore,
-        List<(Guid Id, string Name, bool Overwrite)> importCalls)
-        => async (id, name, stream, overwrite, ct) =>
+        List<(Guid Id, string Name, bool Overwrite, TemplateBuildplateTypeEF Type)> importCalls)
+        => async (id, name, stream, overwrite, type, ct) =>
         {
-            importCalls.Add((id, name, overwrite));
+            importCalls.Add((id, name, overwrite, type));
 
             var serverDataId = Guid.CreateVersion7();
             var previewId = Guid.CreateVersion7();
@@ -96,6 +96,7 @@ public sealed class StaticBuildplateImporterTests
                 objectStore.Remove(existing.PreviewObjectId);
 
                 existing.Name = name;
+                existing.Type = type;
                 existing.ServerDataObjectId = serverDataId;
                 existing.PreviewObjectId = previewId;
                 await db.SaveChangesAsync(ct);
@@ -106,6 +107,7 @@ public sealed class StaticBuildplateImporterTests
             {
                 Id = id,
                 Name = name,
+                Type = type,
                 Size = 16,
                 Offset = 0,
                 BlocksPerMeter = 33,
@@ -129,7 +131,7 @@ public sealed class StaticBuildplateImporterTests
             WriteStoreBuildplate(tempDir, bpId, "Cozy Cottage", [1, 2, 3, 4]);
 
             var objectStore = new HashSet<Guid>();
-            var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
+            var importCalls = new List<(Guid Id, string Name, bool Overwrite, TemplateBuildplateTypeEF Type)>();
 
             await using var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -147,7 +149,7 @@ public sealed class StaticBuildplateImporterTests
             }
 
             await Assert.That(importCalls.Count).IsEqualTo(1);
-            await Assert.That(importCalls[0]).IsEqualTo((bpId, "[STORE] Cozy Cottage", false));
+            await Assert.That(importCalls[0]).IsEqualTo((bpId, "Cozy Cottage", false, TemplateBuildplateTypeEF.Store));
 
             string initialHash;
             Guid initialServerDataId;
@@ -155,6 +157,7 @@ public sealed class StaticBuildplateImporterTests
             {
                 var template = await db.TemplateBuildplates.FirstAsync(t => t.Id == bpId);
                 initialServerDataId = template.ServerDataObjectId;
+                await Assert.That(template.Type).IsEqualTo(TemplateBuildplateTypeEF.Store);
 
                 var seeded = await db.SeededEntities.FirstOrDefaultAsync(
                     e => e.EntityType == StaticBuildplateImporter.TemplateBuildplateEntityType && e.EntityKey == bpId.ToString("D"));
@@ -191,7 +194,7 @@ public sealed class StaticBuildplateImporterTests
             }
 
             await Assert.That(importCalls.Count).IsEqualTo(1);
-            await Assert.That(importCalls[0]).IsEqualTo((bpId, "[STORE] Cozy Cottage", true));
+            await Assert.That(importCalls[0]).IsEqualTo((bpId, "Cozy Cottage", true, TemplateBuildplateTypeEF.Store));
 
             using (var db = CreateEarthDb(connection))
             {
@@ -224,7 +227,7 @@ public sealed class StaticBuildplateImporterTests
             WriteStoreBuildplate(tempDir, bpId, "Legacy Plate", [10, 20, 30]);
 
             var objectStore = new HashSet<Guid> { oldServerDataId, oldPreviewId };
-            var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
+            var importCalls = new List<(Guid Id, string Name, bool Overwrite, TemplateBuildplateTypeEF Type)>();
 
             await using var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -309,7 +312,7 @@ public sealed class StaticBuildplateImporterTests
             WriteStoreBuildplate(tempDir, bpId, "Lost Blob", [42, 43]);
 
             var objectStore = new HashSet<Guid>();
-            var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
+            var importCalls = new List<(Guid Id, string Name, bool Overwrite, TemplateBuildplateTypeEF Type)>();
 
             await using var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -363,7 +366,7 @@ public sealed class StaticBuildplateImporterTests
             WriteLevelBuildplate(tempDir, bp2, "Meadow", 5, [4, 5, 6]);
 
             var objectStore = new HashSet<Guid>();
-            var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
+            var importCalls = new List<(Guid Id, string Name, bool Overwrite, TemplateBuildplateTypeEF Type)>();
 
             await using var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -388,8 +391,10 @@ public sealed class StaticBuildplateImporterTests
                 var t2 = await db.TemplateBuildplates.FirstAsync(t => t.Id == bp2);
                 await Assert.That(t1.Order).IsEqualTo(1000);
                 await Assert.That(t1.RequiredLevel).IsEqualTo(1);
+                await Assert.That(t1.Type).IsEqualTo(TemplateBuildplateTypeEF.LevelUp);
                 await Assert.That(t2.Order).IsEqualTo(1001);
                 await Assert.That(t2.RequiredLevel).IsEqualTo(5);
+                await Assert.That(t2.Type).IsEqualTo(TemplateBuildplateTypeEF.LevelUp);
             }
 
             // 2. Update only bp2's .info (bp1 is skipped, bp2 keeps Order = 1001)
@@ -408,14 +413,15 @@ public sealed class StaticBuildplateImporterTests
             }
 
             await Assert.That(importCalls.Count).IsEqualTo(1);
-            await Assert.That(importCalls[0]).IsEqualTo((bp2, "[LEVEL] Sunny Meadow", true));
+            await Assert.That(importCalls[0]).IsEqualTo((bp2, "Sunny Meadow", true, TemplateBuildplateTypeEF.LevelUp));
 
             using (var db = CreateEarthDb(connection))
             {
                 var t2 = await db.TemplateBuildplates.FirstAsync(t => t.Id == bp2);
                 await Assert.That(t2.Order).IsEqualTo(1001);
                 await Assert.That(t2.RequiredLevel).IsEqualTo(6);
-                await Assert.That(t2.Name).IsEqualTo("[LEVEL] Sunny Meadow");
+                await Assert.That(t2.Name).IsEqualTo("Sunny Meadow");
+                await Assert.That(t2.Type).IsEqualTo(TemplateBuildplateTypeEF.LevelUp);
             }
         }
         finally
@@ -434,7 +440,7 @@ public sealed class StaticBuildplateImporterTests
             WriteStoreBuildplate(tempDir, bpId, "Flaky Plate", [9, 9, 9]);
 
             var objectStore = new HashSet<Guid>();
-            var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
+            var importCalls = new List<(Guid Id, string Name, bool Overwrite, TemplateBuildplateTypeEF Type)>();
 
             await using var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -447,7 +453,7 @@ public sealed class StaticBuildplateImporterTests
                     db,
                     provider,
                     (oid, _) => Task.FromResult(objectStore.Contains(oid)),
-                    (_, _, _, _, _) => Task.FromResult<TemplateBuildplateEF?>(null),
+                    (_, _, _, _, _, _) => Task.FromResult<TemplateBuildplateEF?>(null),
                     NullLogger.Instance);
             }
 

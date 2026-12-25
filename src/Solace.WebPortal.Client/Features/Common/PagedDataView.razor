@@ -190,6 +190,21 @@ else if (Data is not null && !IsLoading)
         await LoadDataAsync();
     }
 
+    public async Task ResetPageAndReloadAsync()
+    {
+        if (!string.IsNullOrEmpty(PageQueryStringKey))
+        {
+            var uri = NavigationManager.GetUriWithQueryParameter(PageQueryStringKey, (int?)null);
+            if (NavigationManager.Uri != uri)
+            {
+                NavigationManager.NavigateTo(uri, replace: true);
+            }
+        }
+
+        Query = Query with { Page = 1 };
+        await LoadDataAsync();
+    }
+
     private async Task ChangePageAsync(int newPage)
     {
         var clampedPage = int.Clamp(newPage, 1, int.Max(1, TotalPages));

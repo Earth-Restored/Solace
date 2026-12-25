@@ -37,7 +37,7 @@ public sealed partial class Importer : IAsyncDisposable
 
     public required bool OwnsObjectStoreClient { get; init; }
 
-    public async Task<TemplateBuildplateEF?> ImportTemplateAsync(Guid templateId, string name, Stream stream, bool fixUpBuildplate = false, bool overwrite = false, CancellationToken cancellationToken = default)
+    public async Task<TemplateBuildplateEF?> ImportTemplateAsync(Guid templateId, string name, Stream stream, bool fixUpBuildplate = false, bool overwrite = false, TemplateBuildplateTypeEF type = TemplateBuildplateTypeEF.Other, CancellationToken cancellationToken = default)
     {
         if (fixUpBuildplate)
         {
@@ -80,7 +80,7 @@ public sealed partial class Importer : IAsyncDisposable
             return null;
         }
 
-        return await StoreTemplate(templateId, name, preview, worldData, overwrite, cancellationToken);
+        return await StoreTemplate(templateId, name, preview, worldData, overwrite, type, cancellationToken);
     }
 
     public async Task<EncounterBuildplateEF?> ImportAdventureBuildplateAsync(Guid adventureId, string name, AdventureRarity rarity, AdventureEncounterType encounterType, string mapIcon, int weight, int blocksPerMeter, AdventureRarity chestRarity, Stream stream, bool fixUpBuildplate = false, bool overwrite = false, CancellationToken cancellationToken = default)
@@ -653,7 +653,7 @@ public sealed partial class Importer : IAsyncDisposable
         return preview is not null ? new MemoryStream(Encoding.ASCII.GetBytes(preview)) : null;
     }
 
-    private async Task<TemplateBuildplateEF?> StoreTemplate(Guid templateId, string name, Stream preview, WorldData worldData, bool overwrite, CancellationToken cancellationToken)
+    private async Task<TemplateBuildplateEF?> StoreTemplate(Guid templateId, string name, Stream preview, WorldData worldData, bool overwrite, TemplateBuildplateTypeEF type, CancellationToken cancellationToken)
     {
         TemplateBuildplateEF? template;
         try
@@ -719,6 +719,7 @@ public sealed partial class Importer : IAsyncDisposable
             var oldPreviewObjectId = template.PreviewObjectId;
 
             template.Name = name;
+            template.Type = type;
             template.Size = worldData.Size;
             template.Offset = worldData.Offset;
             template.BlocksPerMeter = scale;
@@ -758,6 +759,7 @@ public sealed partial class Importer : IAsyncDisposable
         {
             Id = templateId,
             Name = name,
+            Type = type,
             Size = worldData.Size,
             Offset = worldData.Offset,
             BlocksPerMeter = scale,
