@@ -33,67 +33,42 @@ public sealed class StaticBuildplateImporterTests
         return dir;
     }
 
-    private static void WriteMinimalPlayfab(string rootDir, params (Guid BuildplateId, string Title)[] buildplateItems)
-    {
-        var playfabDir = Path.Combine(rootDir, "playfab");
-        var itemsDir = Path.Combine(playfabDir, "items");
-        var tabsDir = Path.Combine(playfabDir, "store_tabs");
-
-        Directory.CreateDirectory(itemsDir);
-        Directory.CreateDirectory(tabsDir);
-
-        File.WriteAllText(Path.Combine(playfabDir, "version.txt"), "1.0.0");
-        File.WriteAllText(Path.Combine(playfabDir, "store_not_search_query_tags.txt"), string.Empty);
-
-        foreach (var (buildplateId, title) in buildplateItems)
-        {
-            var itemId = Guid.CreateVersion7();
-            var json = $$"""
-                {
-                  "Purchasable": true,
-                  "Data": {
-                    "Type": "Buildplate",
-                    "Id": "{{buildplateId}}",
-                    "Cost": 100,
-                    "Size": "Small",
-                    "UnlockLevel": 1,
-                    "Rarity": "Common",
-                    "Version": "1.0.0"
-                  },
-                  "Title": "{{title}}",
-                  "Description": "Desc",
-                  "ThumbnailImageId": null,
-                  "CreationDate": "2021-01-01T00:00:00Z",
-                  "LastModifiedDate": "2021-01-01T00:00:00Z",
-                  "StartDate": "2021-01-01T00:00:00Z",
-                  "Id": "{{itemId}}",
-                  "FriendlyId": null,
-                  "SourceEntityId": "src",
-                  "CreatorEntityId": "creator",
-                  "Tags": [],
-                  "Keywords": {},
-                  "Content": null,
-                  "ItemReferences": []
-                }
-                """;
-            File.WriteAllText(Path.Combine(itemsDir, $"{itemId}.json"), json);
-        }
-    }
-
-    private static void WriteStoreBuildplate(string rootDir, Guid id, byte[] zipBytes)
+    private static void WriteStoreBuildplate(string rootDir, Guid id, string name, byte[] payloadBytes)
     {
         var storeDir = Path.Combine(rootDir, "buildplates", "store");
         Directory.CreateDirectory(storeDir);
-        File.WriteAllBytes(Path.Combine(storeDir, $"{id:D}.zip"), zipBytes);
+        WriteBuildplateZip(Path.Combine(storeDir, $"{id:D}.zip"), name, requiredLevel: null, payloadBytes);
     }
 
-    private static void WriteLevelBuildplate(string rootDir, Guid id, string name, int? requiredLevel, byte[] zipBytes)
+    private static void WriteLevelBuildplate(string rootDir, Guid id, string name, int? requiredLevel, byte[] payloadBytes)
     {
         var levelDir = Path.Combine(rootDir, "buildplates", "level");
         Directory.CreateDirectory(levelDir);
-        File.WriteAllBytes(Path.Combine(levelDir, $"{id:D}.zip"), zipBytes);
-        var infoJson = JsonSerializer.Serialize(new { Name = name, RequiredLevel = requiredLevel });
-        File.WriteAllText(Path.Combine(levelDir, $"{id:D}.info"), infoJson);
+        WriteBuildplateZip(Path.Combine(levelDir, $"{id:D}.zip"), name, requiredLevel, payloadBytes);
+    }
+
+    private static void WriteBuildplateZip(string zipPath, string name, int? requiredLevel, byte[] payloadBytes)
+    {
+        using var fs = File.Create(zipPath);
+        using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
+
+        var metaEntry = zip.CreateEntry("buildplate_metadata.json");
+        using (var writer = new StreamWriter(metaEntry.Open()))
+        {
+            writer.Write(JsonSerializer.Serialize(new
+            {
+                version = 2,
+                size = 16,
+                offset = 34,
+                night = false,
+                name,
+                requiredLevel,
+            }));
+        }
+
+        var dataEntry = zip.CreateEntry("payload.bin");
+        using var ds = dataEntry.Open();
+        ds.Write(payloadBytes);
     }
 
     private static Func<Guid, string, Stream, bool, CancellationToken, Task<TemplateBuildplateEF?>> CreateFakeImport(
@@ -151,8 +126,7 @@ public sealed class StaticBuildplateImporterTests
         try
         {
             var bpId = Guid.CreateVersion7();
-            WriteMinimalPlayfab(tempDir, (bpId, "Cozy Cottage"));
-            WriteStoreBuildplate(tempDir, bpId, [1, 2, 3, 4]);
+            WriteStoreBuildplate(tempDir, bpId, "Cozy Cottage", [1, 2, 3, 4]);
 
             var objectStore = new HashSet<Guid>();
             var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
@@ -204,7 +178,7 @@ public sealed class StaticBuildplateImporterTests
             await Assert.That(importCalls.Count).IsEqualTo(0);
 
             // 3. Modify zip bytes -> re-imported in place (overwrite = true), hash updated
-            WriteStoreBuildplate(tempDir, bpId, [1, 2, 3, 4, 5, 6]);
+            WriteStoreBuildplate(tempDir, bpId, "Cozy Cottage", [1, 2, 3, 4, 5, 6]);
             using (var db = CreateEarthDb(connection))
             {
                 var provider = new StaticDataProvider(tempDir);
@@ -247,8 +221,7 @@ public sealed class StaticBuildplateImporterTests
             var oldServerDataId = Guid.CreateVersion7();
             var oldPreviewId = Guid.CreateVersion7();
 
-            WriteMinimalPlayfab(tempDir, (bpId, "Legacy Plate"));
-            WriteStoreBuildplate(tempDir, bpId, [10, 20, 30]);
+            WriteStoreBuildplate(tempDir, bpId, "Legacy Plate", [10, 20, 30]);
 
             var objectStore = new HashSet<Guid> { oldServerDataId, oldPreviewId };
             var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
@@ -333,8 +306,7 @@ public sealed class StaticBuildplateImporterTests
         try
         {
             var bpId = Guid.CreateVersion7();
-            WriteMinimalPlayfab(tempDir, (bpId, "Lost Blob"));
-            WriteStoreBuildplate(tempDir, bpId, [42, 43]);
+            WriteStoreBuildplate(tempDir, bpId, "Lost Blob", [42, 43]);
 
             var objectStore = new HashSet<Guid>();
             var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
@@ -459,8 +431,7 @@ public sealed class StaticBuildplateImporterTests
         try
         {
             var bpId = Guid.CreateVersion7();
-            WriteMinimalPlayfab(tempDir, (bpId, "Flaky Plate"));
-            WriteStoreBuildplate(tempDir, bpId, [9, 9, 9]);
+            WriteStoreBuildplate(tempDir, bpId, "Flaky Plate", [9, 9, 9]);
 
             var objectStore = new HashSet<Guid>();
             var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();

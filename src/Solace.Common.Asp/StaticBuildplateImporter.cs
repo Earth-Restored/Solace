@@ -45,11 +45,10 @@ public static partial class StaticBuildplateImporter
 
         foreach (var staticBuildplate in staticData.Buildplates.StoreBuildplates)
         {
-            var name = "unknown buildplate";
-            var buildplatePlayfabItem = staticData.Playfab.Items.Values.FirstOrDefault(item => item.Data is Playfab.Item.BuildplateData bpData && bpData.Id == staticBuildplate.Id);
-            if (buildplatePlayfabItem is not null)
+            var name = staticBuildplate.ReadMetadata()?.Name;
+            if (string.IsNullOrWhiteSpace(name))
             {
-                name = buildplatePlayfabItem.Title;
+                name = "unknown buildplate";
             }
 
             var templateName = $"[STORE] {name}";

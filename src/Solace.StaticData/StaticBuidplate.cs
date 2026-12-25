@@ -50,18 +50,8 @@ public readonly struct StaticBuidplate : IEquatable<StaticBuidplate>
             return true;
         }
 
-        var infoFile = Path.Combine(Path.GetDirectoryName(_path)!, Path.GetFileNameWithoutExtension(_path) + ".info");
-
-        try
-        {
-            info = JsonSerializer.Deserialize(File.ReadAllText(infoFile), AppJsonContext.Default.StaticBuidplateInfo);
-            return true;
-        }
-        catch (FileNotFoundException)
-        {
-            info = default;
-            return false;
-        }
+        info = default;
+        return false;
     }
 
     public StaticBuidplateInfo GetInfo()
@@ -71,7 +61,7 @@ public readonly struct StaticBuidplate : IEquatable<StaticBuidplate>
             return info.Value;
         }
 
-        throw new FileNotFoundException($"No metadata name or .info sidecar found for buildplate '{_path}'.");
+        throw new FileNotFoundException($"No v2 metadata name found for buildplate '{_path}'.");
     }
 
     public bool Equals(StaticBuidplate other)
