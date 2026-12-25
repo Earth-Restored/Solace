@@ -78,6 +78,8 @@ else if (Data is not null && !IsLoading)
     public int? MatchingItems { get; private set; }
     public int TotalPages { get; private set; } = 1;
 
+    private int _loadVersion;
+
     protected override void OnInitialized()
     {
         int initialPage = 1;
@@ -140,7 +142,7 @@ else if (Data is not null && !IsLoading)
         if (changed)
         {
             Query = Query with { Page = newPage, SearchTerm = newSearch };
-            InvokeAsync(LoadDataAsync);
+            InvokeAsync(() => LoadDataAsync());
         }
     }
 
@@ -187,7 +189,7 @@ else if (Data is not null && !IsLoading)
 
     public async Task ReloadCurrentPageAsync()
     {
-        await LoadDataAsync();
+        await LoadDataAsync(showLoading: Data is null);
     }
 
     public async Task ResetPageAndReloadAsync()
@@ -225,44 +227,56 @@ else if (Data is not null && !IsLoading)
         }
     }
 
-    private async Task LoadDataAsync()
+    private async Task LoadDataAsync(bool showLoading = true)
     {
-        IsLoading = true;
+        var loadVersion = ++_loadVersion;
         ErrorMessage = null;
-        StateHasChanged();
+
+        if (showLoading)
+        {
+            IsLoading = true;
+            StateHasChanged();
+        }
 
         try
         {
             var result = await Provider(Query);
+            if (loadVersion != _loadVersion)
+            {
+                return;
+            }
 
             if (result is not null)
             {
-                Data = result.Data;
+                var (totalItems, matchingItems) = result is PagedSearchResult<TData> searchResult
+                    ? (searchResult.TotalCount, searchResult.MatchingCount)
+                    : (result.TotalCount, result.TotalCount);
 
-                if (result is PagedSearchResult<TData> searchResult)
+                var totalPages = int.Max(1, (int)double.Ceiling((double)matchingItems / Query.PageSize));
+
+                if (Query.Page > totalPages)
                 {
-                    TotalItems = searchResult.TotalCount;
-                    MatchingItems = searchResult.MatchingCount;
-                }
-                else
-                {
-                    TotalItems = result.TotalCount;
-                    MatchingItems = result.TotalCount;
-                }
-
-                StateHasChanged();
-
-                TotalPages = int.Max(1, (int)double.Ceiling((double)MatchingItems / Query.PageSize));
-
-                if (Query.Page > TotalPages)
-                {
-                    Query = Query with { Page = TotalPages };
+                    Query = Query with { Page = totalPages };
                     var clampedResult = await Provider(Query);
+                    if (loadVersion != _loadVersion)
+                    {
+                        return;
+                    }
+
                     if (clampedResult is not null)
                     {
-                        Data = clampedResult.Data;
+                        result = clampedResult;
+                        (totalItems, matchingItems) = clampedResult is PagedSearchResult<TData> clampedSearchResult
+                            ? (clampedSearchResult.TotalCount, clampedSearchResult.MatchingCount)
+                            : (clampedResult.TotalCount, clampedResult.TotalCount);
+                        totalPages = int.Max(1, (int)double.Ceiling((double)matchingItems / Query.PageSize));
                     }
                 }
+
+                Data = result.Data;
+                TotalItems = totalItems;
+                MatchingItems = matchingItems;
+                TotalPages = totalPages;
 
                 if (OnDataLoaded.HasDelegate)
                 {
@@ -272,12 +286,18 @@ else if (Data is not null && !IsLoading)
         }
         catch
         {
-            ErrorMessage = "An error occurred while loading data.";
+            if (loadVersion == _loadVersion)
+            {
+                ErrorMessage = "An error occurred while loading data.";
+            }
         }
         finally
         {
-            IsLoading = false;
-            StateHasChanged();
+            if (loadVersion == _loadVersion)
+            {
+                IsLoading = false;
+                StateHasChanged();
+            }
         }
     }
 }

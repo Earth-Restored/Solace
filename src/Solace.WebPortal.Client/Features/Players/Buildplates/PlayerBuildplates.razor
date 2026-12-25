@@ -316,7 +316,7 @@ else
 
             template.SuccessMessage = "Added successfully!";
 
-            _ = Task.Run(async () => await _buildplatePagedView.ReloadCurrentPageAsync());
+            _ = InvokeAsync(_buildplatePagedView.ReloadCurrentPageAsync);
 
             _ = Task.Delay(3000).ContinueWith(_ =>
             {
