@@ -424,10 +424,12 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         {
             if (activeInstance.ShutdownTime is { } shutdownTime)
             {
+                // Allow AdventureRuntime on the Fabric server a 3s grace window to kick players cleanly
+                var unloadAt = shutdownTime + TimeSpan.FromSeconds(3);
                 var currentTime = _timeProvider.GetUtcNow();
-                while (currentTime < shutdownTime && !cancellationToken.IsCancellationRequested)
+                while (currentTime < unloadAt && !cancellationToken.IsCancellationRequested)
                 {
-                    var duration = shutdownTime - currentTime;
+                    var duration = unloadAt - currentTime;
                     if (duration > TimeSpan.Zero)
                     {
                         try
