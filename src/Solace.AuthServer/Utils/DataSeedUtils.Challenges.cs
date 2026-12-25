@@ -22,7 +22,8 @@ internal static partial class DataSeedUtils
 
             var isFirstTime = seedHistory is null;
             var hasNewVersion = seedHistory is not null && staticVersion > seedHistory.Version;
-            var hasSeededEntities = !isFirstTime && await earthDb.SeededEntities.AnyAsync(cancellationToken);
+            var hasSeededEntities = !isFirstTime && await earthDb.SeededEntities
+                .AnyAsync(entity => EarthChallengeEntityTypes.Contains(entity.EntityType), cancellationToken);
             var needsBackfill = !isFirstTime && !force && !hasSeededEntities && !hasNewVersion;
 
             var shouldSeed = force || isFirstTime || (update && hasNewVersion) || needsBackfill;
@@ -37,7 +38,9 @@ internal static partial class DataSeedUtils
                 await earthDb.Seasons.ExecuteDeleteAsync(cancellationToken);
                 await earthDb.ResourcePackAssets.ExecuteDeleteAsync(cancellationToken);
                 await earthDb.ResourcePackTranslations.ExecuteDeleteAsync(cancellationToken);
-                await earthDb.SeededEntities.ExecuteDeleteAsync(cancellationToken);
+                await earthDb.SeededEntities
+                    .Where(entity => EarthChallengeEntityTypes.Contains(entity.EntityType))
+                    .ExecuteDeleteAsync(cancellationToken);
 
                 var (inserted, _, _, _, _) = await SyncChallengesDataAsync(
                     earthDb,
@@ -119,7 +122,10 @@ internal static partial class DataSeedUtils
         var skippedModified = 0;
         var skippedDeleted = 0;
 
-        var seededRows = await earthDb.SeededEntities.AsTracking().ToListAsync(cancellationToken);
+        var seededRows = await earthDb.SeededEntities
+            .AsTracking()
+            .Where(entity => EarthChallengeEntityTypes.Contains(entity.EntityType))
+            .ToListAsync(cancellationToken);
         var seededMap = seededRows.ToDictionary(row => (row.EntityType, row.EntityKey));
 
         var existingSeasons = (await earthDb.Seasons

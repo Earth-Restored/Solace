@@ -542,4 +542,69 @@ public sealed class DataSeedUtilsTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Test]
+    public async Task ChallengesSeed_PreservesBuildplateSeededEntities()
+    {
+        var tempDir = CreateTempStaticDataDir();
+        try
+        {
+            var dailyId = Guid.CreateVersion7();
+            var buildplateId = Guid.CreateVersion7();
+
+            WriteMinimalCatalogStaticData(tempDir);
+            WriteChallengesStaticData(tempDir, "1.0.0", [], [(dailyId, 5, "Daily")]);
+
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+
+            using (var db = CreateEarthDb(connection))
+            {
+                db.SeededEntities.Add(new Db.Earth.Models.SeededEntity
+                {
+                    EntityType = StaticBuildplateImporter.TemplateBuildplateEntityType,
+                    EntityKey = buildplateId.ToString("D"),
+                    ContentHash = "abc123",
+                });
+                await db.SaveChangesAsync();
+            }
+
+            // First-time challenge seed (and force seed) must not delete buildplate SeededEntities
+            using (var db = CreateEarthDb(connection))
+            {
+                var provider = new StaticDataProvider(tempDir);
+                var result = await DataSeedUtils.SeedChallengesDataAsync(db, provider.Challenges, provider.Catalog, update: true, force: false, TimeProvider.System);
+                await Assert.That(result.Changed).IsTrue();
+            }
+
+            using (var db = CreateEarthDb(connection))
+            {
+                var buildplateSeed = await db.SeededEntities.FirstOrDefaultAsync(
+                    e => e.EntityType == StaticBuildplateImporter.TemplateBuildplateEntityType
+                        && e.EntityKey == buildplateId.ToString("D"));
+                await Assert.That(buildplateSeed).IsNotNull();
+                await Assert.That(buildplateSeed!.ContentHash).IsEqualTo("abc123");
+            }
+
+            using (var db = CreateEarthDb(connection))
+            {
+                var provider = new StaticDataProvider(tempDir);
+                var result = await DataSeedUtils.SeedChallengesDataAsync(db, provider.Challenges, provider.Catalog, update: true, force: true, TimeProvider.System);
+                await Assert.That(result.Changed).IsTrue();
+            }
+
+            using (var db = CreateEarthDb(connection))
+            {
+                var buildplateSeed = await db.SeededEntities.FirstOrDefaultAsync(
+                    e => e.EntityType == StaticBuildplateImporter.TemplateBuildplateEntityType
+                        && e.EntityKey == buildplateId.ToString("D"));
+                await Assert.That(buildplateSeed).IsNotNull();
+                await Assert.That(buildplateSeed!.ContentHash).IsEqualTo("abc123");
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

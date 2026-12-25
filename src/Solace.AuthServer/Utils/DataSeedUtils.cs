@@ -21,6 +21,14 @@ internal static partial class DataSeedUtils
     private const string EarthAssetEntityType = "Asset";
     private const string EarthTranslationEntityType = "Translation";
 
+    private static readonly string[] EarthChallengeEntityTypes =
+    [
+        EarthSeasonEntityType,
+        EarthChallengeEntityType,
+        EarthAssetEntityType,
+        EarthTranslationEntityType,
+    ];
+
     public const string PlayfabDataSeedKey = "PlayfabData";
     public const string ChallengesDataSeedKey = "ChallengesData";
 }

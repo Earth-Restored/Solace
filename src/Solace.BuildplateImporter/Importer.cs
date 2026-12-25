@@ -37,7 +37,7 @@ public sealed partial class Importer : IAsyncDisposable
 
     public required bool OwnsObjectStoreClient { get; init; }
 
-    public async Task<TemplateBuildplateEF?> ImportTemplateAsync(Guid templateId, string name, Stream stream, bool fixUpBuildplate = false, CancellationToken cancellationToken = default)
+    public async Task<TemplateBuildplateEF?> ImportTemplateAsync(Guid templateId, string name, Stream stream, bool fixUpBuildplate = false, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         if (fixUpBuildplate)
         {
@@ -80,7 +80,7 @@ public sealed partial class Importer : IAsyncDisposable
             return null;
         }
 
-        return await StoreTemplate(templateId, name, preview, worldData, cancellationToken);
+        return await StoreTemplate(templateId, name, preview, worldData, overwrite, cancellationToken);
     }
 
     public async Task<Stream?> RegenerateTemplatePreviewAsync(Guid templateId, CancellationToken cancellationToken = default)
@@ -473,13 +473,13 @@ public sealed partial class Importer : IAsyncDisposable
         return preview is not null ? new MemoryStream(Encoding.ASCII.GetBytes(preview)) : null;
     }
 
-    private async Task<TemplateBuildplateEF?> StoreTemplate(Guid templateId, string name, Stream preview, WorldData worldData, CancellationToken cancellationToken)
+    private async Task<TemplateBuildplateEF?> StoreTemplate(Guid templateId, string name, Stream preview, WorldData worldData, bool overwrite, CancellationToken cancellationToken)
     {
         TemplateBuildplateEF? template;
         try
         {
             template = await EarthDb.TemplateBuildplates
-                .AsNoTracking()
+                .AsTracking()
                 .FirstOrDefaultAsync(template => template.Id == templateId, cancellationToken);
         }
         catch (Exception exception)
@@ -488,113 +488,118 @@ public sealed partial class Importer : IAsyncDisposable
             return null;
         }
 
-        if (template is not null)
+        if (template is not null && !overwrite)
         {
             LogTemplateAlreadyExists(templateId);
             return null;
-            /*_logger.Information("Template buildplate found, updating");
+        }
 
-            _logger.Information("Storing template world");
-            string? serverDataObjectId = (string?)await objectStoreClient.Store(worldData.ServerData).Task;
-            if (serverDataObjectId is null)
-            {
-                _logger.Error("Could not store template data object in object store");
-                return false;
-            }
-
-            _logger.Information("Storing template preview");
-            string? previewObjectId = (string?)await objectStoreClient.Store(preview).Task;
-            if (previewObjectId is null)
-            {
-                _logger.Error("Could not store template preview object in object store");
-                return false;
-            }
-
-            _logger.Information("Updating template object ids");
-            string oldDataObjectId = template.ServerDataObjectId;
-            string oldPreviewObjectId = template.PreviewObjectId;
-
-            template = template with
-            {
-                ServerDataObjectId = serverDataObjectId,
-                PreviewObjectId = previewObjectId
-            };
-
-            try
-            {
-                var results = await new EarthDb.ObjectQuery(true)
-                   .UpdateBuildplate(templateId, template)
-                   .ExecuteAsync(earthDB, cancellationToken);
-            }
-            catch (EarthDb.DatabaseException exception)
-            {
-                _logger.Error($"Failed to update template buildplate: {exception}");
-                return false;
-            }
-
-            _logger.Information("Deleting old template objects");
-            await objectStoreClient.Delete(oldDataObjectId).Task;
-            await objectStoreClient.Delete(oldPreviewObjectId).Task;*/
+        if (template is not null)
+        {
+            LogUpdatingTemplate(templateId);
         }
         else
         {
             LogTemplateNotFoundDebug(templateId);
+        }
 
-            LogStoringTemplateWorldData();
-            Guid? serverDataObjectId;
-            await using (var serverDataStream = new MemoryStream(worldData.ServerData))
-            {
-                serverDataObjectId = await ObjectStoreClient.StoreAsync(serverDataStream, cancellationToken);
-            }
+        LogStoringTemplateWorldData();
+        Guid? serverDataObjectId;
+        await using (var serverDataStream = new MemoryStream(worldData.ServerData))
+        {
+            serverDataObjectId = await ObjectStoreClient.StoreAsync(serverDataStream, cancellationToken);
+        }
 
-            if (serverDataObjectId is null)
-            {
-                LogTemplateServerDataStoreFail(templateId);
-                return null;
-            }
+        if (serverDataObjectId is null)
+        {
+            LogTemplateServerDataStoreFail(templateId);
+            return null;
+        }
 
-            LogStoringTemplatePreview();
-            var previewObjectId = await ObjectStoreClient.StoreAsync(preview, cancellationToken);
-            if (previewObjectId is null)
-            {
-                LogTemplatePreviewStoreFail(templateId);
-                return null;
-            }
+        LogStoringTemplatePreview();
+        var previewObjectId = await ObjectStoreClient.StoreAsync(preview, cancellationToken);
+        if (previewObjectId is null)
+        {
+            LogTemplatePreviewStoreFail(templateId);
+            await ObjectStoreClient.DeleteAsync(serverDataObjectId.Value, cancellationToken);
+            return null;
+        }
 
-            var scale = worldData.Size switch
-            {
-                8 => 14,
-                16 => 33,
-                32 => 64,
-                _ => 33,
-            };
+        var scale = worldData.Size switch
+        {
+            8 => 14,
+            16 => 33,
+            32 => 64,
+            _ => 33,
+        };
 
-            template = new TemplateBuildplateEF()
-            {
-                Id = templateId,
-                Name = name,
-                Size = worldData.Size,
-                Offset = worldData.Offset,
-                BlocksPerMeter = scale,
-                Night = worldData.Night,
-                ServerDataObjectId = serverDataObjectId.Value,
-                PreviewObjectId = previewObjectId.Value,
-            };
+        if (template is not null)
+        {
+            var oldServerDataObjectId = template.ServerDataObjectId;
+            var oldPreviewObjectId = template.PreviewObjectId;
+
+            template.Name = name;
+            template.Size = worldData.Size;
+            template.Offset = worldData.Offset;
+            template.BlocksPerMeter = scale;
+            template.Night = worldData.Night;
+            template.ServerDataObjectId = serverDataObjectId.Value;
+            template.PreviewObjectId = previewObjectId.Value;
 
             try
             {
-                EarthDb.TemplateBuildplates.Add(template);
                 await EarthDb.SaveChangesAsync(cancellationToken);
-
-                return template;
             }
             catch (Exception exception)
             {
                 LogTemplateSaveFail(exception, templateId);
+                EarthDb.Entry(template).State = EntityState.Detached;
                 await ObjectStoreClient.DeleteAsync(serverDataObjectId.Value, cancellationToken);
                 await ObjectStoreClient.DeleteAsync(previewObjectId.Value, cancellationToken);
                 return null;
             }
+
+            if (!Guid.IsNullOrZero(oldServerDataObjectId) && oldServerDataObjectId != serverDataObjectId.Value)
+            {
+                LogDeletingServerDataObject(oldServerDataObjectId);
+                await ObjectStoreClient.DeleteAsync(oldServerDataObjectId, cancellationToken);
+            }
+
+            if (!Guid.IsNullOrZero(oldPreviewObjectId) && oldPreviewObjectId != previewObjectId.Value)
+            {
+                LogDeletingPreviewObject(oldPreviewObjectId);
+                await ObjectStoreClient.DeleteAsync(oldPreviewObjectId, cancellationToken);
+            }
+
+            return template;
+        }
+
+        template = new TemplateBuildplateEF()
+        {
+            Id = templateId,
+            Name = name,
+            Size = worldData.Size,
+            Offset = worldData.Offset,
+            BlocksPerMeter = scale,
+            Night = worldData.Night,
+            ServerDataObjectId = serverDataObjectId.Value,
+            PreviewObjectId = previewObjectId.Value,
+        };
+
+        try
+        {
+            EarthDb.TemplateBuildplates.Add(template);
+            await EarthDb.SaveChangesAsync(cancellationToken);
+
+            return template;
+        }
+        catch (Exception exception)
+        {
+            LogTemplateSaveFail(exception, templateId);
+            EarthDb.Entry(template).State = EntityState.Detached;
+            await ObjectStoreClient.DeleteAsync(serverDataObjectId.Value, cancellationToken);
+            await ObjectStoreClient.DeleteAsync(previewObjectId.Value, cancellationToken);
+            return null;
         }
     }
 
@@ -748,6 +753,9 @@ public sealed partial class Importer : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Template '{TemplateId}' already exists")]
     private partial void LogTemplateAlreadyExists(Guid TemplateId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Updating existing template '{TemplateId}'")]
+    private partial void LogUpdatingTemplate(Guid TemplateId);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Template '{TemplateId}' not found")]
     private partial void LogTemplateNotFoundDebug(Guid TemplateId);

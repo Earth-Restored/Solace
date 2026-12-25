@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using Solace.ApiServer.Services;
 using Solace.ApiServer.Utils;
-using Solace.BuildplateImporter;
 using Solace.Common;
 using Solace.Db.Earth;
 using Solace.EventBus.Client;
@@ -311,8 +310,8 @@ internal static partial class Program
             var fixUpBuildplates = builder.Configuration.GetValue<bool>("FixUpBuildplatesOnImport", false);
             var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
 
-            await ImportStoreBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
-            await ImportLevelBuildplates(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
+            await StaticBuildplateImporter.ImportStoreBuildplatesAsync(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
+            await StaticBuildplateImporter.ImportLevelBuildplatesAsync(earthDb, eventBus, objectStore, staticData, fixUpBuildplates, timeProvider, programLogger, cancellationToken);
         }
 
         // init stuff that needs async initialization
@@ -324,125 +323,6 @@ internal static partial class Program
         await app.Services.GetRequiredService<ResourcePackService>().InitializeAsync(eventBus);
 
         return (app, eventBus, objectStore, 0);
-    }
-
-    private static async Task ImportStoreBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
-    {
-        LogImportingTemplates(logger, "store");
-
-        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger, timeProvider)
-        {
-            OwnsEarthDb = false,
-            OwnsEventBusClient = false,
-            OwnsObjectStoreClient = false,
-        };
-
-        foreach (var staticBuildplate in staticData.Buildplates.StoreBuildplates)
-        {
-            var existingBuildplate = await earthDbContext.TemplateBuildplates
-                .AsTracking()
-                .Where(buildplate => buildplate.Id == staticBuildplate.Id)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (existingBuildplate is not null)
-            {
-                LogTemplateAlreadyExists(logger, "store", staticBuildplate.Id);
-
-                if (await objectStore.ExistsAsync(existingBuildplate.ServerDataObjectId, cancellationToken) && await objectStore.ExistsAsync(existingBuildplate.PreviewObjectId, cancellationToken))
-                {
-                    continue;
-                }
-
-                earthDbContext.Remove(existingBuildplate);
-                await earthDbContext.SaveChangesAsync(cancellationToken);
-            }
-
-            try
-            {
-                LogImportingTemplate(logger, "store", staticBuildplate.Id);
-
-                var name = "unknown buildplate";
-                var buildplatePlayfabItem = staticData.Playfab.Items.Values.FirstOrDefault(item => item.Data is Playfab.Item.BuildplateData bpData && bpData.Id == staticBuildplate.Id);
-                if (buildplatePlayfabItem is not null)
-                {
-                    name = buildplatePlayfabItem.Title;
-                }
-
-                await using (var buidplateData = staticBuildplate.OpenRead())
-                {
-                    await importer.ImportTemplateAsync(staticBuildplate.Id, $"[STORE] {name}", buidplateData, fixUpBuildplates, cancellationToken);
-                }
-            }
-            catch (Exception exception)
-            {
-                LogFailedToImportTemplate(logger, exception, "store", staticBuildplate.Id);
-            }
-        }
-
-        LogImportedTemplates(logger, "store");
-    }
-
-    private static async Task ImportLevelBuildplates(EarthDbContext earthDbContext, EventBusClient eventBus, ObjectStoreClient objectStore, StaticDataProvider staticData, bool fixUpBuildplates, TimeProvider timeProvider, ILogger logger, CancellationToken cancellationToken = default)
-    {
-        LogImportingTemplates(logger, "level");
-
-        await using var importer = new Importer(earthDbContext, eventBus, objectStore, logger, timeProvider)
-        {
-            OwnsEarthDb = false,
-            OwnsEventBusClient = false,
-            OwnsObjectStoreClient = false,
-        };
-
-        var order = 1000;
-
-        foreach (var (staticBuildplate, buildplateInfo) in staticData.Buildplates.LevelBuildplates
-            .Select(buildplate => (Buildplate: buildplate, Info: buildplate.GetInfo()))
-            .OrderBy(item => item.Info.RequiredLevel ?? 1))
-        {
-            var existingBuildplate = await earthDbContext.TemplateBuildplates
-                .AsTracking()
-                .Where(buildplate => buildplate.Id == staticBuildplate.Id)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (existingBuildplate is not null)
-            {
-                LogTemplateAlreadyExists(logger, "level", staticBuildplate.Id);
-
-                if (await objectStore.ExistsAsync(existingBuildplate.ServerDataObjectId, cancellationToken) && await objectStore.ExistsAsync(existingBuildplate.PreviewObjectId, cancellationToken))
-                {
-                    continue;
-                }
-
-                earthDbContext.Remove(existingBuildplate);
-                await earthDbContext.SaveChangesAsync(cancellationToken);
-            }
-
-            try
-            {
-                LogImportingTemplate(logger, "level", staticBuildplate.Id);
-
-                await using (var buidplateData = staticBuildplate.OpenRead())
-                {
-                    var template = await importer.ImportTemplateAsync(staticBuildplate.Id, $"[LEVEL] {buildplateInfo.Name}", buidplateData, fixUpBuildplates, cancellationToken);
-
-                    if (template is null)
-                    {
-                        continue;
-                    }
-
-                    template.RequiredLevel = buildplateInfo.RequiredLevel;
-                    template.Order = order++;
-
-                    await earthDbContext.SaveChangesAsync(cancellationToken);
-                }
-            }
-            catch (Exception exception)
-            {
-                LogFailedToImportTemplate(logger, exception, "level", staticBuildplate.Id);
-            }
-        }
-
-        LogImportedTemplates(logger, "level");
     }
 
     internal sealed class StartupDependencies
@@ -488,20 +368,5 @@ internal static partial class Program
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Loaded static data")]
     private static partial void LogLoadedStaticData(ILogger logger);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Importing {TemplateType} buildplates")]
-    private static partial void LogImportingTemplates(ILogger logger, string TemplateType);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "{TemplateType} buildplate {BuildplateId} already exists")]
-    private static partial void LogTemplateAlreadyExists(ILogger logger, string TemplateType, Guid BuildplateId);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Importing {TemplateType} buildplate {BuildplateId}")]
-    private static partial void LogImportingTemplate(ILogger logger, string TemplateType, Guid BuildplateId);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to import {TemplateType} buidplate {BuildplateId}")]
-    private static partial void LogFailedToImportTemplate(ILogger logger, Exception exception, string TemplateType, Guid BuildplateId);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Imported {TemplateType} buildplates")]
-    private static partial void LogImportedTemplates(ILogger logger, string TemplateType);
 }
 
