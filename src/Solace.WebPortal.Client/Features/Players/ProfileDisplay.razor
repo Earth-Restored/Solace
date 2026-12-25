@@ -38,7 +38,7 @@ else
 
         <div class="profile-top-grid">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="16px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-                <FluentCard Style="padding: 16px;">
+                <section class="profile-section">
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                         <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
                             General Information
@@ -111,9 +111,11 @@ else
                             }
                         </div>
                     </FluentStack>
-                </FluentCard>
+                </section>
 
-                <FluentCard Style="padding: 16px;">
+                <FluentDivider Style="width: 100%;" />
+
+                <section class="profile-section">
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                         <div class="card-section-header">
                             <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
@@ -196,10 +198,10 @@ else
                             </EditForm>
                         }
                     </FluentStack>
-                </FluentCard>
+                </section>
             </FluentStack>
 
-            <FluentCard Style="padding: 16px; height: 100%;">
+            <section class="profile-section profile-skin-section">
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="height: 100%;">
                     <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
                         Character Skin
@@ -218,10 +220,12 @@ else
                         </FluentButton>
                     }
                 </FluentStack>
-            </FluentCard>
+            </section>
         </div>
 
-        <FluentCard Style="padding: 16px;">
+        <FluentDivider Style="width: 100%;" />
+
+        <section class="profile-section">
             <div class="summary-card-row">
                 <div class="summary-card-info">
                     <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
@@ -235,18 +239,22 @@ else
                     View Buildplates
                 </FluentButton>
             </div>
-        </FluentCard>
+        </section>
 
-        <FluentCard Style="padding: 16px;">
+        <FluentDivider Style="width: 100%;" />
+
+        <section class="profile-section">
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                 <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Style="margin: 0;">
                     Inventory
                 </FluentText>
                 <PlayerInventoryViewer AccountId="PlayerAccount.Id" PageSize="16" IsEditable="@CanEdit" />
             </FluentStack>
-        </FluentCard>
+        </section>
 
-        <FluentCard Style="padding: 16px;">
+        <FluentDivider Style="width: 100%;" />
+
+        <section class="profile-section">
             <div class="summary-card-row">
                 <div class="summary-card-info">
                     <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
@@ -295,7 +303,7 @@ else
                     View Season
                 </FluentButton>
             </div>
-        </FluentCard>
+        </section>
     </FluentStack>
 }
 

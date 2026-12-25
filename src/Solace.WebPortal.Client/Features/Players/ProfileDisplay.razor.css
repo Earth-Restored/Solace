@@ -21,6 +21,19 @@
     max-width: 100%;
 }
 
+.profile-section {
+    padding: 4px 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.profile-skin-section {
+    border-left: 1px solid var(--colorNeutralStroke2);
+    padding-left: 16px;
+    height: 100%;
+    box-sizing: border-box;
+}
+
 .card-section-header {
     display: flex;
     justify-content: space-between;
@@ -202,5 +215,12 @@
 @media (max-width: 768px) {
     .profile-top-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .profile-skin-section {
+        border-left: none;
+        border-top: 1px solid var(--colorNeutralStroke2);
+        padding-left: 0;
+        padding-top: 16px;
     }
 }
