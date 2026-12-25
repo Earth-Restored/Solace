@@ -1,7 +1,9 @@
+using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Solace.Buildplate.Model;
 using Solace.Common.Asp;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models;
@@ -504,6 +506,184 @@ public sealed class StaticBuildplateImporterTests
                     e => e.EntityType == StaticBuildplateImporter.TemplateBuildplateEntityType && e.EntityKey == bpId.ToString("D"));
                 await Assert.That(seeded).IsNotNull();
             }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static void WriteAdventureBuildplate(string rootDir, string rarityFolder, Guid id, string name, int size, byte[] payloadBytes)
+    {
+        var advDir = Path.Combine(rootDir, "adventures", rarityFolder);
+        Directory.CreateDirectory(advDir);
+        var zipPath = Path.Combine(advDir, $"{id:D}.zip");
+
+        using var fs = File.Create(zipPath);
+        using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
+        var metaEntry = zip.CreateEntry("buildplate_metadata.json");
+        using (var ms = metaEntry.Open())
+        using (var writer = new StreamWriter(ms))
+        {
+            var rarityUpper = rarityFolder.ToUpperInvariant();
+            var metaJson = JsonSerializer.Serialize(new
+            {
+                version = 2,
+                size,
+                offset = 60,
+                night = false,
+                name,
+                adventure = new
+                {
+                    rarity = rarityUpper,
+                    encounterType = $"Short{size}X{size}Hostile",
+                    weight = 10,
+                    blocksPerMeter = 1,
+                    chestRarity = rarityUpper,
+                },
+            });
+            writer.Write(metaJson);
+        }
+
+        var dataEntry = zip.CreateEntry("payload.bin");
+        using var ds = dataEntry.Open();
+        ds.Write(payloadBytes);
+    }
+
+    private static Func<StaticAdventures.StaticAdventure, Stream, bool, CancellationToken, Task<EncounterBuildplateEF?>> CreateFakeAdventureImport(
+        EarthDbContext db,
+        HashSet<Guid> objectStore,
+        List<(Guid Id, string Name, bool Overwrite)> importCalls)
+        => async (adventure, stream, overwrite, ct) =>
+        {
+            importCalls.Add((adventure.Id, adventure.Name, overwrite));
+
+            var serverDataId = Guid.CreateVersion7();
+            var previewId = Guid.CreateVersion7();
+            objectStore.Add(serverDataId);
+            objectStore.Add(previewId);
+
+            var existing = await db.EncounterBuildplates.AsTracking().FirstOrDefaultAsync(e => e.Id == adventure.Id, ct);
+            if (existing is not null)
+            {
+                if (!overwrite)
+                {
+                    return null;
+                }
+
+                objectStore.Remove(existing.ServerDataObjectId);
+                if (existing.PreviewObjectId is { } oldPreview)
+                {
+                    objectStore.Remove(oldPreview);
+                }
+
+                existing.Name = adventure.Name;
+                existing.Rarity = adventure.Rarity;
+                existing.EncounterType = adventure.EncounterType;
+                existing.ServerDataObjectId = serverDataId;
+                existing.PreviewObjectId = previewId;
+                await db.SaveChangesAsync(ct);
+                return existing;
+            }
+
+            var created = new EncounterBuildplateEF
+            {
+                Id = adventure.Id,
+                Name = adventure.Name,
+                Rarity = adventure.Rarity,
+                EncounterType = adventure.EncounterType,
+                MapIcon = adventure.MapIcon,
+                Size = 4,
+                Offset = 60,
+                BlocksPerMeter = adventure.BlocksPerMeter,
+                Night = adventure.Night,
+                Weight = adventure.Weight,
+                ChestRarity = adventure.ChestRarity,
+                ServerDataObjectId = serverDataId,
+                PreviewObjectId = previewId,
+            };
+            db.EncounterBuildplates.Add(created);
+            await db.SaveChangesAsync(ct);
+            return created;
+        };
+
+    [Test]
+    public async Task AdventureBuildplates_SkipsWhenUnchanged_ReseedsOnZipChangeAndMissingObjects()
+    {
+        var tempDir = CreateTempStaticDataDir();
+        try
+        {
+            var advId = Guid.CreateVersion7();
+            WriteAdventureBuildplate(tempDir, "common", advId, "Test Cave", 4, [1, 2, 3]);
+
+            var objectStore = new HashSet<Guid>();
+            var importCalls = new List<(Guid Id, string Name, bool Overwrite)>();
+
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+
+            // 1. Initial import
+            using (var db = CreateEarthDb(connection))
+            {
+                var provider = new StaticDataProvider(tempDir);
+                await StaticBuildplateImporter.ImportAdventureBuildplatesAsync(
+                    db,
+                    provider,
+                    (oid, _) => Task.FromResult(objectStore.Contains(oid)),
+                    CreateFakeAdventureImport(db, objectStore, importCalls),
+                    NullLogger.Instance);
+            }
+
+            await Assert.That(importCalls.Count).IsEqualTo(1);
+            await Assert.That(importCalls[0]).IsEqualTo((advId, "Test Cave", false));
+
+            // 2. Unchanged re-run skips
+            importCalls.Clear();
+            using (var db = CreateEarthDb(connection))
+            {
+                var provider = new StaticDataProvider(tempDir);
+                await StaticBuildplateImporter.ImportAdventureBuildplatesAsync(
+                    db,
+                    provider,
+                    (oid, _) => Task.FromResult(objectStore.Contains(oid)),
+                    CreateFakeAdventureImport(db, objectStore, importCalls),
+                    NullLogger.Instance);
+            }
+
+            await Assert.That(importCalls.Count).IsEqualTo(0);
+
+            // 3. Updated zip triggers re-seed with overwrite=true
+            WriteAdventureBuildplate(tempDir, "common", advId, "Test Cave v2", 8, [4, 5, 6]);
+            using (var db = CreateEarthDb(connection))
+            {
+                var provider = new StaticDataProvider(tempDir);
+                await StaticBuildplateImporter.ImportAdventureBuildplatesAsync(
+                    db,
+                    provider,
+                    (oid, _) => Task.FromResult(objectStore.Contains(oid)),
+                    CreateFakeAdventureImport(db, objectStore, importCalls),
+                    NullLogger.Instance);
+            }
+
+            await Assert.That(importCalls.Count).IsEqualTo(1);
+            await Assert.That(importCalls[0]).IsEqualTo((advId, "Test Cave v2", true));
+
+            // 4. Missing object store data triggers re-seed even with same hash
+            objectStore.Clear();
+            importCalls.Clear();
+            using (var db = CreateEarthDb(connection))
+            {
+                var provider = new StaticDataProvider(tempDir);
+                await StaticBuildplateImporter.ImportAdventureBuildplatesAsync(
+                    db,
+                    provider,
+                    (oid, _) => Task.FromResult(objectStore.Contains(oid)),
+                    CreateFakeAdventureImport(db, objectStore, importCalls),
+                    NullLogger.Instance);
+            }
+
+            await Assert.That(importCalls.Count).IsEqualTo(1);
+            await Assert.That(importCalls[0]).IsEqualTo((advId, "Test Cave v2", true));
         }
         finally
         {

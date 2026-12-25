@@ -22,16 +22,23 @@ public readonly struct StaticBuidplate : IEquatable<StaticBuidplate>
 
     public BuildplateMetadataV2? ReadMetadata()
     {
-        using var zip = ZipFile.OpenRead(_path);
-        var entry = zip.GetEntry(WorldData.MetadataFileName);
-        if (entry is null)
+        try
+        {
+            using var zip = ZipFile.OpenRead(_path);
+            var entry = zip.GetEntry(WorldData.MetadataFileName);
+            if (entry is null)
+            {
+                return null;
+            }
+
+            using var stream = entry.Open();
+            using var reader = new StreamReader(stream);
+            return WorldData.LoadMetadata(reader.ReadToEnd(), NullLogger.Instance);
+        }
+        catch (InvalidDataException)
         {
             return null;
         }
-
-        using var stream = entry.Open();
-        using var reader = new StreamReader(stream);
-        return WorldData.LoadMetadata(reader.ReadToEnd(), NullLogger.Instance);
     }
 
     public bool TryGetInfo([NotNullWhen(true)] out StaticBuidplateInfo? info)
