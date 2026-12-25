@@ -12,7 +12,7 @@ public sealed record InitialPlayerStateResponse(
     public sealed record BoostStatusEffect(
         BoostStatusEffectType Type,
         int Value,
-        TimeSpan RemainingDuration
+        long RemainingDuration
     );
 
     [JsonConverter(typeof(JsonStringEnumConverter<BoostStatusEffectType>))]

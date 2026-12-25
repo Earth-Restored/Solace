@@ -22,13 +22,17 @@ internal sealed class AdventureSessionTracker
     {
         public bool HasDied { get; set; }
         public StagedChestRewards? PendingChestRewards { get; set; }
+        public ConcurrentDictionary<Guid, int> MobsKilled { get; } = [];
+        public int MobsKilledXp { get; set; }
+        public readonly Lock MobKillGate = new();
     }
 
     public sealed record StagedChestRewards(
         AdventureRarity ChestRarity,
         int Xp,
         int Rubies,
-        Dictionary<Guid, int> Items
+        Dictionary<Guid, int> Items,
+        int BoostBonusXp = 0
     )
     {
         public Rewards ToRewards()
@@ -65,6 +69,19 @@ internal sealed class AdventureSessionTracker
     public void MarkPlayerDead(Guid instanceId, Guid playerId)
         => GetOrCreateLedger(instanceId, playerId).HasDied = true;
 
+    public void RecordMobKill(Guid instanceId, Guid playerId, Guid mobItemId, int encounterXp)
+    {
+        var ledger = GetOrCreateLedger(instanceId, playerId);
+        ledger.MobsKilled.AddOrUpdate(mobItemId, 1, static (_, existing) => existing + 1);
+        if (encounterXp > 0)
+        {
+            lock (ledger.MobKillGate)
+            {
+                ledger.MobsKilledXp += encounterXp;
+            }
+        }
+    }
+
     public bool TryGetSession(Guid instanceId, out AdventureSession? session)
         => _sessions.TryGetValue(instanceId, out session);
 
@@ -91,13 +108,14 @@ internal sealed class AdventureSessionTracker
         if (table is null)
         {
             var fallbackXp = ApplyXpBonus(100, adventureXpPercentBonus);
-            return new StagedChestRewards(chestRarity, fallbackXp, 1, items);
+            return new StagedChestRewards(chestRarity, fallbackXp, 1, items, fallbackXp - 100);
         }
 
         var baseXp = table.MaxXp > table.MinXp
             ? Random.Shared.Next(table.MinXp, table.MaxXp + 1)
             : table.MinXp;
         var xp = ApplyXpBonus(baseXp, adventureXpPercentBonus);
+        var boostBonusXp = int.Max(0, xp - baseXp);
 
         var rubies = table.MaxRubies > table.MinRubies
             ? Random.Shared.Next(table.MinRubies, table.MaxRubies + 1)
@@ -144,7 +162,7 @@ internal sealed class AdventureSessionTracker
             }
         }
 
-        return new StagedChestRewards(chestRarity, xp, rubies, items);
+        return new StagedChestRewards(chestRarity, xp, rubies, items, boostBonusXp);
     }
 
     private static int ApplyXpBonus(int baseXp, int percentBonus)

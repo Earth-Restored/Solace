@@ -153,7 +153,9 @@ public final class SolaceConnectorPlugin implements ConnectorPlugin {
 				resp.adventureChestRarity() != null ? resp.adventureChestRarity() : 6,
 				rewardedTokens,
 				resp.brokenBlocks(),
-				resp.hasDied() != null ? resp.hasDied() : hasDied);
+				resp.hasDied() != null ? resp.hasDied() : hasDied,
+				resp.mobsKilledXp() != null ? resp.mobsKilledXp() : 0,
+				resp.boostBonusXp() != null ? resp.boostBonusXp() : 0);
 	}
 
 	@Override

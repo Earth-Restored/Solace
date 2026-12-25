@@ -19,7 +19,9 @@ public record PlayerDisconnectedResponse(
 		Integer adventureChestRarity,
 		@Nullable List<String> rewardedTokens,
 		@Nullable List<String> brokenBlocks,
-		Boolean hasDied) {
+		Boolean hasDied,
+		@Nullable Integer mobsKilledXp,
+		@Nullable Integer boostBonusXp) {
 	public record RewardSummaryItem(
 			int type,
 			int amount,

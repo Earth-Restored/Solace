@@ -16,7 +16,9 @@ public sealed record PlayerDisconnectedResponse(
     int AdventureChestRarity = 6,
     Guid[]? RewardedTokens = null,
     string[]? BrokenBlocks = null,
-    bool HasDied = false
+    bool HasDied = false,
+    int MobsKilledXp = 0,
+    int BoostBonusXp = 0
 )
 {
     public sealed record RewardSummaryItem(
