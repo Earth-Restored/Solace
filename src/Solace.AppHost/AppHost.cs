@@ -286,7 +286,7 @@ apiServer
             ReadOnly = false,
         });
 
-        service.Healthcheck = CreateHealthcheck("ApiServer", isAot: false, retries: 90);
+        service.Healthcheck = CreateHealthcheck("ApiServer", isAot: false, retries: 180);
     });
 
 var cdnPort = builder.Configuration.GetValue<int>("Cdn:Port", 8090);

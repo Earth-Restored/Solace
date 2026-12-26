@@ -304,7 +304,7 @@ internal static partial class SystemdService
         builder.AppendLine("Environment=SOLACE_NO_UPDATE_CHECK=1");
         builder.AppendLine(CultureInfo.InvariantCulture, $"ExecStart={quotedExe} start --no-wait");
         builder.AppendLine(CultureInfo.InvariantCulture, $"ExecStop={quotedExe} stop");
-        builder.AppendLine("TimeoutStartSec=300");
+        builder.AppendLine("TimeoutStartSec=600");
         builder.AppendLine("TimeoutStopSec=120");
         builder.AppendLine();
         builder.AppendLine("[Install]");
