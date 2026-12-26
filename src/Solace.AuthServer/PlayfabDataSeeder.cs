@@ -1,5 +1,4 @@
 using Solace.AuthServer.Utils;
-using Solace.Db;
 using Solace.Db.Playfab;
 using Solace.EventBus.Client;
 using Solace.StaticData;
@@ -12,7 +11,6 @@ public sealed partial class PlayfabDataSeeder(IServiceProvider serviceProvider, 
     {
         await using var scope = serviceProvider.CreateAsyncScope();
         var playfabDb = scope.ServiceProvider.GetRequiredService<PlayfabDbContext>();
-        await playfabDb.Database.MigrateAsyncWithLock(cancellationToken);
 
         var staticData = scope.ServiceProvider.GetRequiredService<StaticDataProvider>();
         var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();

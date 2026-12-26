@@ -21,6 +21,8 @@
   <Project Path="src/Solace.Db.Migrator/Solace.Db.Migrator.csproj" />
   <Project Path="src/Solace.Db.Migrator.Core/Solace.Db.Migrator.Core.csproj" />
   <Project Path="src/Solace.Db.Playfab/Solace.Db.Playfab.csproj" />
+  <Project Path="src/Solace.Db.Setup/Solace.Db.Setup.csproj" />
+  <Project Path="src/Solace.Db.WebPortal/Solace.Db.WebPortal.csproj" />
   <Project Path="src/Solace.EventBus.Client/Solace.EventBus.Client.csproj" />
   <Project Path="src/Solace.EventBus.Server/Solace.EventBus.Server.csproj" />
   <Project Path="src/Solace.Host.AllInOne/Solace.Host.AllInOne.csproj" />

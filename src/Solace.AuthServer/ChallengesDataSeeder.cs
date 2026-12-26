@@ -1,5 +1,4 @@
 using Solace.AuthServer.Utils;
-using Solace.Db;
 using Solace.Db.Earth;
 using Solace.EventBus.Client;
 using Solace.StaticData;
@@ -12,7 +11,6 @@ public sealed partial class ChallengesDataSeeder(IServiceProvider serviceProvide
     {
         await using var scope = serviceProvider.CreateAsyncScope();
         var earthDb = scope.ServiceProvider.GetRequiredService<EarthDbContext>();
-        await earthDb.Database.MigrateAsyncWithLock(cancellationToken);
 
         var staticData = scope.ServiceProvider.GetRequiredService<StaticDataProvider>();
         var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();

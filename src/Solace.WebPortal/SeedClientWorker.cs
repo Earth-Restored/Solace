@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using OpenIddict.Abstractions;
-using Solace.Db;
-using Solace.WebPortal.Data;
 
 namespace Solace.WebPortal;
 
@@ -10,8 +8,6 @@ public sealed class SeedClientWorker(IServiceProvider serviceProvider, IConfigur
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         using var scope = serviceProvider.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        await context.Database.MigrateAsyncWithLock(cancellationToken);
 
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 

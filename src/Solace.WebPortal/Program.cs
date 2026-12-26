@@ -13,7 +13,6 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using OpenIddict.Abstractions;
 using Solace.Common;
 using Solace.Common.Asp.Oidc;
-using Solace.Db;
 using Solace.Db.Earth;
 using Solace.Db.Playfab;
 using Solace.EventBus.Client;
@@ -63,7 +62,7 @@ public static partial class WebPortalHost
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var (app, eventBus, objectStore) = await Program.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        var (app, eventBus, objectStore) = await Program.BuildAndInitializeAsync(args: null, options);
         if (app is null || eventBus is null || objectStore is null)
         {
             throw new InvalidOperationException("WebPortal failed to initialize.");
@@ -128,8 +127,7 @@ internal static partial class Program
 
     internal static async Task<(WebApplication? App, EventBusClient? EventBus, ObjectStoreClient? ObjectStore)> BuildAndInitializeAsync(
         string[]? args,
-        SolaceServiceHostOptions? hostOptions,
-        CancellationToken cancellationToken = default)
+        SolaceServiceHostOptions? hostOptions)
     {
         var builder = hostOptions is null
             ? WebApplication.CreateBuilder(args ?? [])
@@ -483,10 +481,6 @@ internal static partial class Program
 
         using (var scope = app.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-
-            await db.Database.MigrateAsyncWithLock(cancellationToken);
-
             var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             await EnsureBuiltInRolesAsync(roleManager, userManager);

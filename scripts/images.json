@@ -14,6 +14,13 @@
     "requiresPostgresClient": false
   },
   {
+    "projectName": "Solace.Db.Setup",
+    "packageName": "db-setup",
+    "aot": false,
+    "requiresJava": false,
+    "requiresPostgresClient": false
+  },
+  {
     "projectName": "Solace.Buildplate.ServerSetup",
     "packageName": "buildplate-server-setup",
     "aot": true,

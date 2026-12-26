@@ -7,7 +7,7 @@ namespace Solace.Cli.Commands;
 
 internal static class StatusCommand
 {
-    private static readonly HashSet<string> OneShotServices = new(["buildplate-server-setup"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> OneShotServices = new(["buildplate-server-setup", "db-setup"], StringComparer.OrdinalIgnoreCase);
 
     public static Command CreateCommand()
     {

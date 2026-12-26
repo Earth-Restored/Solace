@@ -12,7 +12,6 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.Net.Http.Headers;
 using Solace.Common;
 using Solace.Common.Asp;
-using Solace.Db;
 using Solace.Db.Earth;
 using Solace.Db.Playfab;
 using Solace.EventBus.Client;
@@ -31,7 +30,7 @@ public static partial class AuthServerHost
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var (app, eventBus, exitCode) = await Program.BuildAndInitializeAsync(args: null, options, cancellationToken);
+        var (app, eventBus, exitCode) = await Program.BuildAndInitializeAsync(args: null, options);
         if (app is null || eventBus is null)
         {
             throw new InvalidOperationException($"AuthServer failed to initialize (exit code {exitCode}).");
@@ -68,8 +67,7 @@ internal static partial class Program
 
     internal static async Task<(WebApplication? App, EventBusClient? EventBus, int ExitCode)> BuildAndInitializeAsync(
         string[]? args,
-        SolaceServiceHostOptions? hostOptions,
-        CancellationToken cancellationToken = default)
+        SolaceServiceHostOptions? hostOptions)
     {
         var builder = hostOptions is null
             ? WebApplication.CreateSlimBuilder(args ?? [])
@@ -223,12 +221,6 @@ internal static partial class Program
         using (var scope = app.Services.CreateScope())
         {
             var earthDb = scope.ServiceProvider.GetRequiredService<EarthDbContext>();
-
-            await earthDb.Database.MigrateAsyncWithLock(cancellationToken);
-
-            var playfabDb = scope.ServiceProvider.GetRequiredService<PlayfabDbContext>();
-
-            await playfabDb.Database.MigrateAsyncWithLock(cancellationToken);
 
             startupDeps.Secrets = await earthDb.GetOrInitializeSecretsAsync();
         }

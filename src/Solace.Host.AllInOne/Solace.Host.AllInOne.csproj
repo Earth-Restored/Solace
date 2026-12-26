@@ -20,6 +20,7 @@
     <ProjectReference Include="../Solace.Buildplate.Updater/Solace.Buildplate.Updater.csproj" />
     <ProjectReference Include="../Solace.Cdn/Solace.Cdn.csproj" />
     <ProjectReference Include="../Solace.Common/Solace.Common.csproj" />
+    <ProjectReference Include="../Solace.Db.Setup/Solace.Db.Setup.csproj" />
     <ProjectReference Include="../Solace.EventBus.Server/Solace.EventBus.Server.csproj" />
     <ProjectReference Include="../Solace.Locator/Solace.Locator.csproj" />
     <ProjectReference Include="../Solace.ObjectStore.Server/Solace.ObjectStore.Server.csproj" />

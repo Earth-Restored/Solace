@@ -35,7 +35,7 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
     public async Task InitializeAsync()
     {
         App = await AppHostExtensions.RunAsync(
-            ["postgres", "event-bus", "auth-server", "object-store", "web-portal", "api-server", "tappable-generator"],
+            ["postgres", "db-setup", "event-bus", "auth-server", "object-store", "web-portal", "api-server", "tappable-generator"],
             [
                 // use default (localhost + port)
                 "Shared:PublicEndpoints:WebPortal=",

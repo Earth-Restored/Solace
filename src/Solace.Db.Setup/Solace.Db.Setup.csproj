@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Solace.Common/Solace.Common.csproj" />
+    <ProjectReference Include="../Solace.Db/Solace.Db.csproj" />
+    <ProjectReference Include="../Solace.Db.Earth/Solace.Db.Earth.csproj" />
+    <ProjectReference Include="../Solace.Db.Playfab/Solace.Db.Playfab.csproj" />
+    <ProjectReference Include="../Solace.Db.WebPortal/Solace.Db.WebPortal.csproj" />
+    <ProjectReference Include="../Solace.ServiceDefaults/Solace.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+</Project>

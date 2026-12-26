@@ -8,6 +8,7 @@ using Solace.Buildplate.ServerSetup;
 using Solace.Buildplate.Updater;
 using Solace.Cdn;
 using Solace.Common;
+using Solace.Db.Setup;
 using Solace.EventBus.Server;
 using Solace.Locator;
 using Solace.ObjectStore.Server;
@@ -185,7 +186,24 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
                     }
                 }
 
-                // 3. Primary HTTP & DB-backed services
+                // 3. Migrate databases once before starting DB-backed services
+                ReportStatus("Migrating databases...");
+                await DbSetupHost.RunAsync(
+                    new SolaceServiceHostOptions
+                    {
+                        EnvironmentName = _options.EnvironmentName,
+                        LoggerFactory = _loggerFactory,
+                        DisableOpenTelemetry = _options.DisableOpenTelemetry,
+                        Configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
+                        {
+                            ["ConnectionStrings:EarthDb"] = earthDbConn,
+                            ["ConnectionStrings:PlayfabDb"] = playfabDbConn,
+                            ["ConnectionStrings:WebPortalDb"] = webPortalDbConn,
+                        },
+                    },
+                    cancellationToken);
+
+                // 4. Primary HTTP & DB-backed services
                 ReportStatus("Starting AuthServer...");
                 var authWebRoot = !string.IsNullOrWhiteSpace(_options.AuthServerWebRootPath)
                     ? Path.GetFullPath(_options.AuthServerWebRootPath)

@@ -98,6 +98,7 @@ string[] fallbackProjects =
     "buildplate-server-setup",
     "buildplate-updater",
     "cdn",
+    "db-setup",
     "event-bus",
     "locator",
     "object-store",

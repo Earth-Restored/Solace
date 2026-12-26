@@ -300,12 +300,6 @@ internal static partial class Program
         {
             var earthDb = scope.ServiceProvider.GetRequiredService<EarthDbContext>();
 
-            await earthDb.Database.MigrateAsyncWithLock(cancellationToken);
-
-            var playfabDb = scope.ServiceProvider.GetRequiredService<PlayfabDbContext>();
-
-            await playfabDb.Database.MigrateAsyncWithLock(cancellationToken);
-
             startupDeps.Secrets = await earthDb.GetOrInitializeSecretsAsync();
 
             var fixUpBuildplates = builder.Configuration.GetValue<bool>("FixUpBuildplatesOnImport", false);

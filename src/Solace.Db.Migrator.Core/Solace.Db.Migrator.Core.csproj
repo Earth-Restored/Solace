@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../Solace.WebPortal/Utils/LongIdGenerator.cs" Link="LongIdGenerator.cs" />
+    <Compile Include="../Solace.Db.WebPortal/LongIdGenerator.cs" Link="LongIdGenerator.cs" />
   </ItemGroup>
 
   <ItemGroup>
