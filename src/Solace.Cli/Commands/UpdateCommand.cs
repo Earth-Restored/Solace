@@ -177,6 +177,8 @@ internal static class UpdateCommand
             return 1;
         }
 
+        SetupCommand.EnsureBindMountPermissions(workingDirectory);
+
         if (!dockerReady)
         {
             AnsiConsole.MarkupLine($"[bold green]Files updated to {Markup.Escape(targetRelease.TagName)}![/]");

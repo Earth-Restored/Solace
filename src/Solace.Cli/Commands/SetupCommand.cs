@@ -631,29 +631,92 @@ internal static class SetupCommand
             Directory.CreateDirectory(Path.Combine(workingDirectory, relative));
         }
 
-        if (!OperatingSystem.IsWindows())
-        {
-            var rwDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                        UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
-                        UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
-            var roDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                        UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                        UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        EnsureBindMountPermissions(workingDirectory);
+    }
 
-            TrySetUnixMode(Path.Combine(workingDirectory, "data"), rwDir);
-            TrySetUnixMode(Path.Combine(workingDirectory, "data", "object_store"), rwDir);
-            TrySetUnixMode(Path.Combine(workingDirectory, "dataprotection-keys"), rwDir);
-            TrySetUnixMode(Path.Combine(workingDirectory, "staticdata", "resourcepacks", "genoa_cache"), rwDir);
-            TrySetUnixMode(Path.Combine(workingDirectory, "staticdata", "server_template_dir"), rwDir);
-            TrySetUnixMode(Path.Combine(workingDirectory, "staticdata", "server_template_dir", "mods"), rwDir);
-            TrySetUnixMode(Path.Combine(workingDirectory, "certs"), roDir);
-            TrySetUnixMode(Path.Combine(workingDirectory, "certs", "web-portal"), roDir);
+    public static void EnsureBindMountPermissions(string workingDirectory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const UnixFileMode RwDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                                   UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+                                   UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+        const UnixFileMode RwFile = UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                                    UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
+                                    UnixFileMode.OtherRead | UnixFileMode.OtherWrite;
+        const UnixFileMode RoDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                                   UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                                   UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+
+        TrySetUnixMode(Path.Combine(workingDirectory, "data"), RwDir);
+        TrySetUnixMode(Path.Combine(workingDirectory, "data", "object_store"), RwDir);
+        TrySetUnixMode(Path.Combine(workingDirectory, "dataprotection-keys"), RwDir);
+        TrySetUnixMode(Path.Combine(workingDirectory, "staticdata", "resourcepacks", "genoa_cache"), RwDir);
+        TrySetUnixMode(Path.Combine(workingDirectory, "certs"), RoDir);
+        TrySetUnixMode(Path.Combine(workingDirectory, "certs", "web-portal"), RoDir);
+
+        EnsureDirectoryTreeWritable(Path.Combine(workingDirectory, "staticdata", "server_template_dir"), RwDir, RwFile);
+    }
+
+    private static void EnsureDirectoryTreeWritable(string rootDirectory, UnixFileMode dirMode, UnixFileMode fileMode)
+    {
+        if (OperatingSystem.IsWindows() || !Directory.Exists(rootDirectory))
+        {
+            return;
+        }
+
+        var pending = new Stack<string>();
+        pending.Push(rootDirectory);
+
+        while (pending.Count > 0)
+        {
+            var currentDir = pending.Pop();
+            TryEnsureUnixModeBits(currentDir, dirMode);
+
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(currentDir))
+                {
+                    TryEnsureUnixModeBits(file, fileMode);
+                }
+
+                foreach (var subDirectory in Directory.EnumerateDirectories(currentDir))
+                {
+                    pending.Push(subDirectory);
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static void TryEnsureUnixModeBits(string path, UnixFileMode requiredBits)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var current = File.GetUnixFileMode(path);
+            if ((current & requiredBits) != requiredBits)
+            {
+                File.SetUnixFileMode(path, current | requiredBits);
+            }
+        }
+        catch
+        {
         }
     }
 
     private static void TrySetUnixMode(string path, UnixFileMode mode)
     {
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() || !Path.Exists(path))
         {
             return;
         }

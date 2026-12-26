@@ -44,18 +44,32 @@ internal static class StartCommand
         var env = await EnvFile.LoadOrCreateAsync(envPath, cancellationToken);
 
         var systemdUnit = await SystemdService.GetManagedUnitAsync(workingDirectory, cancellationToken);
+        var startedViaSystemd = false;
         if (systemdUnit is not null)
         {
-            AnsiConsole.MarkupLine($"[cyan]Starting Solace via systemd ({Markup.Escape(systemdUnit.ServiceName)}.service)...[/]");
-            var systemdExitCode = await SystemdService.StartUnitAsync(systemdUnit, workingDirectory, cancellationToken);
-            if (systemdExitCode != 0)
+            var systemdStatus = await SystemdService.GetUnitStatusAsync(systemdUnit, cancellationToken);
+            if (!systemdStatus.IsActive)
             {
-                AnsiConsole.MarkupLine($"[bold red]Failed to start {Markup.Escape(systemdUnit.ServiceName)}.service.[/] Check [grey]{Markup.Escape(SystemdService.GetJournalHint(systemdUnit))}[/].");
-                return systemdExitCode;
+                AnsiConsole.MarkupLine($"[cyan]Starting Solace via systemd ({Markup.Escape(systemdUnit.ServiceName)}.service)...[/]");
+                var systemdExitCode = await SystemdService.StartUnitAsync(systemdUnit, workingDirectory, cancellationToken);
+                if (systemdExitCode != 0)
+                {
+                    AnsiConsole.MarkupLine($"[bold red]Failed to start {Markup.Escape(systemdUnit.ServiceName)}.service.[/] Check [grey]{Markup.Escape(SystemdService.GetJournalHint(systemdUnit))}[/].");
+                    return systemdExitCode;
+                }
+
+                startedViaSystemd = true;
+            }
+            else
+            {
+                AnsiConsole.MarkupLine($"[cyan]Systemd service ({Markup.Escape(systemdUnit.ServiceName)}.service) is already active; ensuring all containers are running...[/]");
             }
         }
-        else
+
+        if (!startedViaSystemd)
         {
+            SetupCommand.EnsureBindMountPermissions(workingDirectory);
+
             // Keep COMPOSE_FILE in .env synced in case the user added docker-compose.override.yaml after setup
             var composeFiles = DockerComposeService.GetComposeFiles(workingDirectory);
             if (composeFiles.Count > 0)
@@ -91,7 +105,16 @@ internal static class StartCommand
 
         if (!noWait)
         {
-            await WaitForCoreServicesAsync(workingDirectory, cancellationToken);
+            var isReady = await WaitForCoreServicesAsync(workingDirectory, cancellationToken);
+            if (!isReady)
+            {
+                AnsiConsole.WriteLine();
+                var inspectInstruction = Program.IsInteractiveMenu
+                    ? "Select [bold yellow]Status & Connection Info[/] or [bold yellow]View Logs[/] to inspect what went wrong."
+                    : "Run [bold white]solace status[/] or [bold white]solace logs[/] to inspect what went wrong.";
+                AnsiConsole.MarkupLine($"[bold red]Solace did not finish starting cleanly.[/] {inspectInstruction}");
+                return 1;
+            }
         }
 
         var portalUrl = env.GetOrDefault("SHARED_PUBLICENDPOINTS_WEBPORTAL", "http://localhost");
@@ -119,9 +142,10 @@ internal static class StartCommand
         return 0;
     }
 
-    private static async Task WaitForCoreServicesAsync(string workingDirectory, CancellationToken cancellationToken)
+    private static async Task<bool> WaitForCoreServicesAsync(string workingDirectory, CancellationToken cancellationToken)
     {
         var deadline = TimeProvider.System.GetUtcNow().AddSeconds(90);
+        var isReady = false;
 
         await ConsoleProgress.CreateTaskProgress()
             .StartAsync(async ctx =>
@@ -164,6 +188,7 @@ internal static class StartCommand
                         startTask.Value = startTask.MaxValue;
                         startTask.Description = $"[green]Services started[/] ({running}/{total} running)";
                         startTask.StopTask();
+                        isReady = true;
                         return;
                     }
 
@@ -183,5 +208,7 @@ internal static class StartCommand
                 startTask.Description = $"[yellow]Timed out waiting for services[/] ({lastRunning}/{lastTotal} running)";
                 startTask.StopTask();
             });
+
+        return isReady;
     }
 }
