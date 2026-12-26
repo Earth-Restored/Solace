@@ -74,6 +74,30 @@ public sealed class CryptoSecretsTests
     }
 
     [Test]
+    public async Task Constructor_WithDictionaryEmptyValue_ThrowsArgumentException()
+    {
+        var dummyBytes = Convert.ToBase64String([1, 2, 3, 4,]);
+        var dict = CryptoSecrets.AllNames.ToDictionary(name => name, _ => dummyBytes, StringComparer.Ordinal);
+        dict[CryptoSecrets.LoginUserTokenName] = "   ";
+
+        Action action = () => _ = new CryptoSecrets(dict);
+
+        await Assert.That(action).Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Constructor_WithDictionaryInvalidBase64_ThrowsFormatException()
+    {
+        var dummyBytes = Convert.ToBase64String([1, 2, 3, 4,]);
+        var dict = CryptoSecrets.AllNames.ToDictionary(name => name, _ => dummyBytes, StringComparer.Ordinal);
+        dict[CryptoSecrets.LoginUserTokenName] = "not-valid-base64!!!";
+
+        Action action = () => _ = new CryptoSecrets(dict);
+
+        await Assert.That(action).Throws<FormatException>();
+    }
+
+    [Test]
     public async Task AllNames_ContainsTenSecrets()
     {
         await Assert.That(CryptoSecrets.AllNames.Length).IsEqualTo(10);

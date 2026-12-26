@@ -22,7 +22,7 @@ public readonly struct ValidityDatePair
 
         static DateTimeOffset RoundToSeconds(DateTimeOffset dto)
         {
-            return new DateTimeOffset(dto.Ticks - (dto.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
+            return new DateTimeOffset(dto.UtcTicks - (dto.UtcTicks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
         }
     }
 

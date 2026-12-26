@@ -264,4 +264,121 @@ public sealed class ObjectStoreIntegrationTests
         await Assert.That(await client.GetArrayAsync(idB!.Value)).IsEquivalentTo(b);
         await Assert.That(await client.GetArrayAsync(idC!.Value)).IsEquivalentTo(c);
     }
+
+    [Test]
+    public async Task ExistsAsync_ExistingAndMissingObjects_ReturnsExpected()
+    {
+        await using var server = await TestObjectStoreServer.StartAsync();
+        await using var client = await ObjectStoreClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        var id = await client.StoreAsync(new byte[] { 1, 2, 3 }.AsMemory());
+
+        await Assert.That(await client.ExistsAsync(id!.Value)).IsTrue();
+        await Assert.That(await client.ExistsAsync(Guid.NewGuid())).IsFalse();
+    }
+
+    [Test]
+    public async Task ListIdsAsync_EmptyAndPopulated_EnumeratesStoredIds()
+    {
+        await using var server = await TestObjectStoreServer.StartAsync();
+        await using var client = await ObjectStoreClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        var emptyIds = new List<Guid>();
+        await foreach (var id in client.ListIdsAsync())
+        {
+            emptyIds.Add(id);
+        }
+
+        await Assert.That(emptyIds.Count).IsEqualTo(0);
+
+        var id1 = (await client.StoreAsync(new byte[] { 1 }.AsMemory()))!.Value;
+        var id2 = (await client.StoreAsync(new byte[] { 2 }.AsMemory()))!.Value;
+
+        var ids = new List<Guid>();
+        await foreach (var id in client.ListIdsAsync())
+        {
+            ids.Add(id);
+        }
+
+        await Assert.That(ids).IsEquivalentTo([id1, id2]);
+    }
+
+    [Test]
+    public async Task ZeroByteObjects_StoreStream_GetStream_And_GetMemory()
+    {
+        await using var server = await TestObjectStoreServer.StartAsync();
+        await using var client = await ObjectStoreClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        var id = await client.StoreAsync(new MemoryStream());
+        await Assert.That(id).IsNotNull();
+
+        await using var stream = await client.GetStreamAsync(id!.Value);
+        await Assert.That(stream).IsNotNull();
+        await Assert.That(ReferenceEquals(stream, Stream.Null)).IsTrue();
+
+        var mem = await client.GetMemoryAsync(id.Value);
+        await Assert.That(mem).IsNotNull();
+        await Assert.That(mem!.Value.Length).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UpdateAsync_EmptyStream_ReplacesExistingObjectWithEmpty()
+    {
+        await using var server = await TestObjectStoreServer.StartAsync();
+        await using var client = await ObjectStoreClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        var id = (await client.StoreAsync(new byte[] { 1, 2, 3, 4 }.AsMemory()))!.Value;
+
+        var updatedId = await client.UpdateAsync(id, new MemoryStream());
+
+        await Assert.That(updatedId).IsEqualTo(id);
+        var retrieved = await client.GetArrayAsync(id);
+        await Assert.That(retrieved).IsNotNull();
+        await Assert.That(retrieved!.Length).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task GetStreamAsync_StreamWrapperContract()
+    {
+        await using var server = await TestObjectStoreServer.StartAsync();
+        await using var client = await ObjectStoreClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        byte[] data = [10, 20, 30, 40, 50, 60];
+        var id = (await client.StoreAsync(data.AsMemory()))!.Value;
+
+        await using var stream = await client.GetStreamAsync(id);
+        await Assert.That(stream).IsNotNull();
+        await Assert.That(stream!.CanRead).IsTrue();
+        await Assert.That(stream.CanSeek).IsFalse();
+        await Assert.That(stream.CanWrite).IsFalse();
+        await Assert.That(stream.Length).IsEqualTo(data.Length);
+        await Assert.That(stream.Position).IsEqualTo(0L);
+
+        var partial = new byte[2];
+        var read = stream.Read(partial, 0, 2);
+        await Assert.That(read).IsEqualTo(2);
+        await Assert.That(partial).IsEquivalentTo(new byte[] { 10, 20 });
+        await Assert.That(stream.Position).IsEqualTo(2L);
+
+        await Assert.That(() => stream.Position = 0).Throws<NotSupportedException>();
+        await Assert.That(() => stream.Seek(0, SeekOrigin.Begin)).Throws<NotSupportedException>();
+        await Assert.That(() => stream.SetLength(0)).Throws<NotSupportedException>();
+        await Assert.That(() => stream.Write(partial, 0, 2)).Throws<NotSupportedException>();
+    }
+
+    [Test]
+    public async Task StoreAsync_AfterDeleteAll_Succeeds()
+    {
+        await using var server = await TestObjectStoreServer.StartAsync();
+        await using var client = await ObjectStoreClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        await client.StoreAsync(new byte[] { 1, 2 }.AsMemory());
+#pragma warning disable CS0618
+        await client.DeleteAllAsync();
+#pragma warning restore CS0618
+
+        var newId = await client.StoreAsync(new byte[] { 7, 8, 9 }.AsMemory());
+        await Assert.That(newId).IsNotNull();
+        await Assert.That(await client.GetArrayAsync(newId!.Value)).IsEquivalentTo(new byte[] { 7, 8, 9 });
+    }
 }

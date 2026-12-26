@@ -229,4 +229,133 @@ public sealed class EventBusIntegrationTests
         var caughtHandlerException = await errorTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await Assert.That(caughtHandlerException.Message).IsEqualTo("Stream handler failed");
     }
+
+    [Test]
+    public async Task RequestResponse_NotHandled_FailsOverToSecondHandler()
+    {
+        await using var server = await TestEventBusServer.StartAsync();
+        await using var client = await EventBusClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        var declinedCount = 0;
+        await using var handler1 = await client.AddRequestHandlerAsync("failover_queue", (req, ct) =>
+        {
+            Interlocked.Increment(ref declinedCount);
+            return Task.FromResult<MessagePayload?>(null);
+        }, _ => Task.CompletedTask);
+
+        await using var handler2 = await client.AddRequestHandlerAsync("failover_queue", (req, ct) =>
+            Task.FromResult<MessagePayload?>(new MessagePayload("handled-by-2")), _ => Task.CompletedTask);
+
+        await Task.Delay(100);
+
+        var response = await client.RequestAsync("failover_queue", "cmd", "payload");
+
+        await Assert.That(response).IsNotNull();
+        await Assert.That((string)response!.Value.Value!).IsEqualTo("handled-by-2");
+    }
+
+    [Test]
+    public async Task RequestResponse_AllHandlersDecline_ReturnsNull()
+    {
+        await using var server = await TestEventBusServer.StartAsync();
+        await using var client = await EventBusClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        await using var handler = await client.AddRequestHandlerAsync("decline_all_queue", (req, ct) =>
+            Task.FromResult<MessagePayload?>(null), _ => Task.CompletedTask);
+
+        await Task.Delay(100);
+
+        var response = await client.RequestAsync("decline_all_queue", "cmd", "payload");
+        await Assert.That(response).IsNull();
+
+        var streamResponse = await client.RequestAsync("decline_all_queue", "cmd", new MemoryStream([1, 2, 3]));
+        await Assert.That(streamResponse).IsNull();
+    }
+
+    [Test]
+    public async Task PublishAndSubscribe_MultiSubscriberFanOut_And_NoSubscribers()
+    {
+        await using var server = await TestEventBusServer.StartAsync();
+        await using var client = await EventBusClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        // Publish with no subscribers returns true cleanly
+        await Assert.That(await client.PublishAsync("empty_topic", "t", "hello")).IsTrue();
+
+        var tcs1 = new TaskCompletionSource<string>();
+        var tcs2 = new TaskCompletionSource<string>();
+
+        await using var sub1 = await client.AddSubscriberAsync("fanout_queue", (evt, ct) =>
+        {
+            tcs1.TrySetResult((string)evt.Data.Value!);
+            return Task.CompletedTask;
+        }, _ => Task.CompletedTask);
+
+        await using var sub2 = await client.AddSubscriberAsync("fanout_queue", (evt, ct) =>
+        {
+            tcs2.TrySetResult((string)evt.Data.Value!);
+            return Task.CompletedTask;
+        }, _ => Task.CompletedTask);
+
+        await Task.Delay(100);
+
+        await Assert.That(await client.PublishAsync("fanout_queue", "broadcast", "msg-1")).IsTrue();
+        await Assert.That(await tcs1.Task.WaitAsync(TimeSpan.FromSeconds(5))).IsEqualTo("msg-1");
+        await Assert.That(await tcs2.Task.WaitAsync(TimeSpan.FromSeconds(5))).IsEqualTo("msg-1");
+    }
+
+    [Test]
+    public async Task Subscriber_OnEventThrows_InvokesOnError()
+    {
+        await using var server = await TestEventBusServer.StartAsync();
+        await using var client = await EventBusClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        var errorTcs = new TaskCompletionSource<Exception>();
+
+        await using var sub = await client.AddSubscriberAsync("sub_err_queue", (evt, ct) =>
+            throw new InvalidOperationException("Subscriber boom"), ex =>
+        {
+            if (ex is not null)
+            {
+                errorTcs.TrySetResult(ex);
+            }
+
+            return Task.CompletedTask;
+        });
+
+        await Task.Delay(100);
+        await client.PublishAsync("sub_err_queue", "ev", "data");
+
+        var caught = await errorTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.That(caught.Message).IsEqualTo("Subscriber boom");
+    }
+
+    [Test]
+    public async Task RequestResponse_LargeStreamRequest_And_DisposedClientThrows()
+    {
+        await using var server = await TestEventBusServer.StartAsync();
+        await using var client = await EventBusClient.ConnectAsync(server.Address, NullLogger.Instance);
+
+        var bigData = new byte[100_000];
+        new Random(55).NextBytes(bigData);
+
+        await using var handler = await client.AddRequestHandlerAsync("large_stream_req", async (req, ct) =>
+        {
+            var stream = (Stream)req.Data.Value!;
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms, ct);
+            return new MessagePayload($"len:{ms.Length}");
+        }, _ => Task.CompletedTask);
+
+        await Task.Delay(100);
+
+        var response = await client.RequestAsync("large_stream_req", "upload", new MemoryStream(bigData));
+        await Assert.That(response).IsNotNull();
+        await Assert.That((string)response!.Value.Value!).IsEqualTo("len:100000");
+
+        await client.DisposeAsync();
+        await client.DisposeAsync(); // double dispose safe
+
+        await Assert.That(() => client.PublishAsync("q", "t", "v")).Throws<ObjectDisposedException>();
+        await Assert.That(() => client.RequestAsync("q", "t", "v")).Throws<ObjectDisposedException>();
+    }
 }

@@ -221,7 +221,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
                 if (Common.Constants.GetServerStartedRegex().IsMatch(e.Data))
                 {
-                    serverStarted.SetResult();
+                    serverStarted.TrySetResult();
                 }
 
                 var forceLoadMarkedMatch = GetChunksLoadedRegex().Match(e.Data);
@@ -312,7 +312,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
         => _convertLock.Dispose();
 
     [GeneratedRegex(@"Marked \d+ chunks in [\w:]+ from \[(?<x1>-?\d+),\s*(?<y1>-?\d+)\] to \[(?<x2>-?\d+),\s*(?<y2>-?\d+)\] to be force loaded", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 200)]
-    private static partial Regex GetChunksLoadedRegex();
+    internal static partial Regex GetChunksLoadedRegex();
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Server jar not found")]
     private partial void LogServerJarNotFound();

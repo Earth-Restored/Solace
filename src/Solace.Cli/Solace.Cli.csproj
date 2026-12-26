@@ -30,4 +30,8 @@
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Solace.Cli.Tests" />
+  </ItemGroup>
+
 </Project>
