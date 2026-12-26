@@ -20,8 +20,9 @@ public sealed class CryptoSecretsTests
         var secret7 = CreateSecret(7);
         var secret8 = CreateSecret(8);
         var secret9 = CreateSecret(9);
+        var secret10 = CreateSecret(10);
 
-        var secrets = new CryptoSecrets(secret1, secret2, secret3, secret4, secret5, secret6, secret7, secret8, secret9);
+        var secrets = new CryptoSecrets(secret1, secret2, secret3, secret4, secret5, secret6, secret7, secret8, secret9, secret10);
 
         await Assert.That(secrets.LoginUserTokenSecret).IsEqualTo(secret1);
         await Assert.That(secrets.LoginDeviceTokenSecret).IsEqualTo(secret2);
@@ -33,6 +34,7 @@ public sealed class CryptoSecretsTests
         await Assert.That(secrets.LivePlayfabTokenSecret).IsEqualTo(secret7);
         await Assert.That(secrets.PlayfabEntityTokenSecret).IsEqualTo(secret8);
         await Assert.That(secrets.PlayfabSessionTicketSecret).IsEqualTo(secret9);
+        await Assert.That(secrets.GenoaAuthTokenSecret).IsEqualTo(secret10);
     }
 
     [Test]
@@ -43,7 +45,7 @@ public sealed class CryptoSecretsTests
 
         Action action = () => _ = new CryptoSecrets(
             emptySecret, validSecret, validSecret, validSecret,
-            validSecret, validSecret, validSecret, validSecret, validSecret);
+            validSecret, validSecret, validSecret, validSecret, validSecret, validSecret);
 
         await Assert.That(action).Throws<ArgumentException>();
     }
@@ -72,10 +74,11 @@ public sealed class CryptoSecretsTests
     }
 
     [Test]
-    public async Task AllNames_ContainsNineSecrets()
+    public async Task AllNames_ContainsTenSecrets()
     {
-        await Assert.That(CryptoSecrets.AllNames.Length).IsEqualTo(9);
+        await Assert.That(CryptoSecrets.AllNames.Length).IsEqualTo(10);
         await Assert.That(CryptoSecrets.AllNames.Contains(CryptoSecrets.LoginUserTokenName)).IsTrue();
         await Assert.That(CryptoSecrets.AllNames.Contains(CryptoSecrets.PlayfabSessionTicketName)).IsTrue();
+        await Assert.That(CryptoSecrets.AllNames.Contains(CryptoSecrets.GenoaAuthTokenName)).IsTrue();
     }
 }

@@ -17,6 +17,7 @@ public sealed class CryptoSecrets
 
     public const string PlayfabEntityTokenName = "PlayfabEntityTokenSecret";
     public const string PlayfabSessionTicketName = "PlayfabSessionTicketSecret";
+    public const string GenoaAuthTokenName = "GenoaAuthTokenSecret";
 
     public static readonly ImmutableArray<string> AllNames =
     [
@@ -29,9 +30,10 @@ public sealed class CryptoSecrets
         LivePlayfabTokenName,
         PlayfabEntityTokenName,
         PlayfabSessionTicketName,
+        GenoaAuthTokenName,
     ];
 
-    public CryptoSecrets(ImmutableArray<byte> loginUserTokenSecret, ImmutableArray<byte> loginDeviceTokenSecret, ImmutableArray<byte> loginXboxTokenSecret, ImmutableArray<byte> loginUserTokenSessionKey, ImmutableArray<byte> liveAuthTokenSecret, ImmutableArray<byte> liveXapiTokenSecret, ImmutableArray<byte> livePlayfabTokenSecret, ImmutableArray<byte> playfabEntityTokenSecret, ImmutableArray<byte> playfabSessionTicketSecret)
+    public CryptoSecrets(ImmutableArray<byte> loginUserTokenSecret, ImmutableArray<byte> loginDeviceTokenSecret, ImmutableArray<byte> loginXboxTokenSecret, ImmutableArray<byte> loginUserTokenSessionKey, ImmutableArray<byte> liveAuthTokenSecret, ImmutableArray<byte> liveXapiTokenSecret, ImmutableArray<byte> livePlayfabTokenSecret, ImmutableArray<byte> playfabEntityTokenSecret, ImmutableArray<byte> playfabSessionTicketSecret, ImmutableArray<byte> genoaAuthTokenSecret)
     {
         ThrowHelper.ThrowIfNullOrEmpty(loginUserTokenSecret);
         ThrowHelper.ThrowIfNullOrEmpty(loginDeviceTokenSecret);
@@ -44,6 +46,7 @@ public sealed class CryptoSecrets
 
         ThrowHelper.ThrowIfNullOrEmpty(playfabEntityTokenSecret);
         ThrowHelper.ThrowIfNullOrEmpty(playfabSessionTicketSecret);
+        ThrowHelper.ThrowIfNullOrEmpty(genoaAuthTokenSecret);
 
         LoginUserTokenSecret = loginUserTokenSecret;
         LoginDeviceTokenSecret = loginDeviceTokenSecret;
@@ -57,6 +60,7 @@ public sealed class CryptoSecrets
 
         PlayfabEntityTokenSecret = playfabEntityTokenSecret;
         PlayfabSessionTicketSecret = playfabSessionTicketSecret;
+        GenoaAuthTokenSecret = genoaAuthTokenSecret;
     }
 
     public CryptoSecrets(IReadOnlyDictionary<string, string> secrets)
@@ -73,6 +77,7 @@ public sealed class CryptoSecrets
 
         PlayfabEntityTokenSecret = GetSecret(PlayfabEntityTokenName);
         PlayfabSessionTicketSecret = GetSecret(PlayfabSessionTicketName);
+        GenoaAuthTokenSecret = GetSecret(GenoaAuthTokenName);
 
         ImmutableArray<byte> GetSecret(string name)
         {
@@ -110,4 +115,6 @@ public sealed class CryptoSecrets
     public ImmutableArray<byte> PlayfabEntityTokenSecret { get; }
 
     public ImmutableArray<byte> PlayfabSessionTicketSecret { get; }
+
+    public ImmutableArray<byte> GenoaAuthTokenSecret { get; }
 }

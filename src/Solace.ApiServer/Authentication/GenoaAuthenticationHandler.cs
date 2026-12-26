@@ -1,31 +1,28 @@
 ﻿using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
+using Solace.Common.Asp.Auth;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 
 namespace Solace.ApiServer.Authentication;
 
 public sealed class GenoaAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
-    public const string DataProtectionPurpose = "Solace.Genoa.AuthTokens";
-
     private static readonly Task<AuthenticateResult> NoResultTask = Task.FromResult(AuthenticateResult.NoResult());
     private static readonly Task<AuthenticateResult> MissingHeaderTask = Task.FromResult(AuthenticateResult.Fail("Missing Authorization Header"));
     private static readonly Task<AuthenticateResult> InvalidHeaderTask = Task.FromResult(AuthenticateResult.Fail("Invalid Authorization Header"));
     private static readonly Task<AuthenticateResult> InvalidOrExpiredTask = Task.FromResult(AuthenticateResult.Fail("Invalid or expired session token."));
 
-    private readonly ITimeLimitedDataProtector _protector;
+    private readonly CryptoSecrets _cryptoSecrets;
     private readonly TimeProvider _timeProvider;
     private readonly IMemoryCache _cache;
 
-    public GenoaAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, IDataProtectionProvider dataProtectionProvider, TimeProvider timeProvider, IMemoryCache cache)
+    public GenoaAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, CryptoSecrets cryptoSecrets, TimeProvider timeProvider, IMemoryCache cache)
         : base(options, logger, encoder)
     {
-        _protector = dataProtectionProvider.CreateProtector(DataProtectionPurpose).ToTimeLimitedDataProtector();
+        _cryptoSecrets = cryptoSecrets;
         _timeProvider = timeProvider;
         _cache = cache;
     }
@@ -64,43 +61,32 @@ public sealed class GenoaAuthenticationHandler : AuthenticationHandler<Authentic
             return InvalidHeaderTask;
         }
 
-        var encryptedToken = tokenSpan.ToString();
+        var tokenString = tokenSpan.ToString();
         var now = _timeProvider.GetUtcNow();
 
-        if (_cache.TryGetValue(encryptedToken, out CachedToken? cached) && cached is not null)
+        if (_cache.TryGetValue(tokenString, out CachedToken? cached) && cached is not null)
         {
             if (cached.Expiration < now)
             {
-                _cache.Remove(encryptedToken);
+                _cache.Remove(tokenString);
                 return InvalidOrExpiredTask;
             }
 
             return cached.ResultTask;
         }
 
-        string decryptedUserId;
-        DateTimeOffset expiration;
-        try
-        {
-            decryptedUserId = _protector.Unprotect(encryptedToken, out expiration);
-
-            if (expiration < now)
-            {
-                return InvalidOrExpiredTask;
-            }
-        }
-        catch (CryptographicException)
+        if (!GenoaToken.TryValidate(tokenSpan, _cryptoSecrets.GenoaAuthTokenSecret.AsSpan(), now, out var userId, out var expiration))
         {
             return InvalidOrExpiredTask;
         }
 
-        var claims = new[] { new Claim(ClaimTypes.NameIdentifier, decryptedUserId.ToLowerOrdinal()), };
+        var claims = new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString("D")), };
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, Scheme.Name);
         var resultTask = Task.FromResult(AuthenticateResult.Success(ticket));
 
-        _cache.Set(encryptedToken, new CachedToken(resultTask, expiration), new MemoryCacheEntryOptions
+        _cache.Set(tokenString, new CachedToken(resultTask, expiration), new MemoryCacheEntryOptions
         {
             SlidingExpiration = TimeSpan.FromMinutes(5),
             AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),

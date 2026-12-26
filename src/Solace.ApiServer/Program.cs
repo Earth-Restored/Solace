@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Authentication;
 using Asp.Versioning;
 using Solace.ApiServer.Authentication;
 using Microsoft.AspNetCore.ResponseCompression;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Solace.Common.Asp;
 using Solace.Db;
@@ -104,14 +103,6 @@ internal static partial class Program
 
         hostOptions?.ApplyTo(builder);
         builder.WebHost.UseKestrelHttpsConfiguration();
-
-        if (!string.IsNullOrWhiteSpace(hostOptions?.DataProtectionKeysDirectory))
-        {
-            var keysDir = new DirectoryInfo(hostOptions.DataProtectionKeysDirectory);
-            keysDir.Create();
-            builder.Services.AddDataProtection()
-                .PersistKeysToFileSystem(keysDir);
-        }
 
         builder.AddServiceDefaults();
 

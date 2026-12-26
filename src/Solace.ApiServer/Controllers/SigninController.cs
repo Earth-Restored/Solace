@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using System.Text.RegularExpressions;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
-using Microsoft.AspNetCore.DataProtection;
 using Solace.ApiServer.Authentication;
 using Solace.Common.Asp.Auth;
 using Solace.ApiServer.Utils;
@@ -16,16 +15,14 @@ internal sealed partial class SigninController : SolaceControllerBase
 {
     private readonly EarthDbContext _earthDb;
     private readonly bool _localLoginOnly;
-    private readonly ITimeLimitedDataProtector _protector;
     private readonly CryptoSecrets _cryptoSecrets;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SigninController> _logger;
 
-    public SigninController(EarthDbContext earthDb, IConfiguration configuration, IDataProtectionProvider dataProtectionProvider, CryptoSecrets cryptoSecrets, TimeProvider timeProvider, ILogger<SigninController> logger)
+    public SigninController(EarthDbContext earthDb, IConfiguration configuration, CryptoSecrets cryptoSecrets, TimeProvider timeProvider, ILogger<SigninController> logger)
     {
         _earthDb = earthDb;
         _localLoginOnly = configuration.GetValue<bool>("Authentication:LocalLoginOnly");
-        _protector = dataProtectionProvider.CreateProtector(GenoaAuthenticationHandler.DataProtectionPurpose).ToTimeLimitedDataProtector();
         _cryptoSecrets = cryptoSecrets;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -122,7 +119,7 @@ internal sealed partial class SigninController : SolaceControllerBase
         }
 
         // TODO: make the time configurable
-        var authToken = _protector.Protect(userId.ToString(), TimeSpan.FromHours(1));
+        var authToken = GenoaToken.Create(userId, _timeProvider.GetUtcNow().AddHours(1), _cryptoSecrets.GenoaAuthTokenSecret.AsSpan());
 
         return TypedResults.Ok(new EarthApiResponse<SignInResponse>(new(
             authToken,
