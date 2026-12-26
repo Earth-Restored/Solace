@@ -82,7 +82,7 @@ internal static class ImporterExtensions
 
             using var ms = new MemoryStream();
             using var glbConverter = new GltfConverter(resourcePackManager);
-            (await glbConverter.ConvertAsync(meshData)).WriteGLB(ms);
+            await glbConverter.WriteGlbAsync(meshData, ms, cancellationToken);
             var getBufferSuccess = ms.TryGetBuffer(out var buffer);
             Debug.Assert(getBufferSuccess);
 
@@ -157,7 +157,7 @@ internal static class ImporterExtensions
 
             using var ms = new MemoryStream();
             using var glbConverter = new GltfConverter(resourcePackManager);
-            (await glbConverter.ConvertAsync(meshData)).WriteGLB(ms);
+            await glbConverter.WriteGlbAsync(meshData, ms, cancellationToken);
             var getBufferSuccess = ms.TryGetBuffer(out var buffer);
             Debug.Assert(getBufferSuccess);
 
