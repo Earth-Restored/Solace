@@ -2,7 +2,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Solace.AuthServer.Utils;
 using Solace.Db.Earth;
-using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Playfab;
 using Solace.Db.Playfab.Models.Items;
 using Solace.Db.Playfab.Models.Tabs;

@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Cyotek.Data.Nbt;
-using Cyotek.Data.Nbt.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Solace.Db.Earth;
 

@@ -53,7 +53,7 @@ internal sealed class Rewards
         return this;
     }
 
-    public Rewards AddChallenge(Guid challengeId, Types.Common.Rarity rarity = Types.Common.Rarity.COMMON, Guid? challengeToRemoveId = null)
+    public Rewards AddChallenge(Guid challengeId, Types.Common.Rarity rarity = Rarity.COMMON, Guid? challengeToRemoveId = null)
     {
         if (!_challenges.Any(existing => existing.ChallengeId == challengeId))
         {
@@ -203,7 +203,7 @@ internal sealed class Rewards
             _level,
             [.. _items.Select(item => new Types.Common.RewardsItem(item.Key, item.Value))],
             [.. _buildplates],
-            [.. _challenges.Select(challenge => new Types.Common.RewardsChallenge(Types.Common.Rarity.FromDb(challenge.Rarity), challenge.ChallengeId, challenge.ChallengeToRemoveId))],
+            [.. _challenges.Select(challenge => new Types.Common.RewardsChallenge(Rarity.FromDb(challenge.Rarity), challenge.ChallengeId, challenge.ChallengeToRemoveId))],
             [.. _personaItems],
             []
         );
@@ -230,7 +230,7 @@ internal sealed class Rewards
 
         foreach (var entry in rewardsModel.Challenges)
         {
-            rewards.AddChallenge(entry.ChallengeId, Types.Common.Rarity.FromDb(entry.Rarity), entry.ChallengeToRemoveId);
+            rewards.AddChallenge(entry.ChallengeId, Rarity.FromDb(entry.Rarity), entry.ChallengeToRemoveId);
         }
 
         foreach (var id in rewardsModel.PersonaItems)

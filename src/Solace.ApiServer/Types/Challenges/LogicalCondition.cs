@@ -28,8 +28,8 @@ internal static class LogicalConditionExtensions
         public static LogicalCondition FromStaticData(Solace.StaticData.LogicalCondition condition)
             => condition switch
             {
-                Solace.StaticData.LogicalCondition.And => LogicalCondition.And,
-                Solace.StaticData.LogicalCondition.Or => LogicalCondition.Or,
+                StaticData.LogicalCondition.And => LogicalCondition.And,
+                StaticData.LogicalCondition.Or => LogicalCondition.Or,
                 _ => throw new InvalidEnumArgumentException(nameof(condition), (int)condition, typeof(Solace.StaticData.LogicalCondition)),
             };
     }

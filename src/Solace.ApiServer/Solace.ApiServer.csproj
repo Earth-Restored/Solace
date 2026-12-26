@@ -3,10 +3,11 @@
   <PropertyGroup>
     <AssemblyName>ApiServer</AssemblyName>
     <TrimMode>partial</TrimMode>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Asp.Versioning.Mvc" />
+    <PackageReference Include="Immediate.Apis" />
     <PackageReference Include="Cyotek.Data.Nbt" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">

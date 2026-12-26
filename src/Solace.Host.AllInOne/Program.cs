@@ -1,6 +1,4 @@
 using System.Runtime.InteropServices;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Solace.Host.AllInOne;
 
 var configuration = new ConfigurationBuilder()

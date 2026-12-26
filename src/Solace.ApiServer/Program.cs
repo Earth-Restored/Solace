@@ -8,12 +8,10 @@ using Solace.EventBus.Client;
 using Solace.ObjectStore.Client;
 using Solace.StaticData;
 using Microsoft.AspNetCore.Authentication;
-using Asp.Versioning;
 using Solace.ApiServer.Authentication;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.HttpOverrides;
 using Solace.Common.Asp;
-using Solace.Db;
 using Solace.Db.Playfab;
 using Solace.ServiceDefaults;
 
@@ -143,16 +141,7 @@ internal static partial class Program
 
         builder.Services.AddSingleton<CatalogResponseCacheService>();
 
-        builder.Services.AddControllers()
-            .AddApplicationPart(typeof(ApiServerHost).Assembly)
-            .ConfigureApplicationPartManager(manager =>
-            {
-                manager.FeatureProviders.Add(new InternalControllerFeatureProvider());
-            })
-            .AddJsonOptions(options =>
-            {
-                options.JsonSerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
-            });
+        builder.Services.AddApiServerHandlers();
 
         builder.Services.AddResponseCompression(options =>
         {
@@ -161,16 +150,9 @@ internal static partial class Program
 
         builder.Services.AddResponseCaching();
 
-        builder.Services.AddApiVersioning(config =>
-        {
-            config.DefaultApiVersion = new ApiVersion(1, 1);
-            config.ReportApiVersions = true;
-            config.ApiVersionReader = new UrlSegmentApiVersionReader();
-        })
-        .AddMvc();
-
         builder.Services.AddAuthentication("GenoaAuth")
             .AddScheme<AuthenticationSchemeOptions, GenoaAuthenticationHandler>("GenoaAuth", null);
+        builder.Services.AddAuthorization();
 
         builder.Services.AddDbContextFactory<EarthDbContext>(options =>
             EarthDbContext.ConfigureBuilder(options, earthDbConnectionString));
@@ -227,7 +209,7 @@ internal static partial class Program
         app.UseResponseCaching();
         app.UseResponseCompression();
 
-        app.MapControllers();
+        app.MapApiServerEndpoints();
 
         app.MapDefaultEndpoints();
 

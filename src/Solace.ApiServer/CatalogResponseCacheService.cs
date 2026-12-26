@@ -323,7 +323,7 @@ internal sealed class CatalogResponseCacheService
                     new Dictionary<string, object>(StringComparer.Ordinal)
                 ),
                 categoryString,
-                Types.Common.Rarity.FromStaticData(item.Rarity),
+                Rarity.FromStaticData(item.Rarity),
                 1,
                 item.Stackable,
                 item.FuelInfo is not null ? new Types.Common.BurnRate(item.FuelInfo.BurnTime, item.FuelInfo.HeatPerSecond) : null,

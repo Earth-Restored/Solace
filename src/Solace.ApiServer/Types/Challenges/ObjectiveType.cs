@@ -46,17 +46,17 @@ internal static class ObjectiveTypeExtensions
         public static ObjectiveType FromStaticData(Solace.StaticData.ObjectiveType type)
             => type switch
             {
-                Solace.StaticData.ObjectiveType.TappableCollected => ObjectiveType.TappableCollected,
-                Solace.StaticData.ObjectiveType.CraftItem => ObjectiveType.CraftItem,
-                Solace.StaticData.ObjectiveType.SmeltItem => ObjectiveType.SmeltItem,
-                Solace.StaticData.ObjectiveType.AdventurePlayed => ObjectiveType.AdventurePlayed,
-                Solace.StaticData.ObjectiveType.DefeatMob => ObjectiveType.DefeatMob,
-                Solace.StaticData.ObjectiveType.SeasonCapstone => ObjectiveType.SeasonCapstone,
-                Solace.StaticData.ObjectiveType.PlaceBlock => ObjectiveType.PlaceBlock,
-                Solace.StaticData.ObjectiveType.JournalItemUnlocked => ObjectiveType.JournalItemUnlocked,
-                Solace.StaticData.ObjectiveType.CollectItem => ObjectiveType.CollectItem,
-                Solace.StaticData.ObjectiveType.UseBoost => ObjectiveType.UseBoost,
-                Solace.StaticData.ObjectiveType.SignIn => ObjectiveType.SignIn,
+                StaticData.ObjectiveType.TappableCollected => ObjectiveType.TappableCollected,
+                StaticData.ObjectiveType.CraftItem => ObjectiveType.CraftItem,
+                StaticData.ObjectiveType.SmeltItem => ObjectiveType.SmeltItem,
+                StaticData.ObjectiveType.AdventurePlayed => ObjectiveType.AdventurePlayed,
+                StaticData.ObjectiveType.DefeatMob => ObjectiveType.DefeatMob,
+                StaticData.ObjectiveType.SeasonCapstone => ObjectiveType.SeasonCapstone,
+                StaticData.ObjectiveType.PlaceBlock => ObjectiveType.PlaceBlock,
+                StaticData.ObjectiveType.JournalItemUnlocked => ObjectiveType.JournalItemUnlocked,
+                StaticData.ObjectiveType.CollectItem => ObjectiveType.CollectItem,
+                StaticData.ObjectiveType.UseBoost => ObjectiveType.UseBoost,
+                StaticData.ObjectiveType.SignIn => ObjectiveType.SignIn,
                 _ => throw new InvalidEnumArgumentException(nameof(type), (int)type, typeof(Solace.StaticData.ObjectiveType)),
             };
     }
