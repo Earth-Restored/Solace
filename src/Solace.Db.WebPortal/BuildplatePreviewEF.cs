@@ -26,7 +26,7 @@ public sealed class BuildplatePreviewEF
         get => new(BoundsMinX, BoundsMinY, BoundsMinZ);
         set
         {
-            BoundsMinX = value.Z;
+            BoundsMinX = value.X;
             BoundsMinY = value.Y;
             BoundsMinZ = value.Z;
         }
@@ -38,7 +38,7 @@ public sealed class BuildplatePreviewEF
         get => new(BoundsMaxX, BoundsMaxY, BoundsMaxZ);
         set
         {
-            BoundsMaxX = value.Z;
+            BoundsMaxX = value.X;
             BoundsMaxY = value.Y;
             BoundsMaxZ = value.Z;
         }

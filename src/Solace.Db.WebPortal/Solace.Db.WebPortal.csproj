@@ -29,4 +29,8 @@
     <ProjectReference Include="../Solace.Db/Solace.Db.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Solace.Db.Tests" />
+  </ItemGroup>
+
 </Project>

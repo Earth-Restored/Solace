@@ -41,4 +41,8 @@
     </None>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Solace.TileRenderer.Tests" />
+  </ItemGroup>
+
 </Project>

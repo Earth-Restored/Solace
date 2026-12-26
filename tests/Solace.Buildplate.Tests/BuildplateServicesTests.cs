@@ -83,6 +83,89 @@ public sealed class BuildplateServicesTests
         }
     }
 
+    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+        private readonly List<(DateTimeOffset Due, TimerCallback Callback, object? State)> _timers = [];
+        private readonly Lock _lock = new();
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, callback, state);
+            if (dueTime != Timeout.InfiniteTimeSpan)
+            {
+                lock (_lock)
+                {
+                    _timers.Add((_now + dueTime, callback, state));
+                }
+            }
+
+            return timer;
+        }
+
+        public void Advance(TimeSpan delta)
+        {
+            List<(TimerCallback Callback, object? State)> due = [];
+            lock (_lock)
+            {
+                _now += delta;
+                for (var i = _timers.Count - 1; i >= 0; i--)
+                {
+                    if (_timers[i].Due <= _now)
+                    {
+                        due.Add((_timers[i].Callback, _timers[i].State));
+                        _timers.RemoveAt(i);
+                    }
+                }
+            }
+
+            foreach (var (cb, st) in due)
+            {
+                cb(st);
+            }
+        }
+
+        private sealed class ManualTimer(ManualTimeProvider owner, TimerCallback callback, object? state) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                if (dueTime != Timeout.InfiniteTimeSpan)
+                {
+                    lock (owner._lock)
+                    {
+                        owner._timers.Add((owner._now + dueTime, callback, state));
+                    }
+                }
+
+                return true;
+            }
+
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    [Test]
+    public async Task InstanceManager_WaitUntilUnloadTimeAsync_UsesTimeProviderAndRespectsThreeSecondGraceWindow()
+    {
+        var start = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        var timeProvider = new ManualTimeProvider(start);
+        var shutdownAt = start.AddMinutes(10);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        var waitTask = InstanceManager.WaitUntilUnloadTimeAsync(shutdownAt, timeProvider, cts.Token);
+
+        // Advance to exact shutdown time (still inside 3s grace window)
+        timeProvider.Advance(TimeSpan.FromMinutes(10));
+        await Assert.That(waitTask.IsCompleted).IsFalse();
+
+        // Advance past 3s grace window -> should complete immediately via TimeProvider
+        timeProvider.Advance(TimeSpan.FromSeconds(4));
+        await waitTask.WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
     [Test]
     public async Task BuildplateUpdater_GetChunksLoadedRegex_MatchesExpectedOutput()
     {

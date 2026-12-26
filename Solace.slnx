@@ -40,16 +40,20 @@
   <Project Path="src/Solace.WebPortal.Common/Solace.WebPortal.Common.csproj" />
   <Folder Name="/tests/">
     <Project Path="tests/Solace.Analyzer.Tests/Solace.Analyzer.Tests.csproj" />
+    <Project Path="tests/Solace.ApiServer.Tests/Solace.ApiServer.Tests.csproj" />
     <Project Path="tests/Solace.Buildplate.Tests/Solace.Buildplate.Tests.csproj" />
     <Project Path="tests/Solace.Cli.Tests/Solace.Cli.Tests.csproj" />
     <Project Path="tests/Solace.Common.Asp.Tests/Solace.Common.Asp.Tests.csproj" />
     <Project Path="tests/Solace.Common.Test/Solace.Common.Test.csproj" />
+    <Project Path="tests/Solace.Db.Tests/Solace.Db.Tests.csproj" />
     <Project Path="tests/Solace.EventBus.Tests/Solace.EventBus.Tests.csproj" />
     <Project Path="tests/Solace.Host.AllInOne.Tests/Solace.Host.AllInOne.Tests.csproj" />
     <Project Path="tests/Solace.IntegrationTests/Solace.IntegrationTests.csproj" />
     <Project Path="tests/Solace.ObjectStore.Tests/Solace.ObjectStore.Tests.csproj" />
     <Project Path="tests/Solace.ServiceDefaults.Tests/Solace.ServiceDefaults.Tests.csproj" />
     <Project Path="tests/Solace.StaticData.Tests/Solace.StaticData.Tests.csproj" />
+    <Project Path="tests/Solace.TappablesGenerator.Tests/Solace.TappablesGenerator.Tests.csproj" />
+    <Project Path="tests/Solace.TileRenderer.Tests/Solace.TileRenderer.Tests.csproj" />
     <Project Path="tests/Solace.WebPortal.Common.Tests/Solace.WebPortal.Common.Tests.csproj" />
   </Folder>
 </Solution>
