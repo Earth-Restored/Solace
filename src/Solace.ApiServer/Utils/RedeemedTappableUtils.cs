@@ -7,6 +7,6 @@ internal static class RedeemedTappableUtils
 {
     public static async Task PruneAsync(EarthDbContext earthDb, DateTimeOffset currentTime, CancellationToken cancellationToken = default)
         => await earthDb.RedeemedTappables
-            .Where(rt => rt.ExpiresAt < currentTime)
+            .Where(redeemedTappable => redeemedTappable.ExpiresAt < currentTime)
             .ExecuteDeleteAsync(cancellationToken);
 }

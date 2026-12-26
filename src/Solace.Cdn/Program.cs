@@ -83,8 +83,14 @@ internal sealed partial class Program
 
         Debug.Assert(earthDbConnectionString is not null);
 
-        builder.Services.AddDbContextFactory<EarthDbContext>(options =>
+        builder.Services.AddPooledDbContextFactory<EarthDbContext>(options =>
             EarthDbContext.ConfigureBuilder(options, earthDbConnectionString));
+        builder.Services.AddScoped(serviceProvider =>
+        {
+            var context = serviceProvider.GetRequiredService<IDbContextFactory<EarthDbContext>>().CreateDbContext();
+            context.TimeProvider = serviceProvider.GetRequiredService<TimeProvider>();
+            return context;
+        });
 
         builder.Services.AddSingleton<StartupDependencies>();
         builder.Services.AddSingleton(sp => sp.GetRequiredService<StartupDependencies>().EventBus);

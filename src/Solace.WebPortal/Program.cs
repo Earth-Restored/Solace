@@ -178,8 +178,16 @@ internal static partial class Program
         var playfabDbConnectionString = builder.Configuration.GetConnectionString("PlayfabDb") ?? (EF.IsDesignTime ? "Host=localhost;Database=dummy;" : throw new InvalidOperationException("Connection string 'PlayfabDb' not found."));
 
         builder.Services.AddDbContextFactory<ApplicationDbContext>(options => options.UseNpgsql(appDbconnectionString));
-        builder.Services.AddDbContextFactory<EarthDbContext>(options => EarthDbContext.ConfigureBuilder(options, earthDbConnectionString));
-        builder.Services.AddDbContextFactory<PlayfabDbContext>(options => PlayfabDbContext.ConfigureBuilder(options, playfabDbConnectionString));
+        builder.Services.AddPooledDbContextFactory<EarthDbContext>(options => EarthDbContext.ConfigureBuilder(options, earthDbConnectionString));
+        builder.Services.AddScoped(serviceProvider =>
+        {
+            var context = serviceProvider.GetRequiredService<IDbContextFactory<EarthDbContext>>().CreateDbContext();
+            context.TimeProvider = serviceProvider.GetRequiredService<TimeProvider>();
+            return context;
+        });
+        builder.Services.AddPooledDbContextFactory<PlayfabDbContext>(options => PlayfabDbContext.ConfigureBuilder(options, playfabDbConnectionString));
+        builder.Services.AddScoped(serviceProvider =>
+            serviceProvider.GetRequiredService<IDbContextFactory<PlayfabDbContext>>().CreateDbContext());
         builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
         builder.Services.AddIdentityCore<ApplicationUser>(options =>

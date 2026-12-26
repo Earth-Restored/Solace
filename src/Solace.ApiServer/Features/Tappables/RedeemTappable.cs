@@ -112,11 +112,6 @@ internal static partial class RedeemTappable
         rewards.AddRubies(1);
 
         earthDb.RedeemedTappables.Add(new RedeemedTappableEF { ProfileId = accountId, TappableId = tappable.Id, ExpiresAt = tappable.SpawnTime + tappable.ValidFor, });
-        await earthDb.SaveChangesAsync(cancellationToken);
-
-        await RedeemedTappableUtils.PruneAsync(earthDb, requestStartedOn, cancellationToken);
-
-        await earthDb.SaveChangesAsync(cancellationToken);
         var results = new ResultsEF.Builder();
 
         var awardedTappableChallenge = await challengeService.TryAwardTappableChallengeAsync(earthDb, accountId, tappable.Rarity, requestStartedOn, results, cancellationToken);

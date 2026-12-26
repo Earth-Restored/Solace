@@ -116,6 +116,12 @@ namespace Solace.ApiServer;
 [JsonSerializable(typeof(StartRequestCrafting))]
 [JsonSerializable(typeof(StartRequestSmelting))]
 [JsonSerializable(typeof(UtilityBlocksResponse))]
+[JsonSerializable(typeof(TappablesManager.ActiveTileNotification))]
+[JsonSerializable(typeof(TappablesManager.ActiveTileResponse))]
+[JsonSerializable(typeof(TappablesManager.Tappable[]))]
+[JsonSerializable(typeof(TappablesManager.Encounter[]))]
+[JsonSerializable(typeof(TappablesManager.Tappable.RarityE), TypeInfoPropertyName = "TappableRarity")]
+[JsonSerializable(typeof(TappablesManager.Encounter.RarityE), TypeInfoPropertyName = "EncounterRarity")]
 internal sealed partial class AppJsonContext : JsonSerializerContext
 {
 }

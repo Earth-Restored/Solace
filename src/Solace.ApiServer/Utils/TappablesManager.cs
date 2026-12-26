@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Solace.Buildplate.Model;
-using Solace.Common;
 using Solace.Common.Utils;
 using Solace.EventBus.Client;
 
@@ -15,19 +15,24 @@ internal sealed partial class TappablesManager : IAsyncDisposable
     public const int BASE_TAPPABLE_INTERACTION_RADIUS_METERS = 70;
     public const double TAPPABLE_INTERACTION_RADIUS_MARGIN_METERS = 5.0;
     private static readonly TimeSpan GRACE_PERIOD = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TILE_NOTIFICATION_THROTTLE = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan TILE_NOTIFICATION_RETENTION = TimeSpan.FromMinutes(2);
 
     private Subscriber? _subscriber;
     private RequestSender? _requestSender;
 
     private readonly ILogger _logger;
+    private readonly TimeProvider _timeProvider;
 
     private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Tappable Item, double MapX, double MapY)>> _tappables = [];
     private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Encounter Item, double MapX, double MapY)>> _encounters = [];
+    private readonly ConcurrentDictionary<(Guid AccountId, int TileX, int TileY), DateTimeOffset> _lastTileNotification = [];
     private int _pruneCounter;
 
-    public TappablesManager(ILogger<TappablesManager> logger)
+    public TappablesManager(ILogger<TappablesManager> logger, TimeProvider timeProvider)
     {
         _logger = logger;
+        _timeProvider = timeProvider;
     }
 
     internal async Task InitializeAsync(EventBusClient eventBusClient)
@@ -189,18 +194,33 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
         var tileX = XToTile(LonToX(lon));
         var tileY = YToTile(LatToY(lat));
-        var response = await _requestSender.RequestAsync("tappables", "activeTile", Json.Serialize(new ActiveTileNotification(tileX, tileY, accountId.ToString())), cancellationToken);
+        var now = _timeProvider.GetUtcNow();
+        var notificationKey = (accountId, tileX, tileY);
+
+        if (_lastTileNotification.TryGetValue(notificationKey, out var lastNotified)
+            && now - lastNotified < TILE_NOTIFICATION_THROTTLE)
+        {
+            return;
+        }
+
+        var response = await _requestSender.RequestAsync(
+            "tappables",
+            "activeTile",
+            JsonSerializer.Serialize(new ActiveTileNotification(tileX, tileY, accountId.ToString()), AppJsonContext.Default.ActiveTileNotification),
+            cancellationToken);
         if (response is null)
         {
             LogActiveTileNotificationEventWasRejectedIgnored();
             return;
         }
 
+        _lastTileNotification[notificationKey] = now;
+
         if (response.Value.Value is string responseJson && !string.IsNullOrEmpty(responseJson))
         {
             try
             {
-                var activeTileResponse = Json.Deserialize<ActiveTileResponse>(responseJson);
+                var activeTileResponse = JsonSerializer.Deserialize(responseJson, AppJsonContext.Default.ActiveTileResponse);
                 if (activeTileResponse is not null)
                 {
                     foreach (var tappable in activeTileResponse.Tappables)
@@ -234,7 +254,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         }
     }
 
-    private sealed record ActiveTileNotification(
+    internal sealed record ActiveTileNotification(
         int X,
         int Y,
         string PlayerId
@@ -251,7 +271,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
                     Tappable[]? tappables;
                     try
                     {
-                        tappables = Json.Deserialize<Tappable[]>(eventData);
+                        tappables = JsonSerializer.Deserialize(eventData, AppJsonContext.Default.TappableArray);
                     }
                     catch (Exception exception)
                     {
@@ -280,7 +300,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
                     try
                     {
-                        encounters = Json.Deserialize<Encounter[]>(eventData);
+                        encounters = JsonSerializer.Deserialize(eventData, AppJsonContext.Default.EncounterArray);
                     }
                     catch (Exception exception)
                     {
@@ -349,6 +369,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         }
 
         _encounters.RemoveAll(entry => entry.Value.IsEmpty);
+        _lastTileNotification.RemoveAll(entry => currentTime - entry.Value >= TILE_NOTIFICATION_RETENTION);
     }
 
     public static (int X, int Y) LocationToTileId(float lat, float lon)
@@ -448,7 +469,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         }
     }
 
-    private sealed record ActiveTileResponse(
+    internal sealed record ActiveTileResponse(
         List<Tappable> Tappables,
         List<Encounter> Encounters
     );

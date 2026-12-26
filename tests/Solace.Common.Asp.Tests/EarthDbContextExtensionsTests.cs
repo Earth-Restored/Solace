@@ -14,7 +14,7 @@ public sealed class EarthDbContextExtensionsTests
             .UseSqlite(connection)
             .Options;
 
-        var context = new EarthDbContext(options, TimeProvider.System);
+        var context = new EarthDbContext(options);
         context.Database.EnsureCreated();
         return context;
     }

@@ -11,6 +11,6 @@ public sealed class EarthDesignTimeDbContextFactory : IDesignTimeDbContextFactor
 
         optionsBuilder.UseNpgsql("Host=localhost;Database=dummy;");
 
-        return new EarthDbContext(optionsBuilder.Options, TimeProvider.System);
+        return new EarthDbContext(optionsBuilder.Options);
     }
 }

@@ -86,15 +86,23 @@ internal static partial class Program
 
         Debug.Assert(earthDbConnectionString is not null);
 
-        builder.Services.AddDbContextFactory<EarthDbContext>(options =>
+        builder.Services.AddPooledDbContextFactory<EarthDbContext>(options =>
             EarthDbContext.ConfigureBuilder(options, earthDbConnectionString));
+        builder.Services.AddScoped(serviceProvider =>
+        {
+            var context = serviceProvider.GetRequiredService<IDbContextFactory<EarthDbContext>>().CreateDbContext();
+            context.TimeProvider = serviceProvider.GetRequiredService<TimeProvider>();
+            return context;
+        });
 
         var playfabDbConnectionString = builder.Configuration.GetConnectionString("PlayfabDb");
 
         Debug.Assert(playfabDbConnectionString is not null);
 
-        builder.Services.AddDbContextFactory<PlayfabDbContext>(options =>
+        builder.Services.AddPooledDbContextFactory<PlayfabDbContext>(options =>
             PlayfabDbContext.ConfigureBuilder(options, playfabDbConnectionString));
+        builder.Services.AddScoped(serviceProvider =>
+            serviceProvider.GetRequiredService<IDbContextFactory<PlayfabDbContext>>().CreateDbContext());
 
         builder.AddServiceDefaults();
         builder.WebHost.UseKestrelHttpsConfiguration();

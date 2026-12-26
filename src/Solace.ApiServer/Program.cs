@@ -136,6 +136,7 @@ internal static partial class Program
         builder.Services.AddSingleton<SeasonService>();
         builder.Services.AddSingleton<ChallengeService>();
         builder.Services.AddSingleton<ResourcePackService>();
+        builder.Services.AddHostedService<RedeemedTappablePrunerService>();
 
         builder.Services.AddMemoryCache();
 
@@ -154,11 +155,19 @@ internal static partial class Program
             .AddScheme<AuthenticationSchemeOptions, GenoaAuthenticationHandler>("GenoaAuth", null);
         builder.Services.AddAuthorization();
 
-        builder.Services.AddDbContextFactory<EarthDbContext>(options =>
+        builder.Services.AddPooledDbContextFactory<EarthDbContext>(options =>
             EarthDbContext.ConfigureBuilder(options, earthDbConnectionString));
+        builder.Services.AddScoped(serviceProvider =>
+        {
+            var context = serviceProvider.GetRequiredService<IDbContextFactory<EarthDbContext>>().CreateDbContext();
+            context.TimeProvider = serviceProvider.GetRequiredService<TimeProvider>();
+            return context;
+        });
 
-        builder.Services.AddDbContextFactory<PlayfabDbContext>(options =>
+        builder.Services.AddPooledDbContextFactory<PlayfabDbContext>(options =>
             PlayfabDbContext.ConfigureBuilder(options, playfabDbConnectionString));
+        builder.Services.AddScoped(serviceProvider =>
+            serviceProvider.GetRequiredService<IDbContextFactory<PlayfabDbContext>>().CreateDbContext());
 
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
