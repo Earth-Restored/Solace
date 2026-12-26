@@ -22,7 +22,7 @@ internal sealed class WKBMultiPolygon : IWKBObject
 
     public static IWKBObject Load(BinaryReader reader)
     {
-        var byteOrder = reader.ReadByte() == 1;
+        var byteOrder = reader.ReadByte() is 1;
         if (byteOrder != BitConverter.IsLittleEndian)
         {
             throw new NotImplementedException(); // todo
@@ -31,7 +31,7 @@ internal sealed class WKBMultiPolygon : IWKBObject
         var wkbType = reader.ReadUInt32();
 
         uint srid = 0;
-        if ((wkbType & Constants.WkbSRID) != 0)
+        if ((wkbType & Constants.WkbSRID) is not 0)
         {
             srid = reader.ReadUInt32();
         }
@@ -46,11 +46,11 @@ internal sealed class WKBMultiPolygon : IWKBObject
         return new WKBMultiPolygon(byteOrder, wkbType, srid, wkbPolygons);
     }
 
-    public void Render(SKCanvas canvas, Tile tile, SKColor color, float strokeWidth)
+    public void Render(SKCanvas canvas, Tile tile, SKPathBuilder pathBuilder, SKPaint fillPaint, SKPaint strokePaint)
     {
         for (var i = 0; i < WKBPolygons.Length; i++)
         {
-            WKBPolygons[i].Render(canvas, tile, color, strokeWidth);
+            WKBPolygons[i].Render(canvas, tile, pathBuilder, fillPaint, strokePaint);
         }
     }
 }

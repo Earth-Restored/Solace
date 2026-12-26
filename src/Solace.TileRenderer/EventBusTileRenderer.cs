@@ -46,7 +46,7 @@ internal sealed partial class EventBusTileRenderer : IHostedService, IAsyncDispo
                     return null;
                 }
 
-                LogRenderingTile(getTile.TileX, getTile.TileX, getTile.Zoom);
+                LogRenderingTile(getTile.TileX, getTile.TileY, getTile.Zoom);
 
                 using (var bitmap = new SKBitmap(128, 128))
                 using (var canvas = new SKCanvas(bitmap))
@@ -55,12 +55,9 @@ internal sealed partial class EventBusTileRenderer : IHostedService, IAsyncDispo
 
                     // TODO: higher/lower quality?
                     using (var data = bitmap.Encode(SKEncodedImageFormat.Png, 80))
-                    using (var stream = new MemoryStream())
                     {
-                        data.SaveTo(stream);
-
                         LogSendingRenderedTile();
-                        return Convert.ToBase64String(stream.ToArray());
+                        return (ReadOnlyMemory<byte>)data.ToArray();
                     }
                 }
             }

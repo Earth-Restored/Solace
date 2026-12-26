@@ -99,10 +99,11 @@ internal static partial class Program
         CancellationToken cancellationToken = default)
     {
         var builder = hostOptions is null
-            ? WebApplication.CreateBuilder(args ?? [])
-            : WebApplication.CreateBuilder(hostOptions.CreateWebApplicationOptions(typeof(ApiServerHost).Assembly.GetName().Name!, args));
+            ? WebApplication.CreateSlimBuilder(args ?? [])
+            : WebApplication.CreateSlimBuilder(hostOptions.CreateWebApplicationOptions(typeof(ApiServerHost).Assembly.GetName().Name!, args));
 
         hostOptions?.ApplyTo(builder);
+        builder.WebHost.UseKestrelHttpsConfiguration();
 
         if (!string.IsNullOrWhiteSpace(hostOptions?.DataProtectionKeysDirectory))
         {
@@ -156,6 +157,10 @@ internal static partial class Program
             .ConfigureApplicationPartManager(manager =>
             {
                 manager.FeatureProviders.Add(new InternalControllerFeatureProvider());
+            })
+            .AddJsonOptions(options =>
+            {
+                options.JsonSerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
             });
 
         builder.Services.AddResponseCompression(options =>
@@ -216,11 +221,11 @@ internal static partial class Program
 
         app.UseForwardedHeaders(forwardedHeadersOptions);
 
-        app.Use(async (context, next) =>
+        var requestTimeProvider = app.Services.GetRequiredService<TimeProvider>();
+        app.Use((context, next) =>
         {
-            var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
-            context.Items.Add(RequestExtensions.TimestampKey, timeProvider.GetUtcNow());
-            await next();
+            context.Items[RequestExtensions.TimestampKey] = requestTimeProvider.GetUtcNow();
+            return next(context);
         });
 
         app.UseRouting();

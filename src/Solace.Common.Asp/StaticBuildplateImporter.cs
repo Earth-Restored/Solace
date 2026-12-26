@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Security.Cryptography;
+using System.IO.Hashing;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -304,7 +304,7 @@ public static partial class StaticBuildplateImporter
 
     internal static async Task<string> ComputeAdventureHashAsync(StaticAdventures.StaticAdventure staticAdventure, CancellationToken cancellationToken = default)
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = new XxHash3();
 
         WriteString(hash, staticAdventure.Name);
         WriteInt(hash, (int)staticAdventure.Rarity);
@@ -322,7 +322,7 @@ public static partial class StaticBuildplateImporter
             int bytesRead;
             while ((bytesRead = await stream.ReadAsync(buffer, cancellationToken)) > 0)
             {
-                hash.AppendData(buffer.AsSpan(0, bytesRead));
+                hash.Append(buffer.AsSpan(0, bytesRead));
             }
         }
         finally
@@ -330,12 +330,14 @@ public static partial class StaticBuildplateImporter
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
+        Span<byte> hashBytes = stackalloc byte[8];
+        hash.GetHashAndReset(hashBytes);
+        return Convert.ToHexStringLower(hashBytes);
     }
 
     internal static async Task<string> ComputeBuildplateHashAsync(StaticBuidplate staticBuildplate, string templateName, TemplateBuildplateTypeEF type, int? requiredLevel, int? order, CancellationToken cancellationToken = default)
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = new XxHash3();
 
         WriteString(hash, templateName);
         WriteInt(hash, (int)type);
@@ -349,7 +351,7 @@ public static partial class StaticBuildplateImporter
             int bytesRead;
             while ((bytesRead = await stream.ReadAsync(buffer, cancellationToken)) > 0)
             {
-                hash.AppendData(buffer.AsSpan(0, bytesRead));
+                hash.Append(buffer.AsSpan(0, bytesRead));
             }
         }
         finally
@@ -357,7 +359,9 @@ public static partial class StaticBuildplateImporter
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
+        Span<byte> hashBytes = stackalloc byte[8];
+        hash.GetHashAndReset(hashBytes);
+        return Convert.ToHexStringLower(hashBytes);
     }
 
     private static Task<Dictionary<string, SeededEntity>> LoadSeededBuildplatesAsync(EarthDbContext earthDbContext, CancellationToken cancellationToken)
@@ -392,28 +396,46 @@ public static partial class StaticBuildplateImporter
         seededMap[entityKey] = entry;
     }
 
-    private static void WriteInt(IncrementalHash hash, int value)
+    private static void WriteInt(XxHash3 hash, int value)
     {
         Span<byte> buffer = stackalloc byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
-        hash.AppendData(buffer);
+        hash.Append(buffer);
     }
 
-    private static void WriteNullableInt(IncrementalHash hash, int? value)
+    private static void WriteNullableInt(XxHash3 hash, int? value)
     {
         ReadOnlySpan<byte> hasValue = [value.HasValue ? (byte)1 : (byte)0];
-        hash.AppendData(hasValue);
+        hash.Append(hasValue);
         if (value.HasValue)
         {
             WriteInt(hash, value.Value);
         }
     }
 
-    private static void WriteString(IncrementalHash hash, string value)
+    private static void WriteString(XxHash3 hash, string value)
     {
-        var bytes = Encoding.UTF8.GetBytes(value);
-        WriteInt(hash, bytes.Length);
-        hash.AppendData(bytes);
+        var maxByteCount = Encoding.UTF8.GetMaxByteCount(value.Length);
+        if (maxByteCount <= 256)
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            var written = Encoding.UTF8.GetBytes(value, buffer);
+            WriteInt(hash, written);
+            hash.Append(buffer[..written]);
+            return;
+        }
+
+        var rented = ArrayPool<byte>.Shared.Rent(maxByteCount);
+        try
+        {
+            var written = Encoding.UTF8.GetBytes(value, rented);
+            WriteInt(hash, written);
+            hash.Append(rented.AsSpan(0, written));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Importing {TemplateType} buildplates")]

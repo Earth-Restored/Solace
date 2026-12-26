@@ -19,7 +19,7 @@ internal sealed class WKBLineString : IWKBObject
 
     public static IWKBObject Load(BinaryReader reader)
     {
-        var byteOrder = reader.ReadByte() == 1;
+        var byteOrder = reader.ReadByte() is 1;
         if (byteOrder != BitConverter.IsLittleEndian)
         {
             throw new NotImplementedException(); // todo
@@ -28,7 +28,7 @@ internal sealed class WKBLineString : IWKBObject
         var wkbType = reader.ReadUInt32();
 
         uint srid = 0;
-        if ((wkbType & Constants.WkbSRID) != 0)
+        if ((wkbType & Constants.WkbSRID) is not 0)
         {
             srid = reader.ReadUInt32();
         }
@@ -43,32 +43,30 @@ internal sealed class WKBLineString : IWKBObject
         return new WKBLineString(byteOrder, wkbType, srid, points);
     }
 
-    public void Render(SKCanvas canvas, Tile tile, SKColor color, float strokeWidth)
+    public void Render(SKCanvas canvas, Tile tile, SKPathBuilder pathBuilder, SKPaint fillPaint, SKPaint strokePaint)
     {
-        using var paint = new SKPaint
+        if (Points.Length is 0)
         {
-            Color = color,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = strokeWidth,
-            IsAntialias = false,
-        };
+            return;
+        }
 
-        using var path = new SKPathBuilder();
+        pathBuilder.Reset();
 
         for (var i = 0; i < Points.Length; i++)
         {
             var pixelPoint = tile.ToLocalPixel(Points[i]);
 
-            if (i == 0)
+            if (i is 0)
             {
-                path.MoveTo((float)pixelPoint.X, (float)pixelPoint.Y);
+                pathBuilder.MoveTo((float)pixelPoint.X, (float)pixelPoint.Y);
             }
             else
             {
-                path.LineTo((float)pixelPoint.X, (float)pixelPoint.Y);
+                pathBuilder.LineTo((float)pixelPoint.X, (float)pixelPoint.Y);
             }
         }
 
-        canvas.DrawPath(path.Detach(), paint);
+        using var path = pathBuilder.Detach();
+        canvas.DrawPath(path, strokePaint);
     }
 }

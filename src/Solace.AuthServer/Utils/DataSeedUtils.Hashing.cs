@@ -1,5 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
-using System.Security.Cryptography;
+using System.IO.Hashing;
 using System.Text;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Playfab.Models.Items;
@@ -9,9 +10,28 @@ namespace Solace.AuthServer.Utils;
 
 internal static partial class DataSeedUtils
 {
+    [ThreadStatic]
+    private static XxHash3? s_hasher;
+
+    private static XxHash3 GetHasher()
+    {
+        var hasher = s_hasher;
+        if (hasher is null)
+        {
+            hasher = new XxHash3();
+            s_hasher = hasher;
+        }
+        else
+        {
+            hasher.Reset();
+        }
+
+        return hasher;
+    }
+
     private static string ComputePlayfabItemHash(ItemEF item)
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = GetHasher();
 
         WriteGuid(hash, item.Id);
         WriteNullableGuid(hash, item.FriendlyId);
@@ -32,13 +52,44 @@ internal static partial class DataSeedUtils
         }
 
         WriteInt(hash, item.Keywords.Count);
-        foreach (var (key, value) in item.Keywords.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        if (item.Keywords.Count == 1)
         {
-            WriteString(hash, key);
-            WriteInt(hash, value.Values.Count);
-            foreach (var keyword in value.Values)
+            foreach (var (key, value) in item.Keywords)
             {
-                WriteString(hash, keyword);
+                WriteString(hash, key);
+                WriteInt(hash, value.Values.Count);
+                foreach (var keyword in value.Values)
+                {
+                    WriteString(hash, keyword);
+                }
+            }
+        }
+        else if (item.Keywords.Count > 1)
+        {
+            var rented = ArrayPool<KeyValuePair<string, KeywordValuesEF>>.Shared.Rent(item.Keywords.Count);
+            try
+            {
+                var i = 0;
+                foreach (var entry in item.Keywords)
+                {
+                    rented[i++] = entry;
+                }
+
+                rented.AsSpan(0, i).Sort(static (a, b) => string.CompareOrdinal(a.Key, b.Key));
+                for (var j = 0; j < i; j++)
+                {
+                    var (key, value) = rented[j];
+                    WriteString(hash, key);
+                    WriteInt(hash, value.Values.Count);
+                    foreach (var keyword in value.Values)
+                    {
+                        WriteString(hash, keyword);
+                    }
+                }
+            }
+            finally
+            {
+                ArrayPool<KeyValuePair<string, KeywordValuesEF>>.Shared.Return(rented, clearArray: true);
             }
         }
 
@@ -81,7 +132,7 @@ internal static partial class DataSeedUtils
 
     private static string ComputePlayfabTabHash(TabEF tab)
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = GetHasher();
 
         WriteString(hash, tab.TabId);
         WriteString(hash, tab.TabTitle);
@@ -115,7 +166,7 @@ internal static partial class DataSeedUtils
 
     private static string ComputeSeasonHash(SeasonEF season)
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = GetHasher();
 
         WriteGuid(hash, season.Id);
         WriteInt(hash, season.SeasonNumber);
@@ -126,7 +177,7 @@ internal static partial class DataSeedUtils
 
     private static string ComputeChallengeHash(ChallengeDefinitionEF challenge)
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = GetHasher();
 
         WriteGuid(hash, challenge.Id);
         WriteNullableGuid(hash, challenge.SeasonId);
@@ -158,12 +209,40 @@ internal static partial class DataSeedUtils
     }
 
     private static string ComputeBytesHash(byte[] data)
-        => Convert.ToHexStringLower(SHA256.HashData(data));
+    {
+        Span<byte> hashBytes = stackalloc byte[8];
+        XxHash3.Hash(data, hashBytes);
+        return Convert.ToHexStringLower(hashBytes);
+    }
 
     private static string ComputeStringHash(string value)
-        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    {
+        Span<byte> hashBytes = stackalloc byte[8];
+        var maxByteCount = Encoding.UTF8.GetMaxByteCount(value.Length);
+        if (maxByteCount <= 256)
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            var written = Encoding.UTF8.GetBytes(value, buffer);
+            XxHash3.Hash(buffer[..written], hashBytes);
+        }
+        else
+        {
+            var rented = ArrayPool<byte>.Shared.Rent(maxByteCount);
+            try
+            {
+                var written = Encoding.UTF8.GetBytes(value, rented);
+                XxHash3.Hash(rented.AsSpan(0, written), hashBytes);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
 
-    private static void WriteNullableRewards(IncrementalHash hash, Db.Earth.Models.Common.Rewards? rewards)
+        return Convert.ToHexStringLower(hashBytes);
+    }
+
+    private static void WriteNullableRewards(XxHash3 hash, Db.Earth.Models.Common.Rewards? rewards)
     {
         WriteBool(hash, rewards is not null);
         if (rewards is null)
@@ -176,10 +255,36 @@ internal static partial class DataSeedUtils
         WriteNullableInt(hash, rewards.Level);
 
         WriteInt(hash, rewards.Items.Count);
-        foreach (var (itemId, amount) in rewards.Items.OrderBy(entry => entry.Key))
+        if (rewards.Items.Count == 1)
         {
-            WriteGuid(hash, itemId);
-            WriteInt(hash, amount);
+            foreach (var (itemId, amount) in rewards.Items)
+            {
+                WriteGuid(hash, itemId);
+                WriteInt(hash, amount);
+            }
+        }
+        else if (rewards.Items.Count > 1)
+        {
+            var rented = ArrayPool<KeyValuePair<Guid, int>>.Shared.Rent(rewards.Items.Count);
+            try
+            {
+                var i = 0;
+                foreach (var entry in rewards.Items)
+                {
+                    rented[i++] = entry;
+                }
+
+                rented.AsSpan(0, i).Sort(static (a, b) => a.Key.CompareTo(b.Key));
+                for (var j = 0; j < i; j++)
+                {
+                    WriteGuid(hash, rented[j].Key);
+                    WriteInt(hash, rented[j].Value);
+                }
+            }
+            finally
+            {
+                ArrayPool<KeyValuePair<Guid, int>>.Shared.Return(rented);
+            }
         }
 
         WriteInt(hash, rewards.Buildplates.Length);
@@ -203,24 +308,55 @@ internal static partial class DataSeedUtils
         }
     }
 
-    private static void WriteStringDictionary(IncrementalHash hash, Dictionary<string, string> dictionary)
+    private static void WriteStringDictionary(XxHash3 hash, Dictionary<string, string> dictionary)
     {
         WriteInt(hash, dictionary.Count);
-        foreach (var (key, value) in dictionary.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        if (dictionary.Count == 0)
         {
-            WriteString(hash, key);
-            WriteString(hash, value);
+            return;
+        }
+
+        if (dictionary.Count == 1)
+        {
+            foreach (var (key, value) in dictionary)
+            {
+                WriteString(hash, key);
+                WriteString(hash, value);
+            }
+
+            return;
+        }
+
+        var rented = ArrayPool<KeyValuePair<string, string>>.Shared.Rent(dictionary.Count);
+        try
+        {
+            var i = 0;
+            foreach (var entry in dictionary)
+            {
+                rented[i++] = entry;
+            }
+
+            rented.AsSpan(0, i).Sort(static (a, b) => string.CompareOrdinal(a.Key, b.Key));
+            for (var j = 0; j < i; j++)
+            {
+                WriteString(hash, rented[j].Key);
+                WriteString(hash, rented[j].Value);
+            }
+        }
+        finally
+        {
+            ArrayPool<KeyValuePair<string, string>>.Shared.Return(rented, clearArray: true);
         }
     }
 
-    private static void WriteInt(IncrementalHash hash, int value)
+    private static void WriteInt(XxHash3 hash, int value)
     {
         Span<byte> buffer = stackalloc byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
-        hash.AppendData(buffer);
+        hash.Append(buffer);
     }
 
-    private static void WriteNullableInt(IncrementalHash hash, int? value)
+    private static void WriteNullableInt(XxHash3 hash, int? value)
     {
         WriteBool(hash, value.HasValue);
         if (value.HasValue)
@@ -229,27 +365,27 @@ internal static partial class DataSeedUtils
         }
     }
 
-    private static void WriteInt64(IncrementalHash hash, long value)
+    private static void WriteInt64(XxHash3 hash, long value)
     {
         Span<byte> buffer = stackalloc byte[8];
         BinaryPrimitives.WriteInt64LittleEndian(buffer, value);
-        hash.AppendData(buffer);
+        hash.Append(buffer);
     }
 
-    private static void WriteBool(IncrementalHash hash, bool value)
+    private static void WriteBool(XxHash3 hash, bool value)
     {
         ReadOnlySpan<byte> buffer = [value ? (byte)1 : (byte)0];
-        hash.AppendData(buffer);
+        hash.Append(buffer);
     }
 
-    private static void WriteGuid(IncrementalHash hash, Guid value)
+    private static void WriteGuid(XxHash3 hash, Guid value)
     {
         Span<byte> buffer = stackalloc byte[16];
         value.TryWriteBytes(buffer);
-        hash.AppendData(buffer);
+        hash.Append(buffer);
     }
 
-    private static void WriteNullableGuid(IncrementalHash hash, Guid? value)
+    private static void WriteNullableGuid(XxHash3 hash, Guid? value)
     {
         WriteBool(hash, value.HasValue);
         if (value.HasValue)
@@ -259,10 +395,10 @@ internal static partial class DataSeedUtils
     }
 
     // PostgreSQL timestamptz stores microsecond precision (10 ticks = 1 microsecond)
-    private static void WriteDateTimeOffset(IncrementalHash hash, DateTimeOffset value)
+    private static void WriteDateTimeOffset(XxHash3 hash, DateTimeOffset value)
         => WriteInt64(hash, value.ToUniversalTime().Ticks / 10);
 
-    private static void WriteString(IncrementalHash hash, string? value)
+    private static void WriteString(XxHash3 hash, string? value)
     {
         if (value is null)
         {
@@ -270,11 +406,33 @@ internal static partial class DataSeedUtils
             return;
         }
 
-        var bytes = Encoding.UTF8.GetBytes(value);
-        WriteInt(hash, bytes.Length);
-        hash.AppendData(bytes);
+        var maxByteCount = Encoding.UTF8.GetMaxByteCount(value.Length);
+        if (maxByteCount <= 256)
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            var written = Encoding.UTF8.GetBytes(value, buffer);
+            WriteInt(hash, written);
+            hash.Append(buffer[..written]);
+            return;
+        }
+
+        var rented = ArrayPool<byte>.Shared.Rent(maxByteCount);
+        try
+        {
+            var written = Encoding.UTF8.GetBytes(value, rented);
+            WriteInt(hash, written);
+            hash.Append(rented.AsSpan(0, written));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
-    private static string FinishHash(IncrementalHash hash)
-        => Convert.ToHexStringLower(hash.GetHashAndReset());
+    private static string FinishHash(XxHash3 hash)
+    {
+        Span<byte> hashBytes = stackalloc byte[8];
+        hash.GetHashAndReset(hashBytes);
+        return Convert.ToHexStringLower(hashBytes);
+    }
 }

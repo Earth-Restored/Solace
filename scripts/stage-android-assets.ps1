@@ -43,6 +43,7 @@ $publishArgs = @(
     "-c", "Release",
     "-p:EFScaffoldModelStage=none",
     "-p:EFPrecompileQueriesStage=none",
+    "-p:CompressionEnabled=false",
     "-o", $workDir,
     "--nologo",
     "-v:minimal"
@@ -54,11 +55,11 @@ if (-not [string]::IsNullOrWhiteSpace($InformationalVersion)) {
     $publishArgs += "/p:InformationalVersion=$InformationalVersion"
 }
 Invoke-Checked dotnet $publishArgs
-Invoke-Checked tar @("-czf", (Join-Path $assetsDir "webportal-wwwroot.tar.gz"), "-C", (Join-Path $workDir "wwwroot"), ".")
+Invoke-Checked tar @("-I", "gzip -9", "-cf", (Join-Path $assetsDir "webportal-wwwroot.tar.gz"), "-C", (Join-Path $workDir "wwwroot"), ".")
 Copy-Item (Join-Path $workDir "Solace.WebPortal.staticwebassets.endpoints.json") (Join-Path $assetsDir "Solace.WebPortal.staticwebassets.endpoints.json") -Force
 
 Write-Host "==> Packing AuthServer wwwroot and public_suffix_list.dat..."
-Invoke-Checked tar @("-czf", (Join-Path $assetsDir "auth-wwwroot.tar.gz"), "-C", (Join-Path $repoRoot "src/Solace.AuthServer/wwwroot"), ".")
+Invoke-Checked tar @("-I", "gzip -9", "-cf", (Join-Path $assetsDir "auth-wwwroot.tar.gz"), "-C", (Join-Path $repoRoot "src/Solace.AuthServer/wwwroot"), ".")
 Copy-Item (Join-Path $repoRoot "src/Solace.AuthServer/public_suffix_list.dat") (Join-Path $assetsDir "public_suffix_list.dat") -Force
 
 Write-Host "==> Staged Android assets:"

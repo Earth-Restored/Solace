@@ -21,8 +21,8 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
     private readonly ILogger _logger;
 
-    private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, Tappable>> _tappables = [];
-    private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, Encounter>> _encounters = [];
+    private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Tappable Item, double MapX, double MapY)>> _tappables = [];
+    private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Encounter Item, double MapX, double MapY)>> _encounters = [];
     private int _pruneCounter;
 
     public TappablesManager(ILogger<TappablesManager> logger)
@@ -44,67 +44,82 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         _requestSender = await eventBusClient.AddRequestSenderAsync();
     }
 
-    public Tappable[] GetTappablesAround(double lat, double lon, double radius)
-        => [.. GetTileIdsAround(lat, lon, radius)
-            .Select(tileId => _tappables.GetValueOrDefault(tileId))
-            .Where(tappables => tappables is not null)
-            .Select(items => items!.Values)
-            .SelectMany(stream => stream)
-            .Where(tappable =>
-            {
-                var dx = LonToX(tappable.Lon) * (1 << 16) - LonToX(lon) * (1 << 16);
-                var dy = LatToY(tappable.Lat) * (1 << 16) - LatToY(lat) * (1 << 16);
-                var distanceSquared = dx * dx + dy * dy;
-                return distanceSquared <= radius * radius;
-            })];
-
-    public Encounter[] GetEncountersAround(double lat, double lon, double radius)
-        => [.. GetTileIdsAround(lat, lon, radius)
-            .Select(tileId => _encounters.GetValueOrDefault(tileId))
-            .Where(encounters => encounters is not null)
-            .SelectMany(encounters => encounters!.Values)
-            .Where(encounter =>
-            {
-                var dx = LonToX(encounter.Lon) * (1 << 16) - LonToX(lon) * (1 << 16);
-                var dy = LatToY(encounter.Lat) * (1 << 16) - LatToY(lat) * (1 << 16);
-                var distanceSquared = dx * dx + dy * dy;
-                return distanceSquared <= radius * radius;
-            })];
-
-    public Encounter[] GetEncountersAround(float lat, float lon, float radius)
-        => [.. GetTileIdsAround(lat, lon, radius)
-            .Select(tileId => _encounters.GetValueOrDefault(tileId))
-            .Where(encounters => encounters is not null)
-            .Select(encounters => encounters!.Values)
-            .SelectMany(encounters => encounters)
-            .Where(encounter =>
-            {
-                var dx = LonToX(encounter.Lon) * (1 << 16) - LonToX(lon) * (1 << 16);
-                var dy = LatToY(encounter.Lat) * (1 << 16) - LatToY(lat) * (1 << 16);
-                var distanceSquared = dx * dx + dy * dy;
-                return distanceSquared <= radius * radius;
-            })];
-
-    private static IEnumerable<(int X, int Y)> GetTileIdsAround(double lat, double lon, double radius)
+    public List<Tappable> GetTappablesAround(double lat, double lon, double radius)
     {
-        var tileX = XToTile(LonToX(lon));
-        var tileY = YToTile(LatToY(lat));
+        var centerX = LonToX(lon) * (1 << 16);
+        var centerY = LatToY(lat) * (1 << 16);
+        var tileX = (int)double.Floor(centerX);
+        var tileY = (int)double.Floor(centerY);
         var tileRadius = (int)double.Ceiling(radius);
-        var sideLength = (tileRadius * 2) + 1;
+        var radiusSquared = radius * radius;
 
-        return Enumerable.Range(tileX - tileRadius, sideLength).Select(x => Enumerable.Range(tileY - tileRadius, sideLength).Select(y => (x, y))).SelectMany(stream => stream);
+        List<Tappable> results = [];
+        for (var x = tileX - tileRadius; x <= tileX + tileRadius; x++)
+        {
+            for (var y = tileY - tileRadius; y <= tileY + tileRadius; y++)
+            {
+                if (!_tappables.TryGetValue((x, y), out var tileTappables))
+                {
+                    continue;
+                }
+
+                foreach (var (_, entry) in tileTappables)
+                {
+                    var dx = entry.MapX - centerX;
+                    var dy = entry.MapY - centerY;
+                    if (dx * dx + dy * dy <= radiusSquared)
+                    {
+                        results.Add(entry.Item);
+                    }
+                }
+            }
+        }
+
+        return results;
     }
+
+    public List<Encounter> GetEncountersAround(double lat, double lon, double radius)
+    {
+        var centerX = LonToX(lon) * (1 << 16);
+        var centerY = LatToY(lat) * (1 << 16);
+        var tileX = (int)double.Floor(centerX);
+        var tileY = (int)double.Floor(centerY);
+        var tileRadius = (int)double.Ceiling(radius);
+        var radiusSquared = radius * radius;
+
+        List<Encounter> results = [];
+        for (var x = tileX - tileRadius; x <= tileX + tileRadius; x++)
+        {
+            for (var y = tileY - tileRadius; y <= tileY + tileRadius; y++)
+            {
+                if (!_encounters.TryGetValue((x, y), out var tileEncounters))
+                {
+                    continue;
+                }
+
+                foreach (var (_, entry) in tileEncounters)
+                {
+                    var dx = entry.MapX - centerX;
+                    var dy = entry.MapY - centerY;
+                    if (dx * dx + dy * dy <= radiusSquared)
+                    {
+                        results.Add(entry.Item);
+                    }
+                }
+            }
+        }
+
+        return results;
+    }
+
+    public List<Encounter> GetEncountersAround(float lat, float lon, float radius)
+        => GetEncountersAround((double)lat, (double)lon, (double)radius);
 
     public Tappable? GetTappableWithId(Guid id, (int X, int Y) tileId)
     {
-        var tappablesInTile = _tappables.GetValueOrDefault(tileId);
-        if (tappablesInTile is not null)
+        if (_tappables.TryGetValue(tileId, out var tappablesInTile) && tappablesInTile.TryGetValue(id, out var entry))
         {
-            var tappable = tappablesInTile.GetValueOrDefault(id);
-            if (tappable is not null)
-            {
-                return tappable;
-            }
+            return entry.Item;
         }
 
         return null;
@@ -112,14 +127,9 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
     public Encounter? GetEncounterWithId(Guid id, (int X, int Y) tileId)
     {
-        var encountersInTile = _encounters.GetValueOrDefault(tileId);
-        if (encountersInTile is not null)
+        if (_encounters.TryGetValue(tileId, out var encountersInTile) && encountersInTile.TryGetValue(id, out var entry))
         {
-            var encounter = encountersInTile.GetValueOrDefault(id);
-            if (encounter is not null)
-            {
-                return encounter;
-            }
+            return entry.Item;
         }
 
         return null;
@@ -300,23 +310,27 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
     private void AddTappable(Tappable tappable)
     {
-        var tileId = LocationToTileId(tappable.Lat, tappable.Lon);
-        _tappables.GetOrAdd(tileId, static _ => [])[tappable.Id] = tappable;
+        var mapX = LonToX(tappable.Lon) * (1 << 16);
+        var mapY = LatToY(tappable.Lat) * (1 << 16);
+        var tileId = ((int)double.Floor(mapX), (int)double.Floor(mapY));
+        _tappables.GetOrAdd(tileId, static _ => [])[tappable.Id] = (tappable, mapX, mapY);
     }
 
     private void AddEncounter(Encounter encounter)
     {
-        var tileId = LocationToTileId(encounter.Lat, encounter.Lon);
-        _encounters.GetOrAdd(tileId, static _ => [])[encounter.Id] = encounter;
+        var mapX = LonToX(encounter.Lon) * (1 << 16);
+        var mapY = LatToY(encounter.Lat) * (1 << 16);
+        var tileId = ((int)double.Floor(mapX), (int)double.Floor(mapY));
+        _encounters.GetOrAdd(tileId, static _ => [])[encounter.Id] = (encounter, mapX, mapY);
     }
 
     private void Prune(DateTimeOffset currentTime)
     {
-        foreach (var tileTappables in _tappables.Values)
+        foreach (var (_, tileTappables) in _tappables)
         {
             tileTappables.RemoveAll(entry =>
             {
-                var tappable = entry.Value;
+                var tappable = entry.Value.Item;
                 var expiresAt = tappable.SpawnTime + tappable.ValidFor;
                 return expiresAt + GRACE_PERIOD <= currentTime;
             });
@@ -324,11 +338,11 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
         _tappables.RemoveAll(entry => entry.Value.IsEmpty);
 
-        foreach (var tileEncounters in _encounters.Values)
+        foreach (var (_, tileEncounters) in _encounters)
         {
             tileEncounters.RemoveAll(entry =>
             {
-                var encounter = entry.Value;
+                var encounter = entry.Value.Item;
                 var expiresAt = encounter.SpawnTime + encounter.ValidFor;
                 return expiresAt + GRACE_PERIOD <= currentTime;
             });

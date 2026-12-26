@@ -393,6 +393,11 @@ RUN --mount=type=cache,id=nuget-packages,target=/root/.nuget/packages,sharing=lo
     dotnet publish "src/$ProjectName/$ProjectName.csproj" -c Release -r `$RID --no-restore \
         `$VERSION_ARGS \
         /p:PublishAot=true \
+        /p:OptimizationPreference=Size \
+        /p:StripSymbols=true \
+        /p:IlcFoldIdenticalMethodBodies=true \
+        /p:UseSystemResourceKeys=true \
+        /p:AutoreleasePoolSupport=false \
         /p:NativeDebugSymbols=false \
         /p:CppCompilerAndLinker=/tmp/zig-cc \
         /p:LinkerFlavor=lld \

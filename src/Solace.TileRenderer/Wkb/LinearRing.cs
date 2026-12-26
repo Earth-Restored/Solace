@@ -24,33 +24,31 @@ internal sealed class LinearRing
         return new LinearRing(points);
     }
 
-    public void Render(SKCanvas canvas, Tile tile, SKColor color, float strokeWidth)
+    public void Render(SKCanvas canvas, Tile tile, SKPathBuilder pathBuilder, SKPaint fillPaint)
     {
-        using var paint = new SKPaint
+        if (Points.Length is 0)
         {
-            Color = color,
-            Style = SKPaintStyle.StrokeAndFill,
-            StrokeWidth = strokeWidth,
-            IsAntialias = false,
-        };
+            return;
+        }
 
-        using var path = new SKPathBuilder();
+        pathBuilder.Reset();
 
         for (var i = 0; i < Points.Length; i++)
         {
             var pixelPoint = tile.ToLocalPixel(Points[i]);
 
-            if (i == 0)
+            if (i is 0)
             {
-                path.MoveTo((float)pixelPoint.X, (float)pixelPoint.Y); // Begin new polygon
+                pathBuilder.MoveTo((float)pixelPoint.X, (float)pixelPoint.Y); // Begin new polygon
             }
             else
             {
-                path.LineTo((float)pixelPoint.X, (float)pixelPoint.Y);
+                pathBuilder.LineTo((float)pixelPoint.X, (float)pixelPoint.Y);
             }
         }
 
-        path.Close(); // Close the path to ensure polygon is sealed
-        canvas.DrawPath(path.Detach(), paint);
+        pathBuilder.Close(); // Close the path to ensure polygon is sealed
+        using var path = pathBuilder.Detach();
+        canvas.DrawPath(path, fillPaint);
     }
 }

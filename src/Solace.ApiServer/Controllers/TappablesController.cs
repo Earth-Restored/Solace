@@ -71,46 +71,57 @@ internal sealed class TappablesController : SolaceControllerBase
             .Select(rt => rt.TappableId)
             .ToHashSetAsync(cancellationToken);
 
-        var activeLocationTappables = tappables
-            .Where(tappable => tappable.SpawnTime + tappable.ValidFor > requestStartedOn && !redeemedTappables.Contains(tappable.Id))
-            .Select(tappable => new ActiveLocation(
-                tappable.Id,
-                TappablesManager.LocationToTileIdString(tappable.Lat, tappable.Lon),
-                new Coordinate(tappable.Lat, tappable.Lon),
-                TimeFormatter.FormatTime(tappable.SpawnTime),
-                TimeFormatter.FormatTime(tappable.SpawnTime + tappable.ValidFor),
-                ActiveLocationType.TAPPABLE,
-                tappable.Icon,
-                new ActiveLocationMetadata(Guid.NewGuid(), Rarity.FromTappable(tappable.Rarity)),
-                new ActiveLocationTappableMetadata(Rarity.FromTappable(tappable.Rarity)),
-                null
-            ));
+        var activeLocations = new List<ActiveLocation>(tappables.Count + encounters.Count);
 
-        var activeLocationEncounters = encounters
-            .Where(encounter => encounter.SpawnTime + encounter.ValidFor > requestStartedOn)
-            .Select(encounter => new ActiveLocation(
-                encounter.Id,
-                TappablesManager.LocationToTileIdString(encounter.Lat, encounter.Lon),
-                new Coordinate(encounter.Lat, encounter.Lon),
-                TimeFormatter.FormatTime(encounter.SpawnTime),
-                TimeFormatter.FormatTime(encounter.SpawnTime + encounter.ValidFor),
-                ActiveLocationType.ENCOUNTER,
-                encounter.Icon,
-                new ActiveLocationMetadata(Guid.NewGuid(), Rarity.FromEncounter(encounter.Rarity)),
-                null,
-                new ActiveLocationEncounterMetadata(
-                    ParseEncounterType(encounter.EncounterType),
+        foreach (var tappable in tappables)
+        {
+            if (tappable.SpawnTime + tappable.ValidFor > requestStartedOn && !redeemedTappables.Contains(tappable.Id))
+            {
+                var rarity = Rarity.FromTappable(tappable.Rarity);
+                activeLocations.Add(new ActiveLocation(
+                    tappable.Id,
+                    TappablesManager.LocationToTileIdString(tappable.Lat, tappable.Lon),
+                    new Coordinate(tappable.Lat, tappable.Lon),
+                    TimeFormatter.FormatTime(tappable.SpawnTime),
+                    TimeFormatter.FormatTime(tappable.SpawnTime + tappable.ValidFor),
+                    ActiveLocationType.TAPPABLE,
+                    tappable.Icon,
+                    new ActiveLocationMetadata(Guid.NewGuid(), rarity),
+                    new ActiveLocationTappableMetadata(rarity),
+                    null
+                ));
+            }
+        }
+
+        foreach (var encounter in encounters)
+        {
+            if (encounter.SpawnTime + encounter.ValidFor > requestStartedOn)
+            {
+                activeLocations.Add(new ActiveLocation(
                     encounter.Id,
-                    encounter.EncounterBuildplateId,
-                    ActiveLocationEncounterMetadata.AnchorStateE.OFF,
-                    "",
-                    ""
-                )
-            ));
+                    TappablesManager.LocationToTileIdString(encounter.Lat, encounter.Lon),
+                    new Coordinate(encounter.Lat, encounter.Lon),
+                    TimeFormatter.FormatTime(encounter.SpawnTime),
+                    TimeFormatter.FormatTime(encounter.SpawnTime + encounter.ValidFor),
+                    ActiveLocationType.ENCOUNTER,
+                    encounter.Icon,
+                    new ActiveLocationMetadata(Guid.NewGuid(), Rarity.FromEncounter(encounter.Rarity)),
+                    null,
+                    new ActiveLocationEncounterMetadata(
+                        ParseEncounterType(encounter.EncounterType),
+                        encounter.Id,
+                        encounter.EncounterBuildplateId,
+                        ActiveLocationEncounterMetadata.AnchorStateE.OFF,
+                        "",
+                        ""
+                    )
+                ));
+            }
+        }
 
         return TypedResults.Ok(new EarthApiResponse<TappablesResponse>(new(
             [],
-            [.. activeLocationTappables, .. activeLocationEncounters]
+            activeLocations
         )));
     }
 

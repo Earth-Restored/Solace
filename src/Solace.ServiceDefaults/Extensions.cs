@@ -24,7 +24,9 @@ public static class AspireExtensions
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
-        if (!bool.TryParse(builder.Configuration["Solace:DisableOpenTelemetry"], out var disableOtel) || !disableOtel)
+        var disableOtel = bool.TryParse(builder.Configuration["Solace:DisableOpenTelemetry"], out var parsedDisableOtel) && parsedDisableOtel;
+        var hasOtlpExporter = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+        if (!disableOtel && hasOtlpExporter)
         {
             builder.ConfigureOpenTelemetry();
         }

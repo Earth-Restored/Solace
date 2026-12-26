@@ -35,15 +35,13 @@ internal static partial class TileUtils
 
         LogRenderingTile(logger);
         await using var requestSender = await eventBus.AddRequestSenderAsync();
-        var tilePng64 = (await requestSender.RequestAsync("tile", "renderTile", JsonSerializer.Serialize(new RenderTileRequest(tileX, tileY, zoom), AppJsonContext.Default.RenderTileRequest), cancellationToken))?.Value as string;
+        var tileResponse = await requestSender.RequestAsync("tile", "renderTile", JsonSerializer.Serialize(new RenderTileRequest(tileX, tileY, zoom), AppJsonContext.Default.RenderTileRequest), cancellationToken);
 
-        if (string.IsNullOrEmpty(tilePng64))
+        if (tileResponse?.Value is not ReadOnlyMemory<byte> tilePng || tilePng.IsEmpty)
         {
             LogTileRetreiveFail(logger);
             return false;
         }
-
-        var tilePng = Convert.FromBase64String(tilePng64);
 
         var tileObjectId = await objectStore.StoreAsync(tilePng, cancellationToken);
 

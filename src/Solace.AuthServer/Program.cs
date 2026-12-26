@@ -276,7 +276,7 @@ internal static partial class Program
 
         // Patched clients can send PlayFab title API requests to /<titleId>.playfabapi.com/<path>,
         // so rewrite them to the 20CA2.playfabapi.com route group.
-        app.Use(async (context, next) =>
+        app.Use((context, next) =>
         {
             var path = context.Request.Path.Value;
             if (path is { Length: > 1 })
@@ -297,7 +297,7 @@ internal static partial class Program
                 }
             }
 
-            await next();
+            return next(context);
         });
 
         app.UseStaticFiles(new StaticFileOptions()

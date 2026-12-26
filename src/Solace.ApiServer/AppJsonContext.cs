@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Solace.ApiServer.Controllers;
 using Solace.ApiServer.Types.Boost;
@@ -11,10 +12,25 @@ using Solace.ApiServer.Types.Profile;
 using Solace.ApiServer.Types.Store;
 using Solace.ApiServer.Types.Tappables;
 using Solace.ApiServer.Types.Workshop;
+using Solace.ApiServer.Utils;
 
 namespace Solace.ApiServer;
 
-[JsonSourceGenerationOptions(WriteIndented = false, PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(EarthApiResponse))]
+[JsonSerializable(typeof(EarthApiResponse<TappablesController.TappablesResponse>))]
+[JsonSerializable(typeof(EarthApiResponse<TappablesController.RedeemTappableResponse>))]
+[JsonSerializable(typeof(EarthApiResponse<Dictionary<Guid, EncounterState>>))]
+[JsonSerializable(typeof(EarthApiResponse<InventoryResponse>))]
+[JsonSerializable(typeof(EarthApiResponse<ProfileResponse>))]
+[JsonSerializable(typeof(EarthApiResponse<ChallengesResponse>))]
+[JsonSerializable(typeof(EarthApiResponse<ItemsCatalog>))]
+[JsonSerializable(typeof(EarthApiResponse<RecipesCatalog>))]
+[JsonSerializable(typeof(EarthApiResponse<JournalCatalog>))]
+[JsonSerializable(typeof(EarthApiResponse<WorkshopController.UtilityBlocksResponse>))]
+[JsonSerializable(typeof(EarthApiResponse<TokensController.TokensResponse>))]
+[JsonSerializable(typeof(EarthApiResponse<Boosts>))]
+[JsonSerializable(typeof(EarthApiResponse<List<OwnedBuildplate>>))]
 [JsonSerializable(typeof(ActiveLocation))]
 [JsonSerializable(typeof(ActiveLocation[]))]
 [JsonSerializable(typeof(AdventuresController.ActivateScrollRequest))]

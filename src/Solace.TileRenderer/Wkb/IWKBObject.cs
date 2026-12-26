@@ -11,5 +11,5 @@ internal interface IWKBObject
     static virtual IWKBObject Load(BinaryReader reader)
         => throw new NotImplementedException();
 
-    void Render(SKCanvas canvas, Tile tile, SKColor color, float strokeWidth);
+    void Render(SKCanvas canvas, Tile tile, SKPathBuilder pathBuilder, SKPaint fillPaint, SKPaint strokePaint);
 }

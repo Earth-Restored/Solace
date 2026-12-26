@@ -30,27 +30,26 @@ internal sealed partial class VectorTileRenderer
         { "_NO_RENDER", RenderLayer.LAYER_NONE }
     }.ToFrozenDictionary();
 
-    // Map layers to their colours (normalised from 0-1)
-    private static readonly FrozenDictionary<int, double> layerColourMapping = new Dictionary<int, double>()
-    {
-        { (int)RenderLayer.LAYER_BASE_BACKGROUND, (double)AreaType.BASE_BACKGROUND / 0xFF },
-        { (int)RenderLayer.LAYER_OPEN_PUBLIC_AREA, (double)AreaType.OPEN_PUBLIC_AREA / 0xFF },
-        { (int)RenderLayer.LAYER_OPEN_PRIVATE_AREA, (double)AreaType.OPEN_PRIVATE_AREA / 0xFF },
-        { (int)RenderLayer.LAYER_ATHLETIC_FIELD, (double)AreaType.ATHLETIC_FIELD / 0xFF },
-        { (int)RenderLayer.LAYER_SAND, (double)AreaType.SAND / 0xFF },
-        { (int)RenderLayer.LAYER_FOREST, (double)AreaType.FOREST / 0xFF },
-        { (int)RenderLayer.LAYER_WATER, (double)AreaType.WATER / 0xFF },
-        { (int)RenderLayer.LAYER_PIER, (double)AreaType.PIER / 0xFF },
-        { (int)RenderLayer.LAYER_MOUNTAIN, (double)AreaType.MOUNTAIN / 0xFF },
-        { (int)RenderLayer.LAYER_BUILDING, (double)AreaType.BUILDING / 0xFF },
-        { (int)RenderLayer.LAYER_FOOTPATH, (double)AreaType.FOOTPATH / 0xFF },
-        { (int)RenderLayer.LAYER_CYCLE_PATH, (double)AreaType.CYCLE_PATH / 0xFF },
-        { (int)RenderLayer.LAYER_HIGHWAY_SERVICE, (double)AreaType.HIGHWAY_SERVICE / 0xFF },
-        { (int)RenderLayer.LAYER_HIGHWAY_MINOR, (double)AreaType.HIGHWAY_MINOR / 0xFF },
-        { (int)RenderLayer.LAYER_HIGHWAY_MAJOR, (double)AreaType.HIGHWAY_MAJOR / 0xFF },
-        { (int)RenderLayer.LAYER_RESTRICTED_AREA, (double)AreaType.RESTRICTED_AREA / 0xFF },
-        { (int)RenderLayer.LAYER_NONE, (double)AreaType.BASE_BACKGROUND / 0xFF }
-    }.ToFrozenDictionary();
+    // Map layers to their grayscale byte values
+    private static ReadOnlySpan<byte> LayerByteValues => [
+        (byte)AreaType.BASE_BACKGROUND,
+        (byte)AreaType.OPEN_PUBLIC_AREA,
+        (byte)AreaType.OPEN_PRIVATE_AREA,
+        (byte)AreaType.ATHLETIC_FIELD,
+        (byte)AreaType.SAND,
+        (byte)AreaType.FOREST,
+        (byte)AreaType.WATER,
+        (byte)AreaType.PIER,
+        (byte)AreaType.MOUNTAIN,
+        (byte)AreaType.BUILDING,
+        (byte)AreaType.FOOTPATH,
+        (byte)AreaType.CYCLE_PATH,
+        (byte)AreaType.HIGHWAY_SERVICE,
+        (byte)AreaType.HIGHWAY_MINOR,
+        (byte)AreaType.HIGHWAY_MAJOR,
+        (byte)AreaType.RESTRICTED_AREA,
+        (byte)AreaType.BASE_BACKGROUND,
+    ];
 
     private readonly List<string> _tags;
     private readonly Dictionary<string, Dictionary<string, RenderLayer>> _tagsMap;
@@ -116,15 +115,37 @@ internal sealed partial class VectorTileRenderer
         var layers = await dataSource.GetTileAsync(new RenderContext(_tags, _tagsMap), zoom, tileX, tileY, logger, cancellationToken);
 
         LogRenderingImage(logger);
+        using var pathBuilder = new SKPathBuilder();
+        using var fillPaint = new SKPaint
+        {
+            Style = SKPaintStyle.StrokeAndFill,
+            StrokeWidth = 2,
+            IsAntialias = false,
+        };
+        using var strokePaint = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 2,
+            IsAntialias = false,
+        };
+
         for (var renderLayer = 0; renderLayer < (int)RenderLayer.LAYER_NONE; renderLayer++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var layer = layers[renderLayer];
+            if (layer.Count is 0)
+            {
+                continue;
+            }
+
+            var layerColor = LayerToColor(renderLayer);
+            fillPaint.Color = layerColor;
+            strokePaint.Color = layerColor;
 
             foreach (var obj in layer)
             {
-                obj.Render(canvas, tile, LayerToColor(renderLayer), 2);
+                obj.Render(canvas, tile, pathBuilder, fillPaint, strokePaint);
             }
         }
 
@@ -133,7 +154,7 @@ internal sealed partial class VectorTileRenderer
 
     private static SKColor LayerToColor(int layer)
     {
-        var bwColor = (byte)(layerColourMapping[layer] * 255);
+        var bwColor = LayerByteValues[layer];
         return new SKColor(bwColor, bwColor, bwColor);
     }
 
