@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227130749_AddDataProtectionKeys";
+    public override string LastMigrationId => "20261227193805_AddTutorialTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -836,6 +836,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(16384)
                     .HasColumnType("bytea");
 
+                b.Property<bool>("TutorialCompleted")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("TutorialSeeded")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("Username")
                     .IsRequired()
                     .HasColumnType("text");
@@ -1304,6 +1310,22 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.HasDiscriminator().HasValue("level_up");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.TutorialTokenEF", b =>
+            {
+                b.HasBaseType("Solace.Db.Earth.Models.Player.RewardedTokenEF");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Lifetime")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Properties")
+                    .HasColumnType("text");
+
+                b.HasDiscriminator().HasValue("tutorial");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Challenges.ChallengeDefinitionEF", b =>

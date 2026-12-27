@@ -1,6 +1,7 @@
 using Rewards = Solace.ApiServer.Utils.Rewards;
 using Solace.ApiServer.Services;
 using Solace.ApiServer.Types.Common;
+using Solace.Db.Earth.Models.Common;
 using Solace.Db.Earth.Models.Player;
 
 namespace Solace.ApiServer.Features.Tokens;
@@ -42,12 +43,38 @@ internal static class TokenHelpers
                 properties["instanceId"] = adventureReward.InstanceId.ToString();
                 properties["playerDied"] = adventureReward.PlayerDied;
                 break;
+            case TutorialTokenEF tutorial:
+                if (tutorial.Properties is { } tutorialProperties)
+                {
+                    if (tutorialProperties.Version is int version)
+                    {
+                        properties["version"] = version;
+                    }
+
+                    if (tutorialProperties.RequiredTappables is int requiredTappables)
+                    {
+                        properties["requiredTappables"] = requiredTappables;
+                    }
+
+                    if (!string.IsNullOrEmpty(tutorialProperties.Icon))
+                    {
+                        properties["icon"] = tutorialProperties.Icon;
+                    }
+
+                    if (tutorialProperties.Rarity is RarityEF rarity)
+                    {
+                        properties["rarity"] = rarity.ToString().ToLowerInvariant();
+                    }
+                }
+
+                break;
         }
 
         var rewards = token switch
         {
             LevelUpTokenEF levelUp => Rewards.FromDBRewardsModel(levelUp.Rewards).SetLevel(levelUp.Level),
             AdventureRewardTokenEF adventureReward => Rewards.FromDBRewardsModel(adventureReward.Rewards),
+            TutorialTokenEF tutorial => Rewards.FromDBRewardsModel(tutorial.Rewards),
             _ => new Rewards(),
         };
 
@@ -61,6 +88,7 @@ internal static class TokenHelpers
             ChallengeProgressTokenEF => TokenLifetime.TRANSIENT,
             ChallengeCompleteTokenEF => TokenLifetime.PERSISTENT,
             AdventureRewardTokenEF => TokenLifetime.PERSISTENT,
+            TutorialTokenEF tutorial => tutorial.Lifetime == TokenLifetimeEF.Persistent ? TokenLifetime.PERSISTENT : TokenLifetime.TRANSIENT,
             _ => throw new InvalidDataException($"Unknown Token type '{token?.GetType()?.ToString() ?? null}'"),
         };
 

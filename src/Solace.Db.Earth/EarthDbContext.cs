@@ -417,7 +417,8 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
             .HasValue<OOBESeasonChallengeSelectedTokenEF>("oobe_season_challenge_selected")
             .HasValue<ChallengeProgressTokenEF>("challenge_progress")
             .HasValue<ChallengeCompleteTokenEF>("challenge_complete")
-            .HasValue<AdventureRewardTokenEF>("adventure_reward");
+            .HasValue<AdventureRewardTokenEF>("adventure_reward")
+            .HasValue<TutorialTokenEF>("tutorial");
 
         modelBuilder.Entity<TokenEF>()
             .HasKey(e => new { e.ProfileId, e.TokenId, });
@@ -448,6 +449,13 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<ChallengeCompleteTokenEF>()
             .Property(e => e.ChallengeId)
             .HasColumnName("ChallengeId");
+
+        modelBuilder.Entity<TutorialTokenEF>()
+            .Property(e => e.Properties)
+            .HasConversion(
+                v => v == null ? null : JsonSerializer.Serialize(v, DbJsonContext.Default.TutorialTokenProperties),
+                v => string.IsNullOrEmpty(v) ? null : JsonSerializer.Deserialize(v, DbJsonContext.Default.TutorialTokenProperties)
+            );
 
         // crafting slots
         modelBuilder.Ignore<CraftingSlotEF.ActiveCraftingJob>();

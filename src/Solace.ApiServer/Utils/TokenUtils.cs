@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Solace.ApiServer.Services;
 using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Player;
 using Solace.ObjectStore.Client;
 using Solace.StaticData;
@@ -51,7 +52,7 @@ internal static class TokenUtils
     {
         var token = await earthDb.Tokens
             .AsTracking()
-            .FirstOrDefaultAsync(t => t.ProfileId == accountId && t.TokenId == tokenId, cancellationToken);
+            .FirstOrDefaultAsync(token => token.ProfileId == accountId && token.TokenId == tokenId, cancellationToken);
 
         if (token is null)
         {
@@ -101,6 +102,35 @@ internal static class TokenUtils
                     if (challengeService is not null)
                     {
                         await challengeService.OnChallengeCompleteTokenRedeemedAsync(earthDb, accountId, challengeCompleteToken.ChallengeId, currentTime, results, cancellationToken);
+                    }
+                }
+
+                break;
+            case TutorialTokenEF tutorialToken:
+                {
+                    await Rewards.FromDBRewardsModel(tutorialToken.Rewards).ToRedeemQueryAsync(earthDb, results, objectStore, accountId, currentTime, staticData, challengeService, cancellationToken: cancellationToken);
+
+                    switch (tutorialToken.Kind)
+                    {
+                        case TutorialTokenKindEF.OobeFakeTappable:
+                            if (challengeService is not null)
+                            {
+                                await challengeService.TrackObjectiveProgressAsync(earthDb, accountId, ObjectiveTypeEF.TappableCollected, null, 1, results, cancellationToken);
+                            }
+
+                            break;
+                        case TutorialTokenKindEF.OobeChallenges:
+                            await earthDb.Tokens
+                                .OfType<TutorialTokenEF>()
+                                .Where(token => token.ProfileId == accountId && token.Kind == TutorialTokenKindEF.OobeChallengesVisible)
+                                .ExecuteDeleteAsync(cancellationToken);
+                            results.Tokens();
+                            break;
+                        case TutorialTokenKindEF.OobeFreedom:
+                            await earthDb.Profiles
+                                .Where(profile => profile.Id == accountId)
+                                .ExecuteUpdateAsync(setters => setters.SetProperty(profile => profile.TutorialCompleted, true), cancellationToken);
+                            break;
                     }
                 }
 
