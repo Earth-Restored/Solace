@@ -16,7 +16,7 @@ internal static partial class GetProfile
 {
     internal readonly record struct Query(string UserId, HttpContext HttpContext);
 
-    private static async ValueTask<Results<Ok<EarthApiResponse<ProfileResponse>>, BadRequest>> HandleAsync(
+    private static async ValueTask<Results<Ok<EarthApiResponse<ProfileResponse>>, BadRequest, ForbidHttpResult, NotFound>> HandleAsync(
         [AsParameters] Query query,
         EarthDbContext earthDb,
         StaticDataProvider staticData,
@@ -27,17 +27,32 @@ internal static partial class GetProfile
             return TypedResults.BadRequest();
         }
 
+        if (!query.HttpContext.TryGetProfileId(out var callerAccountId) || callerAccountId != accountId)
+        {
+            return TypedResults.Forbid();
+        }
+
         var requestStartedOn = query.HttpContext.GetTimestamp();
 
         var profile = await earthDb.Profiles
             .AsNoTracking()
             .Where(profile => profile.Id == accountId)
             .Select(profile => new { profile.Level, profile.Experience, profile.Health })
-            .FirstAsync(cancellationToken: cancellationToken);
+            .FirstOrDefaultAsync(cancellationToken: cancellationToken);
+
+        if (profile is null)
+        {
+            return TypedResults.NotFound();
+        }
 
         var boosts = await earthDb.Boosts
             .AsNoTracking()
-            .FirstAsync(boosts => boosts.Id == accountId, cancellationToken: cancellationToken);
+            .FirstOrDefaultAsync(boosts => boosts.Id == accountId, cancellationToken: cancellationToken);
+
+        if (boosts is null)
+        {
+            return TypedResults.NotFound();
+        }
 
         var levels = staticData.Levels.Levels;
         var currentLevelExperience = profile.Experience - (profile.Level > 1 ? profile.Level - 2 < levels.Length ? levels[profile.Level - 2].ExperienceRequired : levels[^1].ExperienceRequired : 0);

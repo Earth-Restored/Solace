@@ -49,6 +49,15 @@ public sealed partial class SolaceIntegrationTests
     }
 
     [Test]
+    public async Task Profile_Get_OtherUserId_ReturnsForbidden(CancellationToken cancellationToken)
+    {
+        using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
+        using var response = await client.GetAsync($"/1/api/v1.1/player/profile/{Guid.NewGuid()}", cancellationToken);
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
     public async Task Profile_GetRubies_ReturnsInitialRubies(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
