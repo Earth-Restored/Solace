@@ -49,6 +49,7 @@
     <Project Path="tests/Solace.EventBus.Tests/Solace.EventBus.Tests.csproj" />
     <Project Path="tests/Solace.Host.AllInOne.Tests/Solace.Host.AllInOne.Tests.csproj" />
     <Project Path="tests/Solace.IntegrationTests/Solace.IntegrationTests.csproj" />
+    <Project Path="tests/Solace.Mobile.Tests/Solace.Mobile.Tests.csproj" />
     <Project Path="tests/Solace.ObjectStore.Tests/Solace.ObjectStore.Tests.csproj" />
     <Project Path="tests/Solace.ServiceDefaults.Tests/Solace.ServiceDefaults.Tests.csproj" />
     <Project Path="tests/Solace.StaticData.Tests/Solace.StaticData.Tests.csproj" />

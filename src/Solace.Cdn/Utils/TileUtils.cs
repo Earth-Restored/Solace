@@ -84,7 +84,7 @@ internal static partial class TileUtils
     }
 
     private static long ToDbPos(int tileX, int tileY)
-        => unchecked((long)(uint)tileX | ((long)tileY << 32));
+        => unchecked((uint)tileX | ((long)tileY << 32));
 
     internal sealed record RenderTileRequest(int TileX, int TileY, int Zoom);
 

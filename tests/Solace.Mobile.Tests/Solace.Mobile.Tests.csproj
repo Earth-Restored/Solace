@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1707;MA0002;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../src/Solace.Mobile.Android/Services/MobileSettings.cs" Link="MobileSettings.cs" />
+    <Compile Include="../../src/Solace.Mobile.Android/Services/MobileSettingsStore.cs" Link="MobileSettingsStore.cs" />
+    <Compile Include="../../src/Solace.Mobile.Android/Services/ResourcePackImporter.cs" Link="ResourcePackImporter.cs" />
+    <Compile Include="../../src/Solace.Mobile.Android/Services/UpdateChannel.cs" Link="UpdateChannel.cs" />
+    <Compile Include="../../src/Solace.Mobile.Android/Services/JavaRuntimeManager.cs" Link="JavaRuntimeManager.cs" />
+  </ItemGroup>
+
+</Project>

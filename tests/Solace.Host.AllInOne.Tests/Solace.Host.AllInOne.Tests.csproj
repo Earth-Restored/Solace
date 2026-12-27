@@ -6,7 +6,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Npgsql" />
     <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Solace.Db.Tests/PostgresTestContainer.cs" Link="PostgresTestContainer.cs" />
   </ItemGroup>
 
   <ItemGroup>
