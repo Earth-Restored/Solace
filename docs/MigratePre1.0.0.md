@@ -8,7 +8,7 @@
    * Run `./solace setup` (or `solace.exe setup` on Windows).
    * Run `./solace start` and wait for services to initialize.
    * Run `./solace stop`.
-4. Run `./solace migrate` (or select **Migrate Pre-1.0 Data** from the `./solace` interactive menu) and enter the path to your old installation when prompted.
+4. Run `./solace migrate` (or select **Tools & Maintenance** -> **Migrate Pre-1.0 Data** from the `./solace` interactive menu) and enter the path to your old installation when prompted.
 5. Manually recreate and reassign any custom roles you created previously.
 
 ## Android (Termux -> Solace Server App)

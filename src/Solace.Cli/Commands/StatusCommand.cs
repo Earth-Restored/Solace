@@ -7,8 +7,6 @@ namespace Solace.Cli.Commands;
 
 internal static class StatusCommand
 {
-    private static readonly HashSet<string> OneShotServices = new(["buildplate-server-setup", "db-setup"], StringComparer.OrdinalIgnoreCase);
-
     public static Command CreateCommand()
     {
         var command = new Command("status", "Show container status, version, endpoints, and optional asset checks.");
@@ -18,6 +16,12 @@ internal static class StatusCommand
     }
 
     public static async Task<int> RunAsync(string workingDirectory, CancellationToken cancellationToken)
+    {
+        var (exitCode, _) = await RenderStatusAsync(workingDirectory, cancellationToken);
+        return exitCode;
+    }
+
+    public static async Task<(int ExitCode, List<DockerComposePsEntry> Entries)> RenderStatusAsync(string workingDirectory, CancellationToken cancellationToken)
     {
         var manifest = await UpdateService.LoadInstalledManifestAsync(workingDirectory, cancellationToken);
         var env = await EnvFile.LoadOrCreateAsync(Path.Combine(workingDirectory, ".env"), cancellationToken);
@@ -59,7 +63,7 @@ internal static class StatusCommand
 
         if (!await DockerComposeService.EnsureDockerReadyAsync(cancellationToken))
         {
-            return 1;
+            return (1, []);
         }
 
         var entries = await DockerComposeService.GetPsAsync(workingDirectory, cancellationToken);
@@ -69,7 +73,7 @@ internal static class StatusCommand
                 ? "Select [bold green]Start Server[/] to start the server."
                 : "Run [bold green]solace start[/] to start the server.";
             AnsiConsole.MarkupLine($"[yellow]No Solace containers are currently created.[/] {startInstruction}");
-            return 0;
+            return (0, entries);
         }
 
         var table = new Table()
@@ -83,7 +87,7 @@ internal static class StatusCommand
             string stateMarkup;
             string statusMarkup;
 
-            if (IsExpectedCleanExit(entry))
+            if (DockerComposeService.IsExpectedCleanExit(entry))
             {
                 stateMarkup = "[cyan]completed[/]";
                 statusMarkup = $"{Markup.Escape(entry.Status)} [grey](one-shot)[/]";
@@ -108,13 +112,8 @@ internal static class StatusCommand
         }
 
         AnsiConsole.Write(table);
-        return 0;
+        return (0, entries);
     }
-
-    private static bool IsExpectedCleanExit(DockerComposePsEntry entry) => OneShotServices.Contains(entry.Service) &&
-        string.Equals(entry.State, "exited", StringComparison.OrdinalIgnoreCase) &&
-        (entry.ExitCode is 0 ||
-         (entry.ExitCode is null && entry.Status.StartsWith("Exited (0)", StringComparison.OrdinalIgnoreCase)));
 
     private static string CheckGenoaResourcePack(string genoaDir)
     {

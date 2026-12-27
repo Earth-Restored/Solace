@@ -110,7 +110,7 @@ internal static class StartCommand
             {
                 AnsiConsole.WriteLine();
                 var inspectInstruction = Program.IsInteractiveMenu
-                    ? "Select [bold yellow]Status & Connection Info[/] or [bold yellow]View Logs[/] to inspect what went wrong."
+                    ? "Select [bold yellow]View Logs[/] to inspect what went wrong."
                     : "Run [bold white]solace status[/] or [bold white]solace logs[/] to inspect what went wrong.";
                 AnsiConsole.MarkupLine($"[bold red]Solace did not finish starting cleanly.[/] {inspectInstruction}");
                 return 1;
@@ -159,11 +159,12 @@ internal static class StartCommand
                 while (TimeProvider.System.GetUtcNow() < deadline && !cancellationToken.IsCancellationRequested)
                 {
                     var entries = await DockerComposeService.GetPsAsync(workingDirectory, cancellationToken);
-                    var running = entries.Count(e => string.Equals(e.State, "running", StringComparison.OrdinalIgnoreCase));
-                    var ready = entries.Count(e =>
+                    var serviceEntries = entries.Where(e => !DockerComposeService.IsOneShotService(e.Service)).ToList();
+                    var running = serviceEntries.Count(e => string.Equals(e.State, "running", StringComparison.OrdinalIgnoreCase));
+                    var ready = serviceEntries.Count(e =>
                         string.Equals(e.State, "running", StringComparison.OrdinalIgnoreCase) &&
                         (string.IsNullOrEmpty(e.Health) || string.Equals(e.Health, "healthy", StringComparison.OrdinalIgnoreCase)));
-                    var total = entries.Count;
+                    var total = serviceEntries.Count;
                     lastRunning = running;
                     lastTotal = total;
 

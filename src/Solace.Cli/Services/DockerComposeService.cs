@@ -13,6 +13,17 @@ internal static partial class DockerComposeService
     public const string MainComposeFile = "docker-compose.yaml";
     public const string GeneratedComposeFile = "docker-compose.solace.yaml";
 
+    private static readonly HashSet<string> OneShotServices = [with(StringComparer.OrdinalIgnoreCase), "buildplate-server-setup", "db-setup"];
+
+    public static bool IsOneShotService(string serviceName)
+        => OneShotServices.Contains(serviceName);
+
+    public static bool IsExpectedCleanExit(DockerComposePsEntry entry)
+        => IsOneShotService(entry.Service) &&
+           string.Equals(entry.State, "exited", StringComparison.OrdinalIgnoreCase) &&
+           (entry.ExitCode is 0 ||
+                (entry.ExitCode is null && entry.Status.StartsWith("Exited (0)", StringComparison.OrdinalIgnoreCase)));
+
     public static List<string> GetComposeFiles(string workingDirectory, string? extraComposeFile = null)
     {
         var files = new List<string>();

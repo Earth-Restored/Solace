@@ -52,11 +52,34 @@ internal static class Program
         AnsiConsole.Write(new FigletText("Solace").LeftJustified().Color(Color.Green));
 
         var availableUpdate = await ShowUpdateBannerIfUpdateAvailableAsync(workingDirectory);
+        var initialStatusShown = false;
 
         while (true)
         {
-            var isConfigured = File.Exists(Path.Combine(workingDirectory, ".env")) &&
-                               File.Exists(Path.Combine(workingDirectory, "Caddyfile"));
+            var isConfigured = File.Exists(Path.Combine(workingDirectory, ".env")) && File.Exists(Path.Combine(workingDirectory, "Caddyfile"));
+
+            var isRunning = false;
+            var runningCount = 0;
+            var totalCount = 0;
+
+            if (isConfigured)
+            {
+                List<Models.DockerComposePsEntry> entries;
+                if (!initialStatusShown)
+                {
+                    (_, entries) = await StatusCommand.RenderStatusAsync(workingDirectory, CancellationToken.None);
+                    initialStatusShown = true;
+                }
+                else
+                {
+                    entries = await DockerComposeService.GetPsAsync(workingDirectory, CancellationToken.None);
+                }
+
+                var serviceEntries = entries.Where(entry => !DockerComposeService.IsOneShotService(entry.Service)).ToList();
+                runningCount = serviceEntries.Count(entry => string.Equals(entry.State, "running", StringComparison.OrdinalIgnoreCase));
+                totalCount = serviceEntries.Count;
+                isRunning = runningCount > 0;
+            }
 
             var updateLabel = availableUpdate is not null
                 ? $"Update Server [bold yellow]({Markup.Escape(availableUpdate)} available!)[/]"
@@ -64,33 +87,30 @@ internal static class Program
 
             List<string> choices = isConfigured
                 ? [
-                    "Start Server",
-                    "Stop Server",
-                    "Status & Connection Info",
-                    updateLabel,
-                    "Setup / Reconfigure",
-                    "Reset Admin Password",
+                    isRunning ? "Stop Server" : "Start Server",
                     "View Logs",
-                    "Migrate Pre-1.0 Data",
+                    updateLabel,
+                    "Configuration",
+                    "Tools & Maintenance",
+                    "Exit",
                 ]
                 : [
                     "First-Time Setup",
-                    "Status & Connection Info",
                     updateLabel,
-                    "Migrate Pre-1.0 Data",
+                    "Tools & Maintenance",
+                    "Exit",
                 ];
 
-            if (isConfigured && SystemdService.IsSystemdAvailable())
-            {
-                choices.Add("Systemd Service");
-            }
-
-            choices.Add("Exit");
+            var promptTitle = isConfigured
+                ? isRunning
+                    ? $"[bold cyan]What would you like to do?[/] [grey]([/][green]Running[/] [grey]- {runningCount}/{totalCount} containers)[/]"
+                    : "[bold cyan]What would you like to do?[/] [grey]([/][yellow]Stopped[/][grey])[/]"
+                : "[bold cyan]What would you like to do?[/]";
 
             AnsiConsole.WriteLine();
             var choice = AnsiConsole.Prompt(
                 new SelectionPrompt<string>()
-                    .Title("[bold cyan]What would you like to do?[/]")
+                    .Title(promptTitle)
                     .AddChoices(choices)
                     .WrapAround());
 
@@ -101,9 +121,13 @@ internal static class Program
                 return 0;
             }
 
-            if (choice is "First-Time Setup" or "Setup / Reconfigure")
+            if (choice is "First-Time Setup")
             {
-                await SetupCommand.RunAsync(workingDirectory, new SetupSettings(), CancellationToken.None, showBanner: false);
+                var setupCode = await SetupCommand.RunAsync(workingDirectory, new SetupSettings(), CancellationToken.None, showBanner: false);
+                if (setupCode is 0)
+                {
+                    initialStatusShown = true;
+                }
             }
             else if (choice is "Start Server")
             {
@@ -112,10 +136,6 @@ internal static class Program
             else if (choice is "Stop Server")
             {
                 await StopCommand.RunAsync(workingDirectory, CancellationToken.None);
-            }
-            else if (choice is "Status & Connection Info")
-            {
-                await StatusCommand.RunAsync(workingDirectory, CancellationToken.None);
             }
             else if (choice.StartsWith("Update Server", StringComparison.Ordinal))
             {
@@ -130,9 +150,13 @@ internal static class Program
                     return await UpdateService.RelaunchInteractiveCliAsync(UpdateService.UpdatedCliPath);
                 }
             }
-            else if (choice is "Reset Admin Password")
+            else if (choice is "Configuration")
             {
-                await ResetPasswordCommand.RunAsync(workingDirectory, passwordArg: null, CancellationToken.None);
+                await ConfigMenu.RunAsync(workingDirectory, CancellationToken.None);
+            }
+            else if (choice is "Tools & Maintenance")
+            {
+                await RunToolsMenuAsync(workingDirectory, isConfigured);
             }
             else if (choice is "View Logs")
             {
@@ -171,6 +195,45 @@ internal static class Program
                     Console.CancelKeyPress -= cancelHandler;
                 }
             }
+        }
+    }
+
+    private static async Task RunToolsMenuAsync(string workingDirectory, bool isConfigured)
+    {
+        while (true)
+        {
+            List<string> choices = [];
+            if (isConfigured)
+            {
+                choices.Add("Reset Admin Password");
+            }
+
+            choices.Add("Migrate Pre-1.0 Data");
+
+            if (isConfigured && SystemdService.IsSystemdAvailable())
+            {
+                choices.Add("Systemd Service");
+            }
+
+            choices.Add("Back");
+
+            var choice = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title("[bold cyan]Tools & Maintenance[/]")
+                    .AddChoices(choices)
+                    .WrapAround());
+
+            AnsiConsole.WriteLine();
+
+            if (choice is "Back")
+            {
+                return;
+            }
+
+            if (choice is "Reset Admin Password")
+            {
+                await ResetPasswordCommand.RunAsync(workingDirectory, passwordArg: null, CancellationToken.None);
+            }
             else if (choice is "Migrate Pre-1.0 Data")
             {
                 await MigrateCommand.RunAsync(workingDirectory, new MigrateSettings(), CancellationToken.None);
@@ -179,6 +242,8 @@ internal static class Program
             {
                 await ServiceCommand.RunInteractiveMenuAsync(workingDirectory, CancellationToken.None);
             }
+
+            AnsiConsole.WriteLine();
         }
     }
 

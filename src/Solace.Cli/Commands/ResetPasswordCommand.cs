@@ -69,7 +69,7 @@ internal static class ResetPasswordCommand
         if (!await DockerComposeService.IsStackRunningAsync(workingDirectory, cancellationToken))
         {
             var notRunningInstruction = Program.IsInteractiveMenu
-                ? "Select [bold green]Start Server[/] first, then select [bold green]Reset Admin Password[/]."
+                ? "Select [bold green]Start Server[/] first, then select [bold green]Tools & Maintenance[/] -> [bold green]Reset Admin Password[/]."
                 : "Start the server first with [bold green]solace start[/], then run [bold green]solace reset-password[/].";
             AnsiConsole.MarkupLine($"[bold yellow]Solace containers are not running.[/] {notRunningInstruction}");
             return 1;
