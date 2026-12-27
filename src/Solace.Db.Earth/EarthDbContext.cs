@@ -682,6 +682,8 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         account.CraftingSlots = new CraftingSlotsEF() { Id = id, Profile = account, };
         account.SmeltingSlots = new SmeltingSlotsEF() { Id = id, Profile = account, };
 
+        TutorialTokenSeeder.SeedNewProfile(account);
+
         var ctx = this;  // todo: bug - needed for compiled queries - https://github.com/dotnet/efcore/issues/35887
 
         ctx.Profiles.Add(account);

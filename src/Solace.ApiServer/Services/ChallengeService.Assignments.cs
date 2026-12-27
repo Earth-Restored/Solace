@@ -68,11 +68,20 @@ internal sealed partial class ChallengeService
                 .ToListAsync(ct),
             cancellationToken);
 
-    public async Task<bool> EnsureDailyAndSignInChallengesAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, CancellationToken cancellationToken = default)
+    public async Task<bool> EnsureDailyAndSignInChallengesAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, bool includeSignIn = true, CancellationToken cancellationToken = default)
     {
         var now = _timeProvider.GetUtcNow();
+        var isOobeActive = includeSignIn
+            && await earthDb.Profiles
+                .AsNoTracking()
+                .AnyAsync(profile => profile.Id == profileId && !profile.TutorialCompleted, cancellationToken)
+            && await earthDb.Tokens
+                .OfType<TutorialTokenEF>()
+                .AsNoTracking()
+                .AnyAsync(token => token.ProfileId == profileId && TutorialTokenSeeder.LinearOobeKinds.Contains(token.Kind), cancellationToken);
+
         var dailyChanged = await EnsureActiveDailyChallengesAsync(earthDb, profileId, now, results, cancellationToken);
-        var signInChanged = await EnsureDailyLoginProgressAsync(earthDb, profileId, now, results, cancellationToken);
+        var signInChanged = includeSignIn && !isOobeActive && await EnsureDailyLoginProgressAsync(earthDb, profileId, now, results, cancellationToken);
         var prunedTokens = await PruneStaleChallengeTokensAsync(earthDb, profileId, now, results, cancellationToken);
 
         if (dailyChanged || signInChanged || prunedTokens)
@@ -530,7 +539,7 @@ internal sealed partial class ChallengeService
         var tokenChallengeIds = completeTokens.Select(token => token.ChallengeId).Distinct().ToList();
         var validStaticDefIds = (await earthDb.Challenges
             .AsNoTracking()
-            .Where(challenge => tokenChallengeIds.Contains(challenge.Id) && (challenge.SeasonId != null || challenge.Type == ChallengeTypeEF.Journal))
+            .Where(challenge => tokenChallengeIds.Contains(challenge.Id) && (challenge.SeasonId != null || challenge.Type == ChallengeTypeEF.Journal || challenge.Duration == ChallengeDurationEF.OOBE))
             .Select(challenge => challenge.Id)
             .ToListAsync(cancellationToken))
             .ToHashSet();
@@ -566,7 +575,7 @@ internal sealed partial class ChallengeService
 
     private async Task<bool> AppendAssignmentChallengeRecordsAsync(EarthDbContext earthDb, Guid profileId, Dictionary<Guid, ChallengeRecord> challengeRecords, ResultsEF.Builder results, CancellationToken cancellationToken)
     {
-        var anyUpdated = await EnsureDailyAndSignInChallengesAsync(earthDb, profileId, results, cancellationToken);
+        var anyUpdated = await EnsureDailyAndSignInChallengesAsync(earthDb, profileId, results, includeSignIn: true, cancellationToken: cancellationToken);
         var now = _timeProvider.GetUtcNow();
 
         var assignments = await earthDb.PlayerChallengeAssignments

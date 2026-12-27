@@ -126,10 +126,28 @@ internal static class TokenUtils
                                 .ExecuteDeleteAsync(cancellationToken);
                             results.Tokens();
                             break;
+                        case TutorialTokenKindEF.OobeFakeMap:
+                            {
+                                var alreadyCompletedOrHasFreedom = await earthDb.Profiles
+                                    .AsNoTracking()
+                                    .AnyAsync(profile => profile.Id == accountId && profile.TutorialCompleted, cancellationToken)
+                                    || await earthDb.Tokens
+                                        .OfType<TutorialTokenEF>()
+                                        .AsNoTracking()
+                                        .AnyAsync(token => token.ProfileId == accountId && token.Kind == TutorialTokenKindEF.OobeFreedom, cancellationToken);
+
+                                if (!alreadyCompletedOrHasFreedom)
+                                {
+                                    await AddTokenAsync(earthDb, results, TutorialTokenSeeder.CreateOobeFreedomToken(accountId), cancellationToken);
+                                }
+                            }
+
+                            break;
                         case TutorialTokenKindEF.OobeFreedom:
                             await earthDb.Profiles
                                 .Where(profile => profile.Id == accountId)
                                 .ExecuteUpdateAsync(setters => setters.SetProperty(profile => profile.TutorialCompleted, true), cancellationToken);
+                            results.Challenges();
                             break;
                     }
                 }

@@ -150,15 +150,6 @@ internal sealed partial class ResourcePackService : IDisposable
             ? _staticData.Resourcepacks.GetCachedResourcepackPath(activePack.Id)
             : null;
 
-        var basePackInfo = new FileInfo(basePackPath);
-        var basePackHash = ComputeBasePackHash(basePackInfo);
-
-        if (!force && activePack is not null && activePack.ContentHash == basePackHash && File.Exists(cachedFilePath))
-        {
-            CleanupCacheDirectory(activePack.Id);
-            return activePack;
-        }
-
         var assets = await earthDb.ResourcePackAssets
             .AsNoTracking()
             .OrderBy(a => a.Path)
@@ -170,7 +161,16 @@ internal sealed partial class ResourcePackService : IDisposable
             .ThenBy(t => t.Key)
             .ToListAsync(cancellationToken);
 
-        return await SynthesizeInternalAsync(earthDb, basePackPath, assets, translations, basePackHash, cancellationToken);
+        var basePackInfo = new FileInfo(basePackPath);
+        var contentHash = ComputeContentHash(basePackInfo, assets, translations);
+
+        if (!force && activePack is not null && activePack.ContentHash == contentHash && File.Exists(cachedFilePath))
+        {
+            CleanupCacheDirectory(activePack.Id);
+            return activePack;
+        }
+
+        return await SynthesizeInternalAsync(earthDb, basePackPath, assets, translations, contentHash, cancellationToken);
     }
 
     private async Task<SynthesizedResourcePackEF?> SynthesizeInternalAsync(EarthDbContext earthDb, string basePackPath, List<ResourcePackAssetEF> assets, List<ResourcePackTranslationEF> translations, string contentHash, CancellationToken cancellationToken)
@@ -533,15 +533,28 @@ internal sealed partial class ResourcePackService : IDisposable
         }
     }
 
-    private static string ComputeBasePackHash(FileInfo basePackInfo)
+    private static string ComputeContentHash(FileInfo basePackInfo, List<ResourcePackAssetEF> assets, List<ResourcePackTranslationEF> translations)
     {
-        // we don't need to actually hash the full file, base pack won't change much and change will likely change size and ofc last write
+        // we don't need to actually hash the full base pack file, it won't change much and change will likely change size and last write
         var hasher = new XxHash3();
 
         Span<byte> numBuffer = stackalloc byte[sizeof(long) * 2];
         BinaryPrimitives.WriteInt64LittleEndian(numBuffer[..8], basePackInfo.Length);
         BinaryPrimitives.WriteInt64LittleEndian(numBuffer[8..], basePackInfo.LastWriteTimeUtc.Ticks);
         hasher.Append(numBuffer);
+
+        foreach (var asset in assets)
+        {
+            hasher.Append(Encoding.UTF8.GetBytes(asset.Path));
+            hasher.Append(asset.Data);
+        }
+
+        foreach (var translation in translations)
+        {
+            hasher.Append(Encoding.UTF8.GetBytes(translation.Language));
+            hasher.Append(Encoding.UTF8.GetBytes(translation.Key));
+            hasher.Append(Encoding.UTF8.GetBytes(translation.Value));
+        }
 
         return hasher.GetCurrentHashAsUInt64().ToString("x16");
     }
