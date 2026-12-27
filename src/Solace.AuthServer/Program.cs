@@ -74,13 +74,9 @@ internal static partial class Program
 
         hostOptions?.ApplyTo(builder);
 
-        if (!string.IsNullOrWhiteSpace(hostOptions?.DataProtectionKeysDirectory))
-        {
-            var keysDir = new DirectoryInfo(hostOptions.DataProtectionKeysDirectory);
-            keysDir.Create();
-            builder.Services.AddDataProtection()
-                .PersistKeysToFileSystem(keysDir);
-        }
+        builder.Services.AddDataProtection()
+            .SetApplicationName("Solace.AuthServer")
+            .PersistKeysToDbContext<EarthDbContext>();
 
         var earthDbConnectionString = builder.Configuration.GetConnectionString("EarthDb");
 

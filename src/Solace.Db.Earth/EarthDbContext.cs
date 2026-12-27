@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Solace.Db.Earth.Models;
@@ -12,7 +13,7 @@ using Solace.Db.Earth.Utils;
 
 namespace Solace.Db.Earth;
 
-public sealed class EarthDbContext : DbContext
+public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
 {
     public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
@@ -62,6 +63,8 @@ public sealed class EarthDbContext : DbContext
     public DbSet<Tile> Tiles { get; set; }
 
     public DbSet<Secret> Secrets { get; set; }
+
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
     public DbSet<SeasonEF> Seasons { get; set; }
 

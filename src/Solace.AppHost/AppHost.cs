@@ -290,15 +290,6 @@ apiServer
 
         service.Environment["StaticDataPath"] = "/app/static-data";
 
-        service.AddVolume(new Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
-        {
-            Name = "dataprotection-keys-volume",
-            Type = "bind",
-            Source = "dataprotection-keys",
-            Target = "/home/app/.aspnet/DataProtection-Keys",
-            ReadOnly = false,
-        });
-
         service.Healthcheck = CreateHealthcheck("ApiServer", isAot: false, retries: 180);
     });
 
@@ -374,15 +365,6 @@ var authServer = builder.AddDotnetProject("auth-server", "../Solace.AuthServer")
     .WithEnvironment("StaticDataPath", staticDataPath)
     .PublishAsDockerComposeService((resource, service) =>
     {
-        service.AddVolume(new Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
-        {
-            Name = "dataprotection-keys-volume",
-            Type = "bind",
-            Source = "dataprotection-keys",
-            Target = "/home/app/.aspnet/DataProtection-Keys",
-            ReadOnly = false,
-        });
-
         service.AddVolume(new Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
         {
             Name = "static-data-volume",
@@ -552,15 +534,6 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
         });
 
         service.Environment["Oidc__EncryptionCertPath"] = "/app/certs/oidc-encryption-cert.pfx";
-
-        service.AddVolume(new Aspire.Hosting.Docker.Resources.ServiceNodes.Volume
-        {
-            Name = "dataprotection-keys-volume",
-            Type = "bind",
-            Source = "dataprotection-keys",
-            Target = "/home/app/.aspnet/DataProtection-Keys",
-            ReadOnly = false,
-        });
 
         service.Healthcheck = CreateHealthcheck("Solace.WebPortal", isAot: false);
     });

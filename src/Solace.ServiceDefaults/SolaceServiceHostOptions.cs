@@ -28,8 +28,6 @@ public sealed class SolaceServiceHostOptions
 
     public HttpProtocols ListenProtocols { get; init; } = HttpProtocols.Http1;
 
-    public string? DataProtectionKeysDirectory { get; init; }
-
     public bool DisableOpenTelemetry { get; init; }
 
     public WebApplicationOptions CreateWebApplicationOptions(string applicationName, string[]? args = null)

@@ -57,13 +57,11 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
 
             var dataDir = Path.GetFullPath(_options.DataDirectory);
             var objectStoreDir = Path.Combine(dataDir, "object_store");
-            var dataProtectionKeysDir = Path.Combine(dataDir, "dataprotection-keys");
             var tmpDir = Path.Combine(dataDir, "tmp");
             var staticDataPath = Path.GetFullPath(_options.StaticDataPath);
 
             Directory.CreateDirectory(dataDir);
             Directory.CreateDirectory(objectStoreDir);
-            Directory.CreateDirectory(dataProtectionKeysDir);
             Directory.CreateDirectory(tmpDir);
 
             var bindAddress = _options.GetBindIPAddress();
@@ -217,7 +215,6 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
                         ListenAddress = bindAddress,
                         ListenPort = _options.AuthServerPort,
                         WebRootPath = Directory.Exists(authWebRoot) ? authWebRoot : null,
-                        DataProtectionKeysDirectory = dataProtectionKeysDir,
                         DisableOpenTelemetry = _options.DisableOpenTelemetry,
                         Configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
                         {
@@ -252,7 +249,6 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
                         LoggerFactory = _loggerFactory,
                         ListenAddress = bindAddress,
                         ListenPort = _options.ApiServerPort,
-                        DataProtectionKeysDirectory = dataProtectionKeysDir,
                         DisableOpenTelemetry = _options.DisableOpenTelemetry,
                         Configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
                         {
@@ -349,7 +345,6 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
                         ListenPort = _options.WebPortalPort,
                         ContentRootPath = _options.WebPortalContentRootPath,
                         WebRootPath = _options.WebPortalWebRootPath,
-                        DataProtectionKeysDirectory = dataProtectionKeysDir,
                         DisableOpenTelemetry = _options.DisableOpenTelemetry,
                         Configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
                         {
