@@ -30,6 +30,7 @@ namespace Solace.StaticData;
 [JsonSerializable(typeof(ChallengesCatalog.TappableChallengeDefinition))]
 [JsonSerializable(typeof(ChallengesCatalog.DailyLoginChallengeDefinition))]
 [JsonSerializable(typeof(ChallengesCatalog.DailyLoginChallengeDefinition[]))]
+[JsonSerializable(typeof(ChallengesCatalog.OobeChallengeDefinition))]
 [JsonSerializable(typeof(ChallengesCatalog.SeasonTranslation))]
 [JsonSerializable(typeof(ChallengesCatalog.ChallengeTranslation))]
 [JsonSerializable(typeof(IReadOnlyDictionary<string, ChallengesCatalog.SeasonTranslation>))]

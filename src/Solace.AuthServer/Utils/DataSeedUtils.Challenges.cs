@@ -419,6 +419,37 @@ internal static partial class DataSeedUtils
             }
         }
 
+        foreach (var (_, staticOobeChallenge) in staticData.OobeChallenges)
+        {
+            desiredChallenges.Add(new ChallengeDefinitionEF
+            {
+                Id = staticOobeChallenge.Id,
+                SeasonId = null,
+                Category = ChallengeCategoryEF.Activity,
+                Duration = ChallengeDurationEF.OOBE,
+                Type = ChallengeTypeEF.Regular,
+                CategoryKey = "activity",
+                Rarity = null,
+                Weight = 1,
+                IsEnabled = true,
+                ParentId = null,
+                PrerequisiteIds = [],
+                PrerequisiteLogicalCondition = LogicalConditionEF.And,
+                Order = staticOobeChallenge.Order,
+                TotalThreshold = staticOobeChallenge.TotalThreshold,
+                ObjectiveType = MapObjectiveType(staticOobeChallenge.ObjectiveType),
+                ObjectiveTarget = staticOobeChallenge.ObjectiveTarget,
+                ObjectiveMetadata = staticOobeChallenge.ObjectiveMetadata,
+                IsFinalSeasonChallenge = false,
+                Rewards = ConvertRewards(staticOobeChallenge.Rewards),
+            });
+
+            foreach (var (language, key, value) in staticOobeChallenge.GetAllTranslations())
+            {
+                desiredTranslations[(language, key)] = value;
+            }
+        }
+
         // sync challenges
         foreach (var desiredChallenge in desiredChallenges)
         {

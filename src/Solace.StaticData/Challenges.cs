@@ -13,6 +13,7 @@ public sealed class ChallengesCatalog
     public readonly FrozenDictionary<Guid, DailyChallengeDefinition> DailyChallenges;
     public readonly FrozenDictionary<Guid, TappableChallengeDefinition> TappableChallenges;
     public readonly FrozenDictionary<Guid, DailyLoginChallengeDefinition> DailyLoginChallenges;
+    public readonly FrozenDictionary<Guid, OobeChallengeDefinition> OobeChallenges;
 
     internal ChallengesCatalog(string dir)
     {
@@ -213,12 +214,41 @@ public sealed class ChallengesCatalog
             }
         }
 
+        var oobeChallengesList = new List<OobeChallengeDefinition>();
+        var oobeDir = Path.Combine(dir, "oobe");
+        if (Directory.Exists(oobeDir))
+        {
+            foreach (var filePath in Directory.EnumerateFiles(oobeDir, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                using var stream = File.OpenRead(filePath);
+                var oobeChallenge = JsonSerializer.Deserialize(stream, AppJsonContext.Default.OobeChallengeDefinition);
+                if (oobeChallenge is null)
+                {
+                    continue;
+                }
+
+                var fileName = Path.GetFileNameWithoutExtension(filePath);
+                if (Guid.TryParse(fileName, out var fileGuid) && fileGuid != oobeChallenge.Id)
+                {
+                    throw new InvalidDataException($"OOBE challenge file '{filePath}' id '{oobeChallenge.Id}' does not match filename '{fileName}'.");
+                }
+
+                if (oobeChallenge.TotalThreshold < 1)
+                {
+                    throw new InvalidDataException($"OOBE challenge '{oobeChallenge.Id}' must have totalThreshold >= 1.");
+                }
+
+                oobeChallengesList.Add(oobeChallenge);
+            }
+        }
+
         Seasons = seasonsList.ToFrozenDictionary(season => season.Id);
         SeasonChallenges = seasonChallengesList.ToFrozenDictionary(challenge => challenge.Id);
         JournalChallenges = journalChallengesList.ToFrozenDictionary(challenge => challenge.Id);
         DailyChallenges = dailyChallengesList.ToFrozenDictionary(challenge => challenge.Id);
         TappableChallenges = tappableChallengesList.ToFrozenDictionary(challenge => challenge.Id);
         DailyLoginChallenges = dailyLoginChallengesList.ToFrozenDictionary(challenge => challenge.Id);
+        OobeChallenges = oobeChallengesList.ToFrozenDictionary(challenge => challenge.Id);
     }
 
     public sealed record SeasonDefinition(
@@ -367,6 +397,23 @@ public sealed class ChallengesCatalog
     )
     {
         public IReadOnlyList<Guid> PrerequisiteIds { get; init; } = PrerequisiteIds ?? [];
+        public Rewards Rewards { get; init; } = Rewards ?? new();
+
+        public IEnumerable<(string Language, string Key, string Value)> GetAllTranslations()
+            => EnumerateChallengeTranslations(Id, Translations);
+    }
+
+    public sealed record OobeChallengeDefinition(
+        Guid Id,
+        int Order,
+        int TotalThreshold,
+        ObjectiveType ObjectiveType,
+        IReadOnlyDictionary<string, ChallengeTranslation> Translations,
+        Guid? ObjectiveTarget = null,
+        string? ObjectiveMetadata = null,
+        Rewards? Rewards = null
+    )
+    {
         public Rewards Rewards { get; init; } = Rewards ?? new();
 
         public IEnumerable<(string Language, string Key, string Value)> GetAllTranslations()
