@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
 using Solace.Db.Earth.Models.Player;
+using Solace.WebPortal.Common.Features.Players;
 
 namespace Solace.IntegrationTests;
 
@@ -270,6 +271,58 @@ public sealed partial class SolaceIntegrationTests
         foreach (var flag in expectedTrueFlags)
         {
             await Assert.That(result![flag]?.GetValue<bool>()).IsTrue();
+        }
+    }
+
+    [Test, NotInParallel]
+    public async Task Tutorial_WebPortalEndpoint_ResetAndCompleteUpdateStatusAndTokens(CancellationToken cancellationToken)
+    {
+        using var webPortalClient = await CreateAuthenticatedWebPortalClientAsync(cancellationToken);
+
+        try
+        {
+            // Reset tutorial (requires ManagePlayers — owner account has it)
+            using (var resetResp = await webPortalClient.PostAsJsonAsync(
+                $"/api/players/{_fixture.ProfileId}/tutorial",
+                new UpdatePlayerTutorialCommand(TutorialAction.Reset),
+                cancellationToken))
+            {
+                await Assert.That(resetResp).IsOk();
+            }
+
+            var afterReset = await webPortalClient.GetFromJsonAsync<PlayerDto>($"/api/players/{_fixture.ProfileId}", cancellationToken);
+            await Assert.That(afterReset).IsNotNull();
+            await Assert.That(afterReset!.TutorialSeeded).IsTrue();
+            await Assert.That(afterReset.TutorialCompleted).IsFalse();
+            await Assert.That(afterReset.RemainingOobeTokenCount).IsGreaterThan(0);
+
+            // Complete / skip tutorial
+            using (var completeResp = await webPortalClient.PostAsJsonAsync(
+                $"/api/players/{_fixture.ProfileId}/tutorial",
+                new UpdatePlayerTutorialCommand(TutorialAction.Complete),
+                cancellationToken))
+            {
+                await Assert.That(completeResp).IsOk();
+            }
+
+            var afterComplete = await webPortalClient.GetFromJsonAsync<PlayerDto>($"/api/players/{_fixture.ProfileId}", cancellationToken);
+            await Assert.That(afterComplete).IsNotNull();
+            await Assert.That(afterComplete!.TutorialSeeded).IsTrue();
+            await Assert.That(afterComplete.TutorialCompleted).IsTrue();
+            await Assert.That(afterComplete.RemainingOobeTokenCount).IsEqualTo(0);
+        }
+        finally
+        {
+            await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
+            await earthDb.Tokens
+                .OfType<TutorialTokenEF>()
+                .Where(token => token.ProfileId == _fixture.ProfileId)
+                .ExecuteDeleteAsync(cancellationToken);
+            await earthDb.Profiles
+                .Where(profile => profile.Id == _fixture.ProfileId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(profile => profile.TutorialSeeded, true)
+                    .SetProperty(profile => profile.TutorialCompleted, true), cancellationToken);
         }
     }
 }

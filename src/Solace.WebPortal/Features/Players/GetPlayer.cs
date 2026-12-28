@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
+using Solace.Db.Earth.Models.Player;
 using Solace.StaticData;
 using Solace.WebPortal.Common;
 using Solace.WebPortal.Common.Features.Players;
@@ -43,7 +44,7 @@ public static partial class GetPlayer
         var profile = await earthDb.Profiles
             .AsNoTracking()
             .Include(profile => profile.Boosts)
-            .Select(profile => new { profile.Id, profile.WebPortalAccountId, profile.Username, profile.Health, profile.Level, profile.Experience, PurchasedRubies = profile.Rubies.Purchased, EarnedRubies = profile.Rubies.Earned, profile.Boosts, })
+            .Select(profile => new { profile.Id, profile.WebPortalAccountId, profile.Username, profile.Health, profile.Level, profile.Experience, PurchasedRubies = profile.Rubies.Purchased, EarnedRubies = profile.Rubies.Earned, profile.Boosts, profile.TutorialSeeded, profile.TutorialCompleted, })
             .FirstOrDefaultAsync(profile => profile.Id == query.ProfileId, cancellationToken);
 
         if (profile is null)
@@ -60,6 +61,11 @@ public static partial class GetPlayer
 
         var buildplateCount = await earthDb.PlayerBuildplates
             .CountAsync(buildplate => buildplate.ProfileId == query.ProfileId, cancellationToken);
+
+        var remainingOobeTokenCount = await earthDb.Tokens
+            .OfType<TutorialTokenEF>()
+            .AsNoTracking()
+            .CountAsync(token => token.ProfileId == query.ProfileId && TutorialTokenSeeder.LinearOobeKinds.Contains(token.Kind), cancellationToken);
 
         var ownerUsername = profile.WebPortalAccountId is null
             ? null
@@ -79,6 +85,9 @@ public static partial class GetPlayer
             PlayerUtils.GetLevelProgressPercentage(profile.Level, profile.Experience, staticData.Levels),
             profile.PurchasedRubies,
             profile.EarnedRubies,
-            buildplateCount));
+            buildplateCount,
+            profile.TutorialSeeded,
+            profile.TutorialCompleted,
+            remainingOobeTokenCount));
     }
 }

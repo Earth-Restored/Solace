@@ -24,6 +24,12 @@ public sealed class AccountViewModel
 
     public int TotalRubies => EarnedRubies + PurchasedRubies;
 
+    public bool TutorialSeeded { get; set; }
+
+    public bool TutorialCompleted { get; set; }
+
+    public int RemainingOobeTokenCount { get; set; }
+
     public static AccountViewModel FromDto(PlayerDto player)
          => new()
          {
@@ -36,5 +42,8 @@ public sealed class AccountViewModel
              LevelProgressPercentage = player.LevelProgressPercentage,
              PurchasedRubies = player.PurchasedRubies,
              EarnedRubies = player.EarnedRubies,
+             TutorialSeeded = player.TutorialSeeded,
+             TutorialCompleted = player.TutorialCompleted,
+             RemainingOobeTokenCount = player.RemainingOobeTokenCount,
          };
 }
