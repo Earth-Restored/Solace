@@ -18,4 +18,8 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Solace.Buildplate.Tests" />
+  </ItemGroup>
+
 </Project>

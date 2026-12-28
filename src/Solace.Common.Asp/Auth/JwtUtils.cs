@@ -131,7 +131,7 @@ public static partial class JwtUtils
 
             return new Token<TData>(DateTimeOffset.FromUnixTimeSeconds(issuedSeconds), expires, allowExpired && expires < now, data);
         }
-        catch (SecurityTokenArgumentException exception)
+        catch (ArgumentException exception)
         {
             LogJwtVerificationFail(logger, exception);
             return null;

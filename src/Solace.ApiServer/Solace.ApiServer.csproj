@@ -34,4 +34,8 @@
     <Compile Include="../Shared/BoostUtils.cs" Link="BoostUtils.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Solace.ApiServer.Tests" />
+  </ItemGroup>
+
 </Project>

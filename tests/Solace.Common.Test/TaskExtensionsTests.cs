@@ -27,4 +27,21 @@ public sealed class TaskExtensionsTests
         var caughtException = await handlerTriggered.Task;
         await Assert.That(caughtException).IsEqualTo(expectedException);
     }
+
+    [Test]
+    public async Task Forget_AlreadyFaultedAndCanceledTasks_HandledCleanly()
+    {
+        Exception? caught = null;
+        var faulted = Task.FromException(new InvalidOperationException("Already faulted"));
+        faulted.Forget(ex => caught = ex);
+        await Assert.That(caught).IsTypeOf<InvalidOperationException>();
+
+        // Null handler logs via GlobalLoggerFactory without throwing
+        faulted.Forget();
+
+        var canceled = Task.FromCanceled(new CancellationToken(canceled: true));
+        var handlerCalled = false;
+        canceled.Forget(_ => handlerCalled = true);
+        await Assert.That(handlerCalled).IsFalse();
+    }
 }

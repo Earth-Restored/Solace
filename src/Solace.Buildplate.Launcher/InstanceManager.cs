@@ -419,31 +419,36 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         LogBuildplateInstanceStopped(instanceId);
     }
 
+    internal static async Task WaitUntilUnloadTimeAsync(DateTimeOffset shutdownTime, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        // Allow AdventureRuntime on the Fabric server a 3s grace window to kick players cleanly
+        var unloadAt = shutdownTime + TimeSpan.FromSeconds(3);
+        var currentTime = timeProvider.GetUtcNow();
+        while (currentTime < unloadAt && !cancellationToken.IsCancellationRequested)
+        {
+            var duration = unloadAt - currentTime;
+            if (duration > TimeSpan.Zero)
+            {
+                var delayMs = (int)double.Min(int.MaxValue, duration.TotalMilliseconds > 2000 ? duration.TotalMilliseconds / 2 : duration.TotalMilliseconds);
+                await Task.Delay(TimeSpan.FromMilliseconds(delayMs), timeProvider, cancellationToken);
+            }
+
+            currentTime = timeProvider.GetUtcNow();
+        }
+    }
+
     private void StartShutdownTimer(ActiveInstance activeInstance, CancellationToken cancellationToken)
         => _ = Task.Run(async () =>
         {
             if (activeInstance.ShutdownTime is { } shutdownTime)
             {
-                // Allow AdventureRuntime on the Fabric server a 3s grace window to kick players cleanly
-                var unloadAt = shutdownTime + TimeSpan.FromSeconds(3);
-                var currentTime = _timeProvider.GetUtcNow();
-                while (currentTime < unloadAt && !cancellationToken.IsCancellationRequested)
+                try
                 {
-                    var duration = unloadAt - currentTime;
-                    if (duration > TimeSpan.Zero)
-                    {
-                        try
-                        {
-                            var delayMs = (int)double.Min(int.MaxValue, duration.TotalMilliseconds > 2000 ? duration.TotalMilliseconds / 2 : duration.TotalMilliseconds);
-                            await Task.Delay(delayMs, cancellationToken);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            return;
-                        }
-                    }
-
-                    currentTime = _timeProvider.GetUtcNow();
+                    await WaitUntilUnloadTimeAsync(shutdownTime, _timeProvider, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
                 }
             }
 

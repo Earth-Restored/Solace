@@ -76,4 +76,8 @@
     <DefineConstants>WIN64;$(DefineConstants)</DefineConstants>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Solace.TappablesGenerator.Tests" />
+  </ItemGroup>
+
 </Project>

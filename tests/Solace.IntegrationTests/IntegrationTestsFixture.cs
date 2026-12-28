@@ -29,13 +29,15 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
     public HttpClient AuthServerClient { get; private set; } = null!;
     public HttpClient WebPortalClient { get; private set; } = null!;
     public HttpClient ApiClient { get; private set; } = null!;
+    public HttpClient LocatorClient { get; private set; } = null!;
+    public HttpClient CdnClient { get; private set; } = null!;
     public EventBusClient EventBus { get; private set; } = null!;
     public string? GenoaToken { get; set; }
 
     public async Task InitializeAsync()
     {
         App = await AppHostExtensions.RunAsync(
-            ["postgres", "db-setup", "event-bus", "auth-server", "object-store", "web-portal", "api-server", "tappable-generator"],
+            ["postgres", "db-setup", "event-bus", "auth-server", "object-store", "web-portal", "api-server", "tappable-generator", "locator", "cdn"],
             [
                 // use default (localhost + port)
                 "Shared:PublicEndpoints:WebPortal=",
@@ -49,6 +51,8 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
         AuthServerClient = App.CreateHttpClient("auth-server", "http");
         WebPortalClient = App.CreateHttpClient("web-portal", "http");
         ApiClient = App.CreateHttpClient("api-server", "http");
+        LocatorClient = App.CreateHttpClient("locator", "http");
+        CdnClient = App.CreateHttpClient("cdn", "http");
 
         await App.ResourceNotifications.WaitForResourceHealthyAsync("auth-server")
             .WaitAsync(DefaultTimeout);
@@ -60,6 +64,12 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
             .WaitAsync(DefaultTimeout);
 
         await App.ResourceNotifications.WaitForResourceHealthyAsync("tappable-generator")
+            .WaitAsync(DefaultTimeout);
+
+        await App.ResourceNotifications.WaitForResourceHealthyAsync("locator")
+            .WaitAsync(DefaultTimeout);
+
+        await App.ResourceNotifications.WaitForResourceHealthyAsync("cdn")
             .WaitAsync(DefaultTimeout);
 
         var eventBusEndpoint = App.GetEndpoint("event-bus", "http").ToString();
@@ -123,6 +133,8 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
             await EventBus.DisposeAsync();
         }
 
+        CdnClient?.Dispose();
+        LocatorClient?.Dispose();
         ApiClient?.Dispose();
         WebPortalClient?.Dispose();
         AuthServerClient?.Dispose();

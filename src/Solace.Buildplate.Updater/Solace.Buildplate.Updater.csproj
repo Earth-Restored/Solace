@@ -23,4 +23,8 @@
     <ProjectReference Include="../Solace.StaticData/Solace.StaticData.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Solace.Buildplate.Tests" />
+  </ItemGroup>
+
 </Project>

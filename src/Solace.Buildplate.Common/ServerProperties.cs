@@ -67,7 +67,54 @@ public sealed class ServerProperties : IDictionary<string, string>
     }
 
     public async Task SaveAsync(IFile path, CancellationToken cancellationToken = default)
-        => await path.WriteAllLinesAsync(_dict.Select(item => $"{item.Key}={item.Value}"), cancellationToken);
+        => await path.WriteAllLinesAsync(_dict.Select(item => $"{Escape(item.Key, isKey: true)}={Escape(item.Value, isKey: false)}"), cancellationToken);
+
+    private static string Escape(string input, bool isKey)
+    {
+        if (input.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(input.Length);
+        for (var i = 0; i < input.Length; i++)
+        {
+            var c = input[i];
+            switch (c)
+            {
+                case '\\':
+                    builder.Append(@"\\");
+                    break;
+                case '\r':
+                    builder.Append(@"\r");
+                    break;
+                case '\n':
+                    builder.Append(@"\n");
+                    break;
+                case '\t':
+                    builder.Append(@"\t");
+                    break;
+                case '\f':
+                    builder.Append(@"\f");
+                    break;
+                case '\b':
+                    builder.Append(@"\b");
+                    break;
+                case ' ' when isKey || i == 0:
+                    builder.Append(@"\ ");
+                    break;
+                case '=' or ':' when isKey:
+                case '#' or '!' when isKey && i == 0:
+                    builder.Append('\\').Append(c);
+                    break;
+                default:
+                    builder.Append(c);
+                    break;
+            }
+        }
+
+        return builder.ToString();
+    }
 
     private static bool IsLineContinued(StringBuilder builder)
     {

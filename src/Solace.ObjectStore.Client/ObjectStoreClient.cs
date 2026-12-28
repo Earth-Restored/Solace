@@ -121,15 +121,27 @@ public sealed class ObjectStoreClient : IAsyncDisposable
 
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         int bytesRead;
+        var sentAny = false;
         try
         {
             while ((bytesRead = await data.ReadAsync(buffer, cancellationToken)) > 0)
             {
+                sentAny = true;
                 await call.RequestStream.WriteAsync(new StoreObjectRequest
                 {
                     IdLow = idLowHigh.Low,
                     IdHigh = idLowHigh.High,
                     ChunkData = ByteString.CopyFrom(buffer, 0, bytesRead),
+                }, cancellationToken);
+            }
+
+            if (!sentAny)
+            {
+                await call.RequestStream.WriteAsync(new StoreObjectRequest
+                {
+                    IdLow = idLowHigh.Low,
+                    IdHigh = idLowHigh.High,
+                    ChunkData = ByteString.Empty,
                 }, cancellationToken);
             }
 

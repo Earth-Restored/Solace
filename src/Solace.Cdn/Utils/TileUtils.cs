@@ -53,26 +53,13 @@ internal static partial class TileUtils
 
         await using (var earthDb = await earthDbFactory.CreateDbContextAsync(cancellationToken))
         {
-            var existingTile = await earthDb.Tiles
-                .AsTracking()
-                .FirstOrDefaultAsync(tile => tile.Id == dbPos, cancellationToken);
-
-            if (existingTile is not null)
-            {
-                existingTile.ObjectStoreId = tileObjectId.Value;
-            }
-            else
-            {
-                var newTile = new Db.Earth.Models.Global.Tile()
-                {
-                    Id = dbPos,
-                    ObjectStoreId = tileObjectId.Value,
-                };
-
-                earthDb.Tiles.Add(newTile);
-            }
-
-            await earthDb.SaveChangesAsync(cancellationToken);
+            await earthDb.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO "Tiles" ("Id", "ObjectStoreId") VALUES ({0}, {1})
+                ON CONFLICT ("Id") DO UPDATE SET "ObjectStoreId" = EXCLUDED."ObjectStoreId";
+                """,
+                [dbPos, tileObjectId.Value],
+                cancellationToken);
         }
 
         LogTileStored(logger, tileX, tileY, tileObjectId.Value);
@@ -97,7 +84,7 @@ internal static partial class TileUtils
     }
 
     private static long ToDbPos(int tileX, int tileY)
-        => unchecked((long)tileX | ((long)tileY << 32));
+        => unchecked((uint)tileX | ((long)tileY << 32));
 
     internal sealed record RenderTileRequest(int TileX, int TileY, int Zoom);
 

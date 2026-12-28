@@ -154,7 +154,7 @@ internal sealed partial class SetupService : IDisposable
 
                     if (GetServerStartedRegex().IsMatch(e.Data))
                     {
-                        serverStarted.SetResult();
+                        serverStarted.TrySetResult();
                     }
                 };
 
@@ -263,7 +263,7 @@ internal sealed partial class SetupService : IDisposable
         return serverFile;
     }
 
-    private static bool TryGetFabricLoaderVersion(string serverJarPath, [NotNullWhen(true)] out Version? loaderVersion)
+    internal static bool TryGetFabricLoaderVersion(string serverJarPath, [NotNullWhen(true)] out Version? loaderVersion)
     {
         loaderVersion = null;
 

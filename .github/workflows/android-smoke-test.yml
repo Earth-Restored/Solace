@@ -1,0 +1,103 @@
+name: Android Emulator Smoke Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Optional git ref to test (e.g. refs/pull/64/head for fork PRs; defaults to selected branch)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-emulator-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Enable KVM for Android emulator
+        shell: bash
+        run: |
+          if [ -e /dev/kvm ] && { [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; }; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Install Android workload and native build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v bison >/dev/null 2>&1 || ! command -v flex >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y bison flex
+          fi
+          if ! dotnet workload list | grep -q '^android[[:space:]]'; then
+            dotnet workload install android
+          fi
+
+      - name: Cache Android x86_64 native dependencies
+        id: cache-android-deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            src/Solace.Mobile.Android/NativeDeps/jniLibs/x86_64
+            src/Solace.Mobile.Android/NativeDeps/assets/postgres-lib-x86_64.tar.gz
+            src/Solace.Mobile.Android/NativeDeps/assets/postgres-share.tar.gz
+            src/Solace.Mobile.Android/NativeDeps/assets/jre21-x86_64.tar.gz
+          key: android-deps-x86_64-${{ hashFiles('scripts/build-android-deps.ps1', 'src/Solace.Mobile.Android/Native/java_launcher.c') }}
+
+      - name: Build native Android x86_64 PostgreSQL 18 + JRE dependencies
+        if: steps.cache-android-deps.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ndk = if ($env:ANDROID_NDK_LATEST_HOME) { $env:ANDROID_NDK_LATEST_HOME } else { $env:ANDROID_NDK_HOME }
+          ./scripts/build-android-deps.ps1 -Abis x86_64 -AndroidNdkHome $ndk
+
+      - name: Stage staticdata and WebPortal assets
+        shell: pwsh
+        run: ./scripts/stage-android-assets.ps1
+
+      - name: Build Android x86_64 Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build src/Solace.Mobile.Android/Solace.Mobile.Android.csproj \
+            -c Debug \
+            -p:AndroidTargetRid=android-x64 \
+            -p:EmbedAssembliesIntoApk=true
+
+      - name: Run smoke test on Android x86_64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/run-android-emulator-smoke-test.sh
+
+      - name: Upload Android logcat on failure
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-smoke-logcat
+          path: android-smoke-logcat.txt
+          if-no-files-found: ignore

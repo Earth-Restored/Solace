@@ -19,7 +19,7 @@ public sealed partial class GetPlayerStatistics(
 {
     [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
     public sealed record Query(
-        string[] StatisticNames
+        string[]? StatisticNames
     );
 
     [JsonNamingPolicy(JsonKnownNamingPolicy.PascalCase)]
@@ -83,7 +83,7 @@ public sealed partial class GetPlayerStatistics(
             200,
             "OK",
             new Response(
-                query.StatisticNames
+                (query.StatisticNames ?? [])
                     .Where(statistics.ContainsKey)
                     .Select(field => new Statistic(field, statistics[field])
                     {

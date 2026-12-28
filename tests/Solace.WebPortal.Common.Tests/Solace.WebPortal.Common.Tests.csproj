@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1707;MA0002</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Solace.WebPortal.Common/Solace.WebPortal.Common.csproj" />
+    <ProjectReference Include="../../src/Solace.WebPortal.Client/Solace.WebPortal.Client.csproj" />
+  </ItemGroup>
+
+</Project>

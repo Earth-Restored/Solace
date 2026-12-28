@@ -35,11 +35,16 @@ public sealed class CatalogService : IDisposable
 
     public void ClearCache()
     {
-        lock (_lock)
+        _lock.Wait();
+        try
         {
             _itemData = null;
             _itemById = null;
             _cacheExpiration = DateTimeOffset.MinValue;
+        }
+        finally
+        {
+            _lock.Release();
         }
     }
 

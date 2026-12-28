@@ -28,6 +28,7 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
 
     private bool _started;
+    private int _disposed;
 
     public SolaceAllInOneHost(SolaceAllInOneOptions options, ILoggerFactory loggerFactory)
     {
@@ -434,6 +435,11 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         await StopAsync(CancellationToken.None);
         _lifecycleLock.Dispose();
     }

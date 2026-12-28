@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1707;MA0002</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Solace.Buildplate.Common/Solace.Buildplate.Common.csproj" />
+    <ProjectReference Include="../../src/Solace.Buildplate.Launcher/Solace.Buildplate.Launcher.csproj" />
+    <ProjectReference Include="../../src/Solace.Buildplate.ServerSetup/Solace.Buildplate.ServerSetup.csproj" />
+    <ProjectReference Include="../../src/Solace.Buildplate.Updater/Solace.Buildplate.Updater.csproj" />
+  </ItemGroup>
+
+</Project>
