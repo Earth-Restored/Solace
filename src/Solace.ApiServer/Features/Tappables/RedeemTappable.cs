@@ -109,7 +109,11 @@ internal static partial class RedeemTappable
             rewards.AddExperiencePoints(experiencePoints * item.Count);
         }
 
-        rewards.AddRubies(1);
+        var rubyDropChance = staticData.TappablesConfig.RubyDropChance;
+        if (rubyDropChance >= 100 || (rubyDropChance > 0 && Random.Shared.Next(0, 100) < rubyDropChance))
+        {
+            rewards.AddRubies(1);
+        }
 
         earthDb.RedeemedTappables.Add(new RedeemedTappableEF { ProfileId = accountId, TappableId = tappable.Id, ExpiresAt = tappable.SpawnTime + tappable.ValidFor, });
         var results = new ResultsEF.Builder();

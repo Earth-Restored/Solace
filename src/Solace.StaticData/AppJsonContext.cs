@@ -23,6 +23,7 @@ namespace Solace.StaticData;
 [JsonSerializable(typeof(Playfab.Tab))]
 [JsonSerializable(typeof(StaticBuidplateInfo))]
 [JsonSerializable(typeof(TappablesConfig.TappableConfig))]
+[JsonSerializable(typeof(TappablesConfig.TappableSpawnConfig))]
 [JsonSerializable(typeof(ChallengesCatalog.SeasonDefinition))]
 [JsonSerializable(typeof(ChallengesCatalog.SeasonChallengeDefinition))]
 [JsonSerializable(typeof(ChallengesCatalog.JournalChallengeDefinition))]

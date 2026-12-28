@@ -236,7 +236,19 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
     private void SpawnTappablesForTile(int tileX, int tileY, DateTimeOffset currentTime, List<Tappable> tappables, List<Encounter> encounters, bool immediateSpawn = false)
     {
         var tileKey = TileUtils.XYToInt(tileX, tileY);
-        var spawnedTappables = _tappableGenerator.GenerateTappables(tileX, tileY, currentTime, immediateSpawn);
+        var existingTappableCount = 0;
+        if (_tappables.TryGetValue(tileKey, out var tileTappables))
+        {
+            foreach (var existing in tileTappables.Values)
+            {
+                if (existing.SpawnTime + existing.ValidFor > currentTime)
+                {
+                    existingTappableCount++;
+                }
+            }
+        }
+
+        var spawnedTappables = _tappableGenerator.GenerateTappables(tileX, tileY, currentTime, immediateSpawn, existingTappableCount);
         foreach (var tappable in spawnedTappables)
         {
             _tappables.GetOrAdd(tileKey, static _ => [])[tappable.Id] = tappable;
