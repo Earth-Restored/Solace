@@ -1,22 +1,30 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 using Solace.Cli.Models;
 
 namespace Solace.Cli.Services;
 
 internal static class StaticDataMerger
 {
-    public static StaticDataMergeResult Merge(
-        string sourceStaticDataDir,
-        string targetStaticDataDir,
-        ReleaseManifest? oldManifest,
-        ReleaseManifest newManifest,
-        Action<int>? onTotalKnown = null,
-        Action? onItemProcessed = null)
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    public static string GetBaseJsonArchivePath(string workingDirectory)
+    {
+        var dataDir = Path.Combine(workingDirectory, "data");
+        return Directory.Exists(dataDir)
+            ? Path.Combine(dataDir, ".solace-staticdata-base.zip")
+            : Path.Combine(workingDirectory, ".solace-staticdata-base.zip");
+    }
+
+    public static StaticDataMergeResult Merge(string sourceStaticDataDir, string targetStaticDataDir, ReleaseManifest? oldManifest, ReleaseManifest newManifest, string? baseJsonArchivePath = null, Action<int>? onTotalKnown = null, Action? onItemProcessed = null)
     {
         Directory.CreateDirectory(targetStaticDataDir);
 
         var copied = 0;
         var deleted = 0;
         var preserved = 0;
+        var merged = 0;
 
         var genoaDir = Path.Combine(targetStaticDataDir, "resourcepacks", "genoa");
         var genoaAlreadyPopulated = Directory.Exists(genoaDir) &&
@@ -31,42 +39,78 @@ internal static class StaticDataMerger
         var oldFileCount = oldManifest?.StaticDataFiles.Count ?? 0;
         onTotalKnown?.Invoke(newFiles.Count + oldFileCount);
 
-        foreach (var relPath in newFiles)
+        ZipArchive? baseArchive = null;
+        if (!string.IsNullOrEmpty(baseJsonArchivePath) && File.Exists(baseJsonArchivePath))
         {
             try
             {
-                var normalized = relPath.Replace('\\', '/').TrimStart('/');
-                if (IsUnsafeRelativePath(normalized))
-                {
-                    continue;
-                }
-
-                if (IsNeverOverwritePath(normalized, genoaAlreadyPopulated))
-                {
-                    preserved++;
-                    continue;
-                }
-
-                var source = Path.Combine(sourceStaticDataDir, normalized);
-                if (!File.Exists(source))
-                {
-                    continue;
-                }
-
-                var destination = Path.Combine(targetStaticDataDir, normalized);
-                var destinationDirectory = Path.GetDirectoryName(destination);
-                if (!string.IsNullOrEmpty(destinationDirectory))
-                {
-                    Directory.CreateDirectory(destinationDirectory);
-                }
-
-                File.Copy(source, destination, overwrite: true);
-                copied++;
+                baseArchive = ZipFile.OpenRead(baseJsonArchivePath);
             }
-            finally
+            catch
             {
-                onItemProcessed?.Invoke();
+                baseArchive = null;
             }
+        }
+
+        try
+        {
+            foreach (var relativePath in newFiles)
+            {
+                try
+                {
+                    var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+                    if (IsUnsafeRelativePath(normalized))
+                    {
+                        continue;
+                    }
+
+                    if (IsNeverOverwritePath(normalized, genoaAlreadyPopulated))
+                    {
+                        preserved++;
+                        continue;
+                    }
+
+                    var source = Path.Combine(sourceStaticDataDir, normalized);
+                    if (!File.Exists(source))
+                    {
+                        continue;
+                    }
+
+                    var destination = Path.Combine(targetStaticDataDir, normalized);
+                    var destinationDirectory = Path.GetDirectoryName(destination);
+                    if (!string.IsNullOrEmpty(destinationDirectory))
+                    {
+                        Directory.CreateDirectory(destinationDirectory);
+                    }
+
+                    if (ShouldSmartMergeJson(normalized) && File.Exists(destination))
+                    {
+                        var outcome = MergeJsonFile(normalized, source, destination, oldManifest, baseArchive);
+                        if (outcome is JsonMergeOutcome.Merged)
+                        {
+                            merged++;
+                            continue;
+                        }
+
+                        if (outcome is JsonMergeOutcome.Preserved)
+                        {
+                            preserved++;
+                            continue;
+                        }
+                    }
+
+                    File.Copy(source, destination, overwrite: true);
+                    copied++;
+                }
+                finally
+                {
+                    onItemProcessed?.Invoke();
+                }
+            }
+        }
+        finally
+        {
+            baseArchive?.Dispose();
         }
 
         if (oldManifest is not null && oldManifest.StaticDataFiles.Count > 0)
@@ -100,8 +144,122 @@ internal static class StaticDataMerger
             deleted += CleanupStaleVersionedMods(targetStaticDataDir, newFiles);
         }
 
-        return new StaticDataMergeResult(copied, deleted, preserved);
+        if (!string.IsNullOrEmpty(baseJsonArchivePath))
+        {
+            SaveBaseJsonArchive(sourceStaticDataDir, baseJsonArchivePath);
+        }
+
+        return new StaticDataMergeResult(copied, deleted, preserved, merged);
     }
+
+    public static void SaveBaseJsonArchive(string staticDataDir, string archivePath)
+    {
+        if (!Directory.Exists(staticDataDir))
+        {
+            return;
+        }
+
+        try
+        {
+            var archiveDir = Path.GetDirectoryName(archivePath);
+            if (!string.IsNullOrEmpty(archiveDir))
+            {
+                Directory.CreateDirectory(archiveDir);
+            }
+
+            var tempPath = $"{archivePath}.tmp";
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+
+            using (var archive = ZipFile.Open(tempPath, ZipArchiveMode.Create))
+            {
+                foreach (var file in Directory.EnumerateFiles(staticDataDir, "*.json", SearchOption.AllDirectories))
+                {
+                    var normalized = Path.GetRelativePath(staticDataDir, file).Replace('\\', '/');
+                    if (!ShouldSmartMergeJson(normalized))
+                    {
+                        continue;
+                    }
+
+                    archive.CreateEntryFromFile(file, normalized, CompressionLevel.SmallestSize);
+                }
+            }
+
+            File.Move(tempPath, archivePath, overwrite: true);
+        }
+        catch
+        {
+        }
+    }
+
+    private enum JsonMergeOutcome
+    {
+        Overwrite,
+        Merged,
+        Preserved,
+    }
+
+    private static JsonMergeOutcome MergeJsonFile(string normalizedPath, string sourcePath, string destinationPath, ReleaseManifest? oldManifest, ZipArchive? baseArchive)
+    {
+        var destHash = ComputeSha256Hex(destinationPath);
+
+        // unmodified relative to installed manifest
+        if (oldManifest is not null
+            && oldManifest.StaticDataFiles.TryGetValue(normalizedPath, out var oldHash)
+            && string.Equals(destHash, oldHash, StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonMergeOutcome.Overwrite;
+        }
+
+        var sourceHash = ComputeSha256Hex(sourcePath);
+        if (string.Equals(destHash, sourceHash, StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonMergeOutcome.Preserved;
+        }
+
+        var baseJson = ReadEntryFromArchive(baseArchive, normalizedPath);
+        var userJson = File.ReadAllText(destinationPath, Encoding.UTF8);
+        var newJson = File.ReadAllText(sourcePath, Encoding.UTF8);
+
+        if (!JsonConfigMerger.TryMerge(baseJson, userJson, newJson, out var mergedJson))
+        {
+            return JsonMergeOutcome.Preserved;
+        }
+
+        File.WriteAllText(destinationPath, mergedJson + Environment.NewLine, Utf8NoBom);
+        return JsonMergeOutcome.Merged;
+    }
+
+    private static string? ReadEntryFromArchive(ZipArchive? archive, string normalizedPath)
+    {
+        if (archive is null)
+        {
+            return null;
+        }
+
+        var entry = archive.GetEntry(normalizedPath);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        using var stream = entry.Open();
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
+    private static string ComputeSha256Hex(string filePath)
+    {
+        using var stream = File.OpenRead(filePath);
+        var hash = SHA256.HashData(stream);
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private static bool ShouldSmartMergeJson(string normalizedPath)
+        => normalizedPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
+           !normalizedPath.StartsWith("resourcepacks/", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsNeverOverwritePath(string normalizedPath, bool genoaAlreadyPopulated)
     {

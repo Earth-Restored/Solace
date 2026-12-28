@@ -631,6 +631,12 @@ internal static class SetupCommand
         }
 
         EnsureBindMountPermissions(workingDirectory);
+
+        var baseArchivePath = StaticDataMerger.GetBaseJsonArchivePath(workingDirectory);
+        if (!File.Exists(baseArchivePath))
+        {
+            StaticDataMerger.SaveBaseJsonArchive(Path.Combine(workingDirectory, "staticdata"), baseArchivePath);
+        }
     }
 
     public static void EnsureBindMountPermissions(string workingDirectory)

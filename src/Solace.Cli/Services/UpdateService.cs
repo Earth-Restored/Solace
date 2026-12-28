@@ -437,11 +437,14 @@ internal static partial class UpdateService
                             Path.Combine(workingDirectory, "staticdata"),
                             installedManifest,
                             newManifest,
+                            baseJsonArchivePath: StaticDataMerger.GetBaseJsonArchivePath(workingDirectory),
                             onTotalKnown: total => syncTask.MaxValue = int.Max(1, total),
                             onItemProcessed: () => syncTask.Increment(1));
 
                         syncTask.Value = syncTask.MaxValue;
-                        syncTask.Description = $"[green]Synced staticdata[/] ({mergeResult.Copied} updated, {mergeResult.Deleted} removed, {mergeResult.Preserved} preserved)";
+                        syncTask.Description = mergeResult.Merged > 0
+                            ? $"[green]Synced staticdata[/] ({mergeResult.Copied} updated, {mergeResult.Merged} merged, {mergeResult.Deleted} removed, {mergeResult.Preserved} preserved)"
+                            : $"[green]Synced staticdata[/] ({mergeResult.Copied} updated, {mergeResult.Deleted} removed, {mergeResult.Preserved} preserved)";
                         syncTask.StopTask();
                     }
                 });

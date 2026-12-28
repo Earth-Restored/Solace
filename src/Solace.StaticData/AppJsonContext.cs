@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Solace.Buildplate.Model;
 
@@ -5,7 +6,9 @@ namespace Solace.StaticData;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    PropertyNameCaseInsensitive = true
+    PropertyNameCaseInsensitive = true,
+    ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true
 )]
 [JsonSerializable(typeof(AdventureLootTables.ItemPool))]
 [JsonSerializable(typeof(AdventureLootTables.ItemPoolEntry))]
