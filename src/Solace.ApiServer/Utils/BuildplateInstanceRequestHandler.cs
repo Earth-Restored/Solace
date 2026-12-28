@@ -1378,6 +1378,33 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                 new AdventureRewardTokenEF(playerDisconnectedRequest.PlayerId, instanceId, hasDied, (keepBackpack ? pendingChestRewards?.ToRewards() ?? new Rewards() : new Rewards()).ToDBRewardsModel()),
                 cancellationToken
             );
+
+            if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE
+                && instanceInfo.EncounterId is { } activeAdventureId
+                && !hasDied
+                && pendingChestRewards is not null)
+            {
+                await earthDb.PlayerActiveAdventures
+                    .Where(activeAdventure => activeAdventure.Id == activeAdventureId)
+                    .ExecuteDeleteAsync(cancellationToken);
+
+                if (instanceInfo.PlayerId is not null && instanceInfo.PlayerId == playerDisconnectedRequest.PlayerId)
+                {
+                    LogHostPlayerDisconnectedStoppingInstance(playerDisconnectedRequest.PlayerId, instanceId);
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None);
+                            await _buildplateInstancesManager.StopInstanceAsync(instanceId, CancellationToken.None);
+                        }
+                        catch (Exception exception)
+                        {
+                            LogFailedToStopInstanceAfterHostDisconnect(exception, instanceId);
+                        }
+                    }, CancellationToken.None);
+                }
+            }
         }
 
         if (!isAdventure && instanceInfo.PlayerId is not null && instanceInfo.PlayerId == playerDisconnectedRequest.PlayerId)

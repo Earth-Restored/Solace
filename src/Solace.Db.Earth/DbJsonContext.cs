@@ -18,6 +18,7 @@ namespace Solace.Db.Earth;
 [JsonSerializable(typeof(Guid[]))]
 [JsonSerializable(typeof(SharedBuildplateEF.HotbarItem?[]))]
 [JsonSerializable(typeof(SmeltingSlotEF[]))]
+[JsonSerializable(typeof(TutorialTokenProperties))]
 internal sealed partial class DbJsonContext : JsonSerializerContext
 {
 }

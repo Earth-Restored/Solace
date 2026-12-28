@@ -48,11 +48,10 @@ public sealed partial class SolaceIntegrationTests
 
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
 
-        // First GET /player/tokens lazily initializes Cycle 1 (Day 1) AND generates 3 Daily challenges
-        var (tokens1, updates1) = await GetTokensAsync(client, cancellationToken);
-        await Assert.That(updates1).IsNotNull();
-
+        // First GET /challenges lazily initializes Cycle 1 (Day 1) AND generates 3 Daily challenges,
+        // ensuring challenge definitions arrive on the client before Day 1's ChallengeCompleteToken.
         var challengesJson = await GetChallengesJsonAsync(client, cancellationToken);
+        var (tokens1, _) = await GetTokensAsync(client, cancellationToken);
         var challenges = ((challengesJson["result"] ?? challengesJson["Result"]) as JsonObject)!["challenges"] as JsonObject;
         await Assert.That(challenges).IsNotNull();
 
@@ -135,7 +134,7 @@ public sealed partial class SolaceIntegrationTests
 
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
 
-        await GetTokensAsync(client, cancellationToken);
+        await GetChallengesJsonAsync(client, cancellationToken);
 
         Guid cycle1Id;
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -155,6 +154,7 @@ public sealed partial class SolaceIntegrationTests
                     .ExecuteUpdateAsync(setters => setters.SetProperty(dailyLoginState => dailyLoginState.LastLoginDateUtc, yesterday), cancellationToken);
             }
 
+            await GetChallengesJsonAsync(client, cancellationToken);
             var (tokens, _) = await GetTokensAsync(client, cancellationToken);
 
             await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -182,7 +182,7 @@ public sealed partial class SolaceIntegrationTests
                 .ExecuteUpdateAsync(setters => setters.SetProperty(dailyLoginState => dailyLoginState.LastLoginDateUtc, yesterday), cancellationToken);
         }
 
-        await GetTokensAsync(client, cancellationToken);
+        await GetChallengesJsonAsync(client, cancellationToken);
 
         Guid cycle2Id;
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -203,7 +203,7 @@ public sealed partial class SolaceIntegrationTests
                     .SetProperty(dailyLoginState => dailyLoginState.LastLoginDateUtc, twoDaysAgo), cancellationToken);
         }
 
-        await GetTokensAsync(client, cancellationToken);
+        await GetChallengesJsonAsync(client, cancellationToken);
 
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
         {

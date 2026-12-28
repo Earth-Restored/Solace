@@ -20,6 +20,7 @@ internal sealed partial class ChallengeService : IDisposable
     private readonly ILogger<ChallengeService> _logger;
 
     private List<ChallengeDefinitionEF>? _cachedJournalChallenges;
+    private List<ChallengeDefinitionEF>? _cachedOobeChallenges;
     private readonly SemaphoreSlim _cacheLock = new(1, 1);
     private Subscriber? _subscriber;
 
@@ -59,6 +60,7 @@ internal sealed partial class ChallengeService : IDisposable
         {
             LogChallengesDataUpdated(_logger);
             _cachedJournalChallenges = null;
+            _cachedOobeChallenges = null;
             InvalidateAssignmentDefinitionCaches();
         }
 
@@ -69,12 +71,24 @@ internal sealed partial class ChallengeService : IDisposable
         => GetOrLoadCachedDefinitionsAsync(
             () => _cachedJournalChallenges,
             value => _cachedJournalChallenges = value,
-            ct => earthDb.Challenges
+            cancellationToken => earthDb.Challenges
                 .AsNoTracking()
                 .Where(challenge => challenge.Type == ChallengeTypeEF.Journal && challenge.IsEnabled)
                 .OrderBy(challenge => challenge.Order)
                 .ThenBy(challenge => challenge.Id)
-                .ToListAsync(ct),
+                .ToListAsync(cancellationToken),
+            cancellationToken);
+
+    private Task<List<ChallengeDefinitionEF>> GetOobeChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
+        => GetOrLoadCachedDefinitionsAsync(
+            () => _cachedOobeChallenges,
+            value => _cachedOobeChallenges = value,
+            cancellationToken => earthDb.Challenges
+                .AsNoTracking()
+                .Where(challenge => challenge.Duration == ChallengeDurationEF.OOBE && challenge.IsEnabled)
+                .OrderBy(challenge => challenge.Order)
+                .ThenBy(challenge => challenge.Id)
+                .ToListAsync(cancellationToken),
             cancellationToken);
 
     private async Task<List<ChallengeDefinitionEF>> GetOrLoadCachedDefinitionsAsync(
@@ -132,6 +146,8 @@ internal sealed partial class ChallengeService : IDisposable
         {
             hasUpdates = true;
         }
+
+        await AppendOobeChallengeRecordsAsync(earthDb, profileId, challengeRecords, cancellationToken);
 
         return (new ChallengesResponse(challengeRecords, activeSeasonChallengeId), hasUpdates);
     }
@@ -201,6 +217,8 @@ internal sealed partial class ChallengeService : IDisposable
 
         var assignmentsUpdated = await TrackAssignmentObjectiveProgressAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget, contextMetadata, now, cancellationToken);
 
+        var oobeUpdated = await TrackOobeObjectiveProgressAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget, contextMetadata, results, now, unlockedJournalItems, cancellationToken);
+
         if (objectiveType is ObjectiveTypeEF.JournalItemUnlocked && targetIds.Count > 0)
         {
             unlockedJournalItems.AddRange(targetIds);
@@ -219,12 +237,170 @@ internal sealed partial class ChallengeService : IDisposable
             }
         }
 
-        if (seasonUpdated || journalUpdated || assignmentsUpdated)
+        if (seasonUpdated || journalUpdated || assignmentsUpdated || oobeUpdated)
         {
             results.Challenges();
             results.Tokens();
             await earthDb.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    private async Task AppendOobeChallengeRecordsAsync(EarthDbContext earthDb, Guid profileId, Dictionary<Guid, ChallengeRecord> challengeRecords, CancellationToken cancellationToken = default)
+    {
+        var oobeChallenges = await GetOobeChallengesAsync(earthDb, cancellationToken);
+        if (oobeChallenges.Count is 0)
+        {
+            return;
+        }
+
+        var hasOobeChallengesVisible = await earthDb.Tokens
+            .OfType<TutorialTokenEF>()
+            .AsNoTracking()
+            .AnyAsync(token => token.ProfileId == profileId && token.Kind == TutorialTokenKindEF.OobeChallengesVisible, cancellationToken);
+
+        if (!hasOobeChallengesVisible)
+        {
+            return;
+        }
+
+        var challengeIds = oobeChallenges.Select(challenge => challenge.Id).ToHashSet();
+        var progressByChallengeId = await earthDb.PlayerChallengeProgresses
+            .AsNoTracking()
+            .Where(progress => progress.ProfileId == profileId && challengeIds.Contains(progress.ChallengeId))
+            .ToDictionaryAsync(progress => progress.ChallengeId, cancellationToken);
+
+        var challengeDefs = oobeChallenges.ToDictionary(challenge => challenge.Id);
+
+        foreach (var challenge in oobeChallenges)
+        {
+            progressByChallengeId.TryGetValue(challenge.Id, out var progress);
+            var state = EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
+            var currentCount = progress?.CurrentCount ?? 0;
+            var isComplete = state is ChallengeStateEF.Completed;
+
+            challengeRecords[challenge.Id] = new ChallengeRecord(
+                challenge.Id.ToString(),
+                challenge.ParentId?.ToString(),
+                Guid.Empty.ToString(),
+                ChallengeDuration.OOBE,
+                ChallengeType.Regular,
+                challenge.CategoryKey ?? "activity",
+                null,
+                challenge.Order,
+                null,
+                ChallengeState.FromDb(state),
+                isComplete,
+                ComputePercentComplete(currentCount, challenge.TotalThreshold),
+                currentCount,
+                challenge.TotalThreshold,
+                [.. challenge.PrerequisiteIds.Select(id => id.ToString())],
+                Types.Challenges.LogicalCondition.FromDb(challenge.PrerequisiteLogicalCondition),
+                Rewards.FromDBRewardsModel(challenge.Rewards).ToApiResponse(),
+                [with(StringComparer.Ordinal)]
+            );
+        }
+    }
+
+    private async Task<bool> TrackOobeObjectiveProgressAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, IReadOnlyCollection<Guid> targetIds, int amountPerTarget, string? contextMetadata, ResultsEF.Builder results, DateTimeOffset now, List<Guid> newlyUnlockedJournalItems, CancellationToken cancellationToken = default)
+    {
+        var oobeChallenges = await GetOobeChallengesAsync(earthDb, cancellationToken);
+        if (oobeChallenges.Count is 0)
+        {
+            return false;
+        }
+
+        var matchingChallenges = oobeChallenges
+            .Where(challenge => challenge.ObjectiveType == objectiveType
+                && (challenge.ObjectiveMetadata is null || string.Equals(challenge.ObjectiveMetadata, contextMetadata, StringComparison.OrdinalIgnoreCase))
+                && (challenge.ObjectiveTarget is null || (targetIds.Count > 0 && targetIds.Contains(challenge.ObjectiveTarget.Value))))
+            .ToList();
+
+        if (matchingChallenges.Count is 0)
+        {
+            return false;
+        }
+
+        var hasOobeChallengesVisible = await earthDb.Tokens
+            .OfType<TutorialTokenEF>()
+            .AsNoTracking()
+            .AnyAsync(token => token.ProfileId == profileId && token.Kind == TutorialTokenKindEF.OobeChallengesVisible, cancellationToken);
+
+        if (!hasOobeChallengesVisible)
+        {
+            return false;
+        }
+
+        var allChallengeIds = oobeChallenges.Select(challenge => challenge.Id).ToHashSet();
+        var progressByChallengeId = await earthDb.PlayerChallengeProgresses
+            .AsTracking()
+            .Where(progress => progress.ProfileId == profileId && allChallengeIds.Contains(progress.ChallengeId))
+            .ToDictionaryAsync(progress => progress.ChallengeId, cancellationToken);
+
+        var challengeDefs = oobeChallenges.ToDictionary(challenge => challenge.Id);
+        var anyUpdated = false;
+
+        foreach (var challenge in matchingChallenges)
+        {
+            if (progressByChallengeId.TryGetValue(challenge.Id, out var existing) && existing.IsComplete)
+            {
+                continue;
+            }
+
+            var state = EvaluateChallengeState(challenge, progressByChallengeId, challengeDefs);
+            if (state is not ChallengeStateEF.Active)
+            {
+                continue;
+            }
+
+            var increment = challenge.ObjectiveTarget is { } requiredTarget
+                ? targetIds.Count(id => id == requiredTarget) * amountPerTarget
+                : (targetIds.Count > 0 ? targetIds.Count * amountPerTarget : amountPerTarget);
+
+            if (increment <= 0)
+            {
+                continue;
+            }
+
+            if (existing is null)
+            {
+                existing = new PlayerChallengeProgressEF
+                {
+                    ProfileId = profileId,
+                    ChallengeId = challenge.Id,
+                    CurrentCount = 0,
+                    State = ChallengeStateEF.Active,
+                    IsComplete = false,
+                };
+
+                earthDb.PlayerChallengeProgresses.Add(existing);
+                progressByChallengeId[challenge.Id] = existing;
+            }
+
+            var previousCount = existing.CurrentCount;
+            var newCount = int.Min(previousCount + increment, challenge.TotalThreshold);
+            if (newCount <= previousCount)
+            {
+                continue;
+            }
+
+            existing.CurrentCount = newCount;
+            anyUpdated = true;
+
+            if (existing.CurrentCount >= challenge.TotalThreshold)
+            {
+                existing.IsComplete = true;
+                existing.State = ChallengeStateEF.Completed;
+                existing.CompletedAt = now;
+
+                await CompleteChallengeCoreAsync(earthDb, profileId, challenge, previousCount, existing.CurrentCount, challenge.Category, ChallengeDurationEF.OOBE, expirationTime: null, isFinalSeasonChallenge: null, results, now, _objectStore, _staticData, newlyUnlockedJournalItems, cancellationToken);
+            }
+            else
+            {
+                await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, existing.CurrentCount, challenge.TotalThreshold, challenge.Category, referenceId: null, cancellationToken);
+            }
+        }
+
+        return anyUpdated;
     }
 
     private async Task<bool> AppendJournalChallengeRecordsAsync(EarthDbContext earthDb, Guid profileId, Dictionary<Guid, ChallengeRecord> challengeRecords, IReadOnlyCollection<Guid> newlyUnlockedItems, ResultsEF.Builder results, CancellationToken cancellationToken = default)

@@ -29,14 +29,21 @@ internal static partial class GetTokens
         }
 
         var results = new ResultsEF.Builder();
+        var tutorialSeeded = await TutorialTokenSeeder.EnsureTutorialSeededAsync(earthDb, accountId, cancellationToken);
+        if (tutorialSeeded)
+        {
+            results.Tokens();
+            results.Challenges();
+        }
+
         var (_, tokensChanged) = await seasonService.EnsureSeasonStartTokensAsync(earthDb, accountId, results, cancellationToken);
         if (tokensChanged)
         {
             results.Challenges();
         }
 
-        var dailyOrSignInChanged = await challengeService.EnsureDailyAndSignInChallengesAsync(earthDb, accountId, results, cancellationToken);
-        var hasUpdates = tokensChanged || dailyOrSignInChanged;
+        var dailyOrSignInChanged = await challengeService.EnsureDailyAndSignInChallengesAsync(earthDb, accountId, results, includeSignIn: false, cancellationToken: cancellationToken);
+        var hasUpdates = tutorialSeeded || tokensChanged || dailyOrSignInChanged;
 
         var tokens = earthDb.Tokens
             .AsNoTracking()

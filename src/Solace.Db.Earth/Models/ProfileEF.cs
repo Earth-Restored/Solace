@@ -28,6 +28,10 @@ public sealed class ProfileEF : IEntityWithId<Guid>
 
     public int Level { get; set; } = 1;
 
+    public bool TutorialSeeded { get; set; }
+
+    public bool TutorialCompleted { get; set; }
+
     public Rubies Rubies { get; set; } = new Rubies();
 
     public ProfileVersions? ProfileVersions { get; set; }

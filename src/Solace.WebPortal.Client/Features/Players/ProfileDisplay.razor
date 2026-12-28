@@ -171,6 +171,46 @@ else
                                     <span>Earned: <strong class="rubies-earned">@PlayerAccount.EarnedRubies</strong></span>
                                 </div>
                             </div>
+
+                            <div class="info-row">
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span class="rubies-label">
+                                        <FluentIcon Value="@(new Icons.Regular.Size16.Book())" />
+                                        Tutorial
+                                    </span>
+                                    @if (PlayerAccount.TutorialCompleted)
+                                    {
+                                        <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Success">Completed</FluentBadge>
+                                    }
+                                    else if (PlayerAccount.TutorialSeeded)
+                                    {
+                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">
+                                            In Progress@(PlayerAccount.RemainingOobeTokenCount > 0 ? $" ({PlayerAccount.RemainingOobeTokenCount} left)" : "")
+                                        </FluentBadge>
+                                    }
+                                    else
+                                    {
+                                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">Not Started</FluentBadge>
+                                    }
+                                </div>
+                                @if ((!PlayerAccount.TutorialCompleted && (CanEdit || OwnsProfile)) || CanEdit)
+                                {
+                                    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                                        @if (!PlayerAccount.TutorialCompleted && (CanEdit || OwnsProfile))
+                                        {
+                                            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@IsUpdatingTutorial" OnClick="CompleteTutorialAsync">
+                                                Complete / Skip
+                                            </FluentButton>
+                                        }
+                                        @if (CanEdit)
+                                        {
+                                            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@IsUpdatingTutorial" OnClick="ResetTutorialAsync">
+                                                Reset
+                                            </FluentButton>
+                                        }
+                                    </div>
+                                }
+                            </div>
                         }
                         else
                         {
@@ -360,6 +400,7 @@ else
 
     private bool IsChangingUsername { get; set; }
     private bool IsEditingStats { get; set; }
+    private bool IsUpdatingTutorial { get; set; }
     private string? UpdateErrorMessage { get; set; }
 
     protected override async Task OnInitializedAsync()
@@ -620,6 +661,67 @@ else
         catch
         {
             UpdateErrorMessage = "Failed to update statistics.";
+        }
+    }
+
+    private async Task CompleteTutorialAsync()
+    {
+        if (PlayerAccount is null || (!CanEdit && !OwnsProfile))
+        {
+            return;
+        }
+
+        var confirm = await DialogService.ShowConfirmationAsync("Skip and mark the tutorial as completed for this profile? Relaunch the game if it is currently open.");
+        if (confirm.Cancelled)
+        {
+            return;
+        }
+
+        await UpdateTutorialAsync(TutorialAction.Complete, "Tutorial marked as completed.");
+    }
+
+    private async Task ResetTutorialAsync()
+    {
+        if (PlayerAccount is null || !CanEdit)
+        {
+            return;
+        }
+
+        var confirm = await DialogService.ShowConfirmationAsync("Reset the tutorial for this profile? All tutorial tokens will be re-seeded.");
+        if (confirm.Cancelled)
+        {
+            return;
+        }
+
+        await UpdateTutorialAsync(TutorialAction.Reset, "Tutorial reset.");
+    }
+
+    private async Task UpdateTutorialAsync(TutorialAction action, string successMessage)
+    {
+        UpdateErrorMessage = null;
+        IsUpdatingTutorial = true;
+
+        try
+        {
+            using var response = await Http.PostAsJsonAsync($"api/players/{ProfileId}/tutorial", new UpdatePlayerTutorialCommand(action));
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadProfileData();
+                await NotificationService.ShowSuccessToastAsync(successMessage);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                UpdateErrorMessage = string.IsNullOrEmpty(error) ? "Failed to update tutorial status." : error;
+            }
+        }
+        catch
+        {
+            UpdateErrorMessage = "Failed to update tutorial status.";
+        }
+        finally
+        {
+            IsUpdatingTutorial = false;
         }
     }
 

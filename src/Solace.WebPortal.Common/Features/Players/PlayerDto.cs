@@ -12,5 +12,8 @@ public sealed record PlayerDto(
     float? LevelProgressPercentage, // 0 to 1; null - max level already
     int PurchasedRubies,
     int EarnedRubies,
-    int? BuildplateCount
+    int? BuildplateCount,
+    bool TutorialSeeded = false,
+    bool TutorialCompleted = false,
+    int RemainingOobeTokenCount = 0
 );

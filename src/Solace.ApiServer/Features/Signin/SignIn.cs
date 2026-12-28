@@ -110,6 +110,8 @@ internal sealed partial class SignIn(
             await earthDb.EnsureAccountExists(userId);
         }
 
+        await TutorialTokenSeeder.EnsureTutorialSeededAsync(earthDb, userId, cancellationToken);
+
         var authToken = GenoaToken.Create(userId, timeProvider.GetUtcNow().AddHours(1), cryptoSecrets.GenoaAuthTokenSecret.AsSpan());
 
         return TypedResults.Ok(new EarthApiResponse<SignInResponse>(new(

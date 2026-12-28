@@ -197,4 +197,32 @@ public sealed class AdventureRewardTokenEF : RewardedTokenEF
 
     public bool PlayerDied { get; init; }
 }
+
+public sealed class TutorialTokenEF : RewardedTokenEF
+{
+    private TutorialTokenEF()
+        : base()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public TutorialTokenEF(
+        Guid profileId,
+        TutorialTokenKindEF kind,
+        TokenLifetimeEF lifetime = TokenLifetimeEF.Persistent,
+        TutorialTokenProperties? properties = null,
+        Rewards? rewards = null)
+        : base(profileId, rewards ?? new Rewards())
+    {
+        Kind = kind;
+        Lifetime = lifetime;
+        Properties = properties;
+    }
+
+    public TutorialTokenKindEF Kind { get; init; }
+
+    public TokenLifetimeEF Lifetime { get; init; }
+
+    public TutorialTokenProperties? Properties { get; init; }
+}
 #pragma warning restore MA0048 // File name must match type name
