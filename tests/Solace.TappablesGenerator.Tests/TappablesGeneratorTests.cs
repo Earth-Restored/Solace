@@ -53,8 +53,14 @@ public sealed class TappablesGeneratorTests
         var delayed = generator.GenerateTappables(35210, 21495, now, immediateSpawn: false).ToList();
         foreach (var t in delayed)
         {
-            await Assert.That(t.SpawnTime).IsGreaterThanOrEqualTo(now.AddMinutes(1));
-            await Assert.That(t.SpawnTime).IsLessThanOrEqualTo(now.AddMinutes(2));
+            await Assert.That(t.SpawnTime).IsGreaterThanOrEqualTo(now.AddMilliseconds(staticData.TappablesConfig.MinSpawnDelayMs));
+            await Assert.That(t.SpawnTime).IsLessThanOrEqualTo(now.AddMilliseconds(staticData.TappablesConfig.MaxSpawnDelayMs));
+        }
+
+        if (staticData.TappablesConfig.MaxActivePerTile > 0)
+        {
+            var capped = generator.GenerateTappables(35210, 21495, now, immediateSpawn: true, existingCount: staticData.TappablesConfig.MaxActivePerTile).ToList();
+            await Assert.That(capped.Count).IsEqualTo(0);
         }
     }
 

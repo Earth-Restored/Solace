@@ -206,4 +206,55 @@ public sealed class StaticDataTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Test]
+    public async Task TappablesConfig_GetCategory_And_CustomSpawnConfig()
+    {
+        await Assert.That(TappablesConfig.GetCategory("genoa:tree_oak_a")).IsEqualTo(TappableCategory.Tree);
+        await Assert.That(TappablesConfig.GetCategory("stone_mound_a")).IsEqualTo(TappableCategory.Stone);
+        await Assert.That(TappablesConfig.GetCategory("grass_mound_b")).IsEqualTo(TappableCategory.Grass);
+        await Assert.That(TappablesConfig.GetCategory("chest_tappable")).IsEqualTo(TappableCategory.Chest);
+        await Assert.That(TappablesConfig.GetCategory("cow_tappable")).IsEqualTo(TappableCategory.Animal);
+        await Assert.That(TappablesConfig.GetCategory("mystery_item")).IsEqualTo(TappableCategory.Other);
+
+        var dir = CreateTempDir();
+        try
+        {
+            var tapDir = Path.Combine(dir, "tappables");
+            Directory.CreateDirectory(tapDir);
+            File.WriteAllText(
+                Path.Combine(tapDir, TappablesConfig.ConfigFileName),
+                """
+                {
+                  "MinCount": 2,
+                  "MaxCount": 1,
+                  "MaxActivePerTile": 5,
+                  "ChancePerSpawnCycle": 150,
+                  "MinSpawnDelayMs": -10,
+                  "MaxSpawnDelayMs": 5000,
+                  "MinDurationMs": 500,
+                  "MaxDurationMs": 60000,
+                  "RubyDropChance": 42,
+                  "CategoryWeights": { "Trees": 60, "Animals": 40 },
+                  "TappableWeights": { "tree_oak_a": 10 }
+                }
+                """);
+
+            var cfg = new StaticDataProvider(dir).TappablesConfig;
+            await Assert.That(cfg.MinCount).IsEqualTo(2);
+            await Assert.That(cfg.MaxCount).IsEqualTo(2); // clamped >= MinCount
+            await Assert.That(cfg.MaxActivePerTile).IsEqualTo(5);
+            await Assert.That(cfg.ChancePerSpawnCycle).IsEqualTo(100); // clamped <= 100
+            await Assert.That(cfg.MinSpawnDelayMs).IsEqualTo(0); // clamped >= 0
+            await Assert.That(cfg.MinDurationMs).IsEqualTo(1000); // clamped >= 1000
+            await Assert.That(cfg.RubyDropChance).IsEqualTo(42);
+            await Assert.That(cfg.CategoryWeights[TappableCategory.Tree]).IsEqualTo(60);
+            await Assert.That(cfg.CategoryWeights[TappableCategory.Animal]).IsEqualTo(40);
+            await Assert.That(cfg.TappableWeights["TREE_OAK_A"]).IsEqualTo(10);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

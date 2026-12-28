@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Solace.Db.Earth;
 using Solace.WebPortal.Common;
+using Solace.WebPortal.Common.Features.Players;
 using Solace.WebPortal.Common.Features.Roles;
 
 namespace Solace.IntegrationTests;
@@ -80,5 +83,53 @@ public sealed partial class SolaceIntegrationTests
 
         using var sizeResp = await client.GetAsync("/api/data/size", cancellationToken);
         await Assert.That(sizeResp).IsOk();
+    }
+
+    [Test]
+    public async Task WebPortal_UpdatePlayerTutorial_ResetCompleteAndErrors(CancellationToken cancellationToken)
+    {
+        using var client = await CreateAuthenticatedWebPortalClientAsync(cancellationToken);
+
+        var tempProfileId = Guid.CreateVersion7();
+        await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
+        {
+            await earthDb.GetOrCreateAccount(tempProfileId, null);
+        }
+
+        try
+        {
+            // Unknown profile -> 404
+            using var missingResp = await client.PostAsJsonAsync(
+                $"/api/players/{Guid.NewGuid()}/tutorial",
+                new UpdatePlayerTutorialCommand(TutorialAction.Complete),
+                cancellationToken);
+            await Assert.That(missingResp.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+
+            // Invalid action -> 400
+            using var invalidResp = await client.PostAsJsonAsync(
+                $"/api/players/{tempProfileId}/tutorial",
+                new UpdatePlayerTutorialCommand((TutorialAction)999),
+                cancellationToken);
+            await Assert.That(invalidResp.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+
+            // Reset -> 200 OK
+            using var resetResp = await client.PostAsJsonAsync(
+                $"/api/players/{tempProfileId}/tutorial",
+                new UpdatePlayerTutorialCommand(TutorialAction.Reset),
+                cancellationToken);
+            await Assert.That(resetResp).IsOk();
+
+            // Complete (skip) -> 200 OK
+            using var completeResp = await client.PostAsJsonAsync(
+                $"/api/players/{tempProfileId}/tutorial",
+                new UpdatePlayerTutorialCommand(TutorialAction.Complete),
+                cancellationToken);
+            await Assert.That(completeResp).IsOk();
+        }
+        finally
+        {
+            await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
+            await earthDb.Profiles.Where(p => p.Id == tempProfileId).ExecuteDeleteAsync(cancellationToken);
+        }
     }
 }
