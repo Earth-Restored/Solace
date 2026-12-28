@@ -4,6 +4,7 @@ using Android.Content.PM;
 using Android.OS;
 using Android.Provider;
 using Avalonia.Android;
+using Solace.Mobile.Android.Services;
 using AndroidNetUri = Android.Net.Uri;
 
 namespace Solace.Mobile.Android;
@@ -30,7 +31,31 @@ public sealed class MainActivity : AvaloniaMainActivity
         base.OnCreate(savedInstanceState);
         Current = this;
         RequestNotificationPermissionIfNeeded();
+#if DEBUG
+        HandleSmokeTestIntent(Intent);
+#endif
     }
+
+#if DEBUG
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        HandleSmokeTestIntent(intent);
+    }
+
+    private void HandleSmokeTestIntent(Intent? intent)
+    {
+        var action = intent?.GetStringExtra("solace_smoke_action");
+        if (string.Equals(action, "start", StringComparison.OrdinalIgnoreCase))
+        {
+            SolaceServerController.RequestStart(this);
+        }
+        else if (string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase))
+        {
+            SolaceServerController.RequestStop(this);
+        }
+    }
+#endif
 
     protected override void OnResume()
     {
