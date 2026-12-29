@@ -21,22 +21,28 @@ internal sealed partial class GetStoreItemInfo(
 {
     internal readonly record struct Command(HttpContext HttpContext);
 
+    internal const int MaxBatchSize = 64;
+
+    internal static StoreItemInfoRequest[] ClampRequest(StoreItemInfoRequest[] request)
+        => request.Length > MaxBatchSize ? request[..MaxBatchSize] : request;
+
     private async ValueTask<EarthApiResponse<List<StoreItemInfo>>> HandleAsync(
         [AsParameters] Command command,
         CancellationToken cancellationToken)
     {
         var request = await command.HttpContext.Request.Body.AsJsonAsync(AppJsonContext.Default.StoreItemInfoRequestArray, cancellationToken);
 
-        const int MaxBatchSize = 64;
-        if (request is null or { Length: 0 } or { Length: > MaxBatchSize })
+        if (request is null or { Length: 0 })
         {
             return new([]);
         }
 
-        List<StoreItemInfo> result = [with(request.Length)];
+        var clampedRequest = ClampRequest(request);
+
+        List<StoreItemInfo> result = [with(clampedRequest.Length)];
         HashSet<(string StoreItemType, Guid Id)> seenItems = [];
 
-        foreach (var item in request)
+        foreach (var item in clampedRequest)
         {
             switch (item.StoreItemType)
             {

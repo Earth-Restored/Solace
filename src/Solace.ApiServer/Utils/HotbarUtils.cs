@@ -31,6 +31,11 @@ internal static class HotbarUtils
             .GroupBy(item => item.ItemId)
             .ToDictionaryAsync(group => group.Key, group => group.Select(item => item.InstanceId).ToHashSet(), cancellationToken);
 
+        ApplyInventoryLimits(hotbar, inventoryStackableCounts, inventoryInstances);
+    }
+
+    internal static void ApplyInventoryLimits(HotbarEF hotbar, Dictionary<Guid, int> inventoryStackableCounts, Dictionary<Guid, HashSet<Guid>> inventoryInstances)
+    {
         Dictionary<Guid, int> usedStackableItemCounts = [];
         Dictionary<Guid, HashSet<Guid>> usedNonStackableItemInstances = [];
 

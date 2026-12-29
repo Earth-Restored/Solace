@@ -23,12 +23,14 @@ internal static partial class EncountersState
         var requestedIds = await command.HttpContext.Request.Body.AsJsonAsync(AppJsonContext.Default.DictionaryStringObject, cancellationToken);
 
         const int MaxBatchSize = 128;
-        if (requestedIds is null || requestedIds.Count > MaxBatchSize)
+        if (requestedIds is null)
         {
             return TypedResults.BadRequest();
         }
 
-        foreach (var entry in requestedIds)
+        var clampedEntries = requestedIds.Take(MaxBatchSize).ToList();
+
+        foreach (var entry in clampedEntries)
         {
             if (entry.Value is not string and not JsonElement { ValueKind: JsonValueKind.String })
             {
@@ -42,7 +44,7 @@ internal static partial class EncountersState
         }
 
         var encounterStates = new Dictionary<Guid, EncounterState>();
-        foreach (var (encounterIdStr, _) in requestedIds)
+        foreach (var (encounterIdStr, _) in clampedEntries)
         {
             var encounterId = Guid.Parse(encounterIdStr);
             encounterStates[encounterId] = new EncounterState(
