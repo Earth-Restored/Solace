@@ -18,7 +18,7 @@ public static partial class GetInventory
 {
     public sealed record Query([property: FromRoute] Guid Id);
 
-    private static async ValueTask<Results<Ok<GetInventoryResponse>, UnauthorizedHttpResult, ForbidHttpResult>> HandleAsync(
+    private static async ValueTask<Results<Ok<GetInventoryResponse>, NotFound, UnauthorizedHttpResult, ForbidHttpResult>> HandleAsync(
         Query query,
         EarthDbContext earthDb,
         IHttpContextAccessor httpContextAccessor,
@@ -31,9 +31,27 @@ public static partial class GetInventory
             return TypedResults.Unauthorized();
         }
 
-        if (!httpUser.HasPermission(Permissions.CreateProfile) && !httpUser.HasPermission(Permissions.ViewPlayers))
+        if (!httpUser.HasPermission(Permissions.ViewPlayers))
         {
-            return TypedResults.Forbid();
+            if (!httpUser.HasPermission(Permissions.CreateProfile))
+            {
+                return TypedResults.Forbid();
+            }
+
+            var profile = await earthDb.Profiles
+                .AsNoTracking()
+                .Select(profile => new { profile.Id, profile.WebPortalAccountId })
+                .FirstOrDefaultAsync(profile => profile.Id == query.Id, cancellationToken);
+
+            if (profile is null)
+            {
+                return TypedResults.NotFound();
+            }
+
+            if (profile.WebPortalAccountId != httpUser.GetIdLong())
+            {
+                return TypedResults.Forbid();
+            }
         }
 
         var nonStackableItems = await earthDb.NonStackableItems

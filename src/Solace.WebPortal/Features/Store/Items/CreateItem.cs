@@ -18,7 +18,7 @@ namespace Solace.WebPortal.Features.Store.Items;
 [Handler]
 [MapPost("items/")]
 [MapGroup<StoreGroup>]
-[Authorize(Policy = Permissions.EditRoles)]
+[Authorize(Policy = Permissions.EditStore)]
 public static partial class CreateItem
 {
     public sealed record Command([property: FromBody] ItemDto Item);
