@@ -48,9 +48,9 @@ internal sealed partial class SignIn(
             return TypedResults.BadRequest();
         }
 
-        if (signinRequest.SessionTicket.Length < 37)
+        if (string.IsNullOrEmpty(signinRequest.SessionTicket) || signinRequest.SessionTicket.Length < 37)
         {
-            LogBadSignInRequestWarning(logger, $"Bad request parts ({signinRequest.SessionTicket.Length})");
+            LogBadSignInRequestWarning(logger, $"Bad request parts ({signinRequest.SessionTicket?.Length ?? 0})");
             return TypedResults.BadRequest();
         }
 
@@ -83,7 +83,7 @@ internal sealed partial class SignIn(
         }
         else
         {
-            var localLoginOnly = configuration.GetValue<bool>("Authentication:LocalLoginOnly");
+            var localLoginOnly = configuration.GetValue("Authentication:LocalLoginOnly", defaultValue: true);
             if (localLoginOnly)
             {
                 LogMicrosoftLoginDisabled(logger);
