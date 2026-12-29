@@ -17,8 +17,7 @@ internal static class SetupCommand
         var certOption = new Option<string?>("--cert") { Description = "Path to SSL certificate (.crt/.pem)" };
         var keyOption = new Option<string?>("--key") { Description = "Path to SSL private key (.key)" };
         var subdomainsOption = new Option<bool?>("--subdomains") { Description = "Use subdomains instead of ports" };
-        var buildplatePortOption = new Option<int?>("--buildplate-port") { Description = "Base UDP port for buildplate instances (default: 19132)" };
-        var buildplatePortsOption = new Option<int?>("--buildplate-ports") { Description = "Number of buildplate UDP ports to expose (default: 16)" };
+        var buildplatePortOption = new Option<int?>("--buildplate-port") { Description = "UDP port for buildplate instances (default: 19132)" };
         var mcJarOption = new Option<string?>("--mc-jar") { Description = "Optional path to Minecraft Java Edition 1.20.5 .jar (used for 3D buildplate preview textures in the Web Portal)" };
         var acceptEulaOption = new Option<bool?>("--accept-eula") { Description = "Accept the Minecraft EULA (required for buildplates)" };
         var adminPasswordOption = new Option<string?>("--admin-password") { Description = "Initial admin password for admin@solace.com (first boot only)" };
@@ -33,7 +32,6 @@ internal static class SetupCommand
             keyOption,
             subdomainsOption,
             buildplatePortOption,
-            buildplatePortsOption,
             mcJarOption,
             acceptEulaOption,
             adminPasswordOption,
@@ -51,7 +49,6 @@ internal static class SetupCommand
                 KeyPath = parseResult.GetValue(keyOption),
                 UseSubdomains = parseResult.GetValue(subdomainsOption),
                 BaseBuildplatePort = parseResult.GetValue(buildplatePortOption),
-                BuildplatePortCount = parseResult.GetValue(buildplatePortsOption),
                 McJarPath = parseResult.GetValue(mcJarOption),
                 AcceptEula = parseResult.GetValue(acceptEulaOption),
                 AdminPassword = parseResult.GetValue(adminPasswordOption),
@@ -338,27 +335,10 @@ internal static class SetupCommand
             }
         }
 
-        var baseBuildplatePortCheck = endpoints.First(endpoinnt => endpoinnt.Name is "buildplate-launcher").Port;
+        var baseBuildplatePortCheck = endpoints.First(endpoint => endpoint.Name is "buildplate-launcher").Port;
         if (baseBuildplatePortCheck is < 1 or > 65535)
         {
             AnsiConsole.MarkupLine("[bold red]Error:[/] Base buildplate port must be between 1 and 65535.");
-            return 1;
-        }
-
-        var maxPortCount = 65535 - baseBuildplatePortCheck + 1;
-        var buildplatePortCount = settings.BuildplatePortCount
-            ?? (useDomain
-                ? AnsiConsole.Prompt(
-                    new TextPrompt<int>("How many [bold green]buildplate UDP ports[/] to expose?")
-                        .DefaultValue(int.Min(16, maxPortCount))
-                        .Validate(portCount => portCount >= 1 && portCount <= maxPortCount
-                            ? ValidationResult.Success()
-                            : ValidationResult.Error($"[red]Must be between 1 and {maxPortCount}.[/]")))
-                : int.Min(16, maxPortCount));
-
-        if (buildplatePortCount < 1 || buildplatePortCount > maxPortCount)
-        {
-            AnsiConsole.MarkupLine($"[bold red]Error:[/] Buildplate port count must be between 1 and {maxPortCount}.");
             return 1;
         }
 
@@ -513,12 +493,7 @@ internal static class SetupCommand
                 setupTask.Increment(1);
 
                 setupTask.Description = "Generating docker-compose.solace.yaml...";
-                var solaceOverride = CaddyConfigGenerator.GenerateSolaceComposeOverride(
-                    endpoints,
-                    httpsMode,
-                    useSubdomains,
-                    baseBuildplatePort,
-                    buildplatePortCount);
+                var solaceOverride = CaddyConfigGenerator.GenerateSolaceComposeOverride(endpoints, httpsMode, useSubdomains, baseBuildplatePort);
                 await File.WriteAllTextAsync(
                     Path.Combine(workingDirectory, DockerComposeService.GeneratedComposeFile),
                     solaceOverride,
@@ -560,7 +535,7 @@ internal static class SetupCommand
         summary.AppendLine($"[bold green]Web Portal:[/]   {Markup.Escape(endpoints[0].FinalUrl ?? "")}");
         summary.AppendLine($"[bold green]Locator:[/]      {Markup.Escape(endpoints[1].FinalUrl ?? "")}");
         summary.AppendLine($"[bold green]Auth Server:[/]  {Markup.Escape(endpoints[2].FinalUrl ?? "")}");
-        summary.AppendLine(CultureInfo.InvariantCulture, $"[bold green]Buildplates:[/]  {Markup.Escape(endpoints[5].FinalUrl ?? "")}:{baseBuildplatePort}-{baseBuildplatePort + buildplatePortCount - 1}/udp");
+        summary.AppendLine(CultureInfo.InvariantCulture, $"[bold green]Buildplates:[/]  {Markup.Escape(endpoints[5].FinalUrl ?? "")}:{baseBuildplatePort}/udp");
 
         if (!string.IsNullOrWhiteSpace(configuredAdminPassword))
         {

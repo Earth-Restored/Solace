@@ -54,6 +54,7 @@ internal sealed partial class Starter : IAsyncDisposable
         => _fountainBridgeJar.Value;
     public string? BedrockAuthPublicKey { get; set; }
     public bool RequireBedrockChainAuth { get; set; }
+    public int MaxPlayers { get; set; } = 100;
 
     public Starter(EventBusClient eventBusClient, string eventBusConnectionString, string publicAddress, ushort publicPort, string javaCmd, string bridgeJar, AbsoluteDirectory serverTemplateDir, string fabricJarName, string connectorPluginJar, ILoggerFactory loggerFactory, ILogger<Starter> logger, string? runtimeDirectory = null, IReadOnlyList<string>? fabricJavaOptions = null, IReadOnlyList<string>? bridgeJavaOptions = null)
     {
@@ -293,6 +294,7 @@ internal sealed partial class Starter : IAsyncDisposable
             .Append("allow-nether=false\n")
             .Append("server-ip=127.0.0.1\n")
             .Append(CultureInfo.InvariantCulture, $"server-port={SERVER_INTERNAL_PORT}\n")
+            .Append(CultureInfo.InvariantCulture, $"max-players={Math.Max(1, MaxPlayers)}\n")
             .Append("gamemode=survival\n")
             .Append(CultureInfo.InvariantCulture, $"solace-event-bus-address={_eventBusConnectionString}\n")
             .Append(CultureInfo.InvariantCulture, $"solace-event-bus-queue-name={FABRIC_QUEUE_NAME}\n")

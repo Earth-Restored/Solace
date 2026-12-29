@@ -69,10 +69,10 @@ public sealed class CryptoAndCaddyTests
         Action missingCert = () => CaddyConfigGenerator.GenerateCaddyfile(endpoints, "example.com", HttpsMode.CustomCertificate, true, null, "key.pem");
         await Assert.That(missingCert).Throws<InvalidOperationException>();
 
-        var overrideYaml = CaddyConfigGenerator.GenerateSolaceComposeOverride(endpoints, HttpsMode.AutomaticLetsEncrypt, useSubdomains: true, baseBuildplatePort: 19132, buildplatePortCount: 4);
+        var overrideYaml = CaddyConfigGenerator.GenerateSolaceComposeOverride(endpoints, HttpsMode.AutomaticLetsEncrypt, useSubdomains: true, baseBuildplatePort: 19132);
         await Assert.That(overrideYaml).Contains("\"80:80\"");
         await Assert.That(overrideYaml).Contains("\"443:443\"");
-        await Assert.That(overrideYaml).Contains("\"19132-19135:19132-19135/udp\"");
+        await Assert.That(overrideYaml).Contains("\"19132:19132/udp\"");
     }
 
     [Test]
