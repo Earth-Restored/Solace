@@ -14,6 +14,8 @@ internal static partial class ConfigMenu
         Email,
         TileSource,
         AcceptMinecraftEula,
+        BuildplateMaxPlayers,
+        BuildplateMaxActiveInstances,
         FixUpBuildplatesOnImport,
         BuildplatePreviewEnabled,
         BuildplatePreviewMaxConcurrency,
@@ -28,6 +30,8 @@ internal static partial class ConfigMenu
     private const string DefaultTileJsonUrl = "https://tiles.openfreemap.org/planet";
     private const string DefaultSkinPackEncryptionKey = "EarthRestoredCustomSkinPackKey01";
     private const int DefaultBuildplatePreviewMaxConcurrency = 1;
+    private const int DefaultBuildplateMaxPlayers = 100;
+    private const int DefaultBuildplateMaxActiveInstances = 64;
     private const double DefaultTappableChallengeDropChance = 0.1;
 
     public static async Task RunAsync(string workingDirectory, CancellationToken cancellationToken)
@@ -51,6 +55,8 @@ internal static partial class ConfigMenu
                         ConfigOption.Email,
                         ConfigOption.TileSource,
                         ConfigOption.AcceptMinecraftEula,
+                        ConfigOption.BuildplateMaxPlayers,
+                        ConfigOption.BuildplateMaxActiveInstances,
                         ConfigOption.FixUpBuildplatesOnImport,
                         ConfigOption.BuildplatePreviewEnabled,
                         ConfigOption.BuildplatePreviewMaxConcurrency,
@@ -103,6 +109,8 @@ internal static partial class ConfigMenu
                 ConfigOption.Captcha => ConfigureCaptcha(env),
                 ConfigOption.TileSource => ConfigureTileSource(env),
                 ConfigOption.AcceptMinecraftEula => ConfigureAcceptMinecraftEula(env),
+                ConfigOption.BuildplateMaxPlayers => ConfigureBuildplateMaxPlayers(env),
+                ConfigOption.BuildplateMaxActiveInstances => ConfigureBuildplateMaxActiveInstances(env),
                 ConfigOption.FixUpBuildplatesOnImport => ConfigureFixUpBuildplatesOnImport(env),
                 ConfigOption.BuildplatePreviewEnabled => ConfigureBuildplatePreviewEnabled(env),
                 ConfigOption.BuildplatePreviewMaxConcurrency => ConfigureBuildplatePreviewMaxConcurrency(env),
@@ -169,6 +177,18 @@ internal static partial class ConfigMenu
                 {
                     var acceptEula = ParseBool(env.GetOrDefault("SHARED_ACCEPTMINECRAFTEULA"), defaultValue: false);
                     return $"Accept Minecraft EULA [grey]({(acceptEula ? "yes" : "no")})[/]";
+                }
+
+            case ConfigOption.BuildplateMaxPlayers:
+                {
+                    var maxPlayers = ParseInt(env.GetOrDefault("BUILDPLATELAUNCHER_MAXPLAYERS"), DefaultBuildplateMaxPlayers);
+                    return $"Buildplate Max Players [grey]({maxPlayers})[/]";
+                }
+
+            case ConfigOption.BuildplateMaxActiveInstances:
+                {
+                    var maxActiveInstances = ParseInt(env.GetOrDefault("BUILDPLATELAUNCHER_MAXACTIVEINSTANCES"), DefaultBuildplateMaxActiveInstances);
+                    return $"Buildplate Max Active Instances [grey]({maxActiveInstances})[/]";
                 }
 
             case ConfigOption.FixUpBuildplatesOnImport:
@@ -437,6 +457,44 @@ internal static partial class ConfigMenu
         }
 
         env.Set("WEBPORTAL_BUILDPLATEPREVIEW_GENERATIONMAXCONCURRENCY", updated.ToString(CultureInfo.InvariantCulture));
+        return true;
+    }
+
+    private static bool ConfigureBuildplateMaxPlayers(EnvFile env)
+    {
+        var current = ParseInt(env.GetOrDefault("BUILDPLATELAUNCHER_MAXPLAYERS"), DefaultBuildplateMaxPlayers);
+        var updated = AnsiConsole.Prompt(
+            new TextPrompt<int>("Max concurrent [bold green]players on the buildplate server[/]:")
+                .DefaultValue(int.Max(1, current))
+                .Validate(value => value >= 1
+                    ? ValidationResult.Success()
+                    : ValidationResult.Error("[red]Must be at least 1.[/]")));
+
+        if (updated == current)
+        {
+            return false;
+        }
+
+        env.Set("BUILDPLATELAUNCHER_MAXPLAYERS", updated.ToString(CultureInfo.InvariantCulture));
+        return true;
+    }
+
+    private static bool ConfigureBuildplateMaxActiveInstances(EnvFile env)
+    {
+        var current = ParseInt(env.GetOrDefault("BUILDPLATELAUNCHER_MAXACTIVEINSTANCES"), DefaultBuildplateMaxActiveInstances);
+        var updated = AnsiConsole.Prompt(
+            new TextPrompt<int>("Max concurrent [bold green]active buildplate instances[/]:")
+                .DefaultValue(int.Max(1, current))
+                .Validate(value => value >= 1
+                    ? ValidationResult.Success()
+                    : ValidationResult.Error("[red]Must be at least 1.[/]")));
+
+        if (updated == current)
+        {
+            return false;
+        }
+
+        env.Set("BUILDPLATELAUNCHER_MAXACTIVEINSTANCES", updated.ToString(CultureInfo.InvariantCulture));
         return true;
     }
 
