@@ -24,7 +24,7 @@ internal static partial class GetRubies
             return TypedResults.BadRequest();
         }
 
-        query.HttpContext.Response.Headers.CacheControl = "public,max-age=11200";
+        query.HttpContext.Response.Headers.CacheControl = "private, no-store";
 
         var rubies = await earthDb.Profiles
             .AsNoTracking()

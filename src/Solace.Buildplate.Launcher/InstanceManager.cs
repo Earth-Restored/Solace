@@ -26,6 +26,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
 
     private readonly ILogger<InstanceManager> _logger;
     private readonly Lock _lock = new();
+    private readonly SemaphoreSlim _previewSemaphore = new(2, 2);
 
     [JsonConverter(typeof(JsonStringEnumConverter<InstanceType>))]
     internal enum InstanceType
@@ -313,7 +314,17 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                     }
 
                     LogGeneratingBuildplatePreview();
-                    var preview = await PreviewGenerator.GeneratePreviewAsync(serverData, previewRequest.Night, _starter.JavaCmd, _starter.FountainBridgeJarPath, _logger, cancellationToken);
+                    string? preview;
+                    await _previewSemaphore.WaitAsync(cancellationToken);
+                    try
+                    {
+                        preview = await PreviewGenerator.GeneratePreviewAsync(serverData, previewRequest.Night, _starter.JavaCmd, _starter.FountainBridgeJarPath, _logger, cancellationToken);
+                    }
+                    finally
+                    {
+                        _previewSemaphore.Release();
+                    }
+
                     if (preview is null)
                     {
                         LogCouldNotGeneratePreviewForBuildplate();

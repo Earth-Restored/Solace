@@ -49,9 +49,15 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
                 var newActiveTiles = new List<ActiveTile>(sideLength * sideLength);
                 var allRequestedTiles = new List<(int X, int Y)>(sideLength * sideLength);
 
-                for (var tileX = activeTileNotification.X - ACTIVE_TILE_RADIUS; tileX <= activeTileNotification.X + ACTIVE_TILE_RADIUS; tileX++)
+                const int MaxTileCoord = 65535;
+                var minTileX = Math.Clamp(activeTileNotification.X - ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+                var maxTileX = Math.Clamp(activeTileNotification.X + ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+                var minTileY = Math.Clamp(activeTileNotification.Y - ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+                var maxTileY = Math.Clamp(activeTileNotification.Y + ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+
+                for (var tileX = minTileX; tileX <= maxTileX; tileX++)
                 {
-                    for (var tileY = activeTileNotification.Y - ACTIVE_TILE_RADIUS; tileY <= activeTileNotification.Y + ACTIVE_TILE_RADIUS; tileY++)
+                    for (var tileY = minTileY; tileY <= maxTileY; tileY++)
                     {
                         var activeTile = MarkTileActive(tileX, tileY, currentTime);
                         allRequestedTiles.Add((tileX, tileY));

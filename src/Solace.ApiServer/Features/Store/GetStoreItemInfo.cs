@@ -27,12 +27,14 @@ internal sealed partial class GetStoreItemInfo(
     {
         var request = await command.HttpContext.Request.Body.AsJsonAsync(AppJsonContext.Default.StoreItemInfoRequestArray, cancellationToken);
 
-        if (request is null or { Length: 0 })
+        const int MaxBatchSize = 64;
+        if (request is null or { Length: 0 } or { Length: > MaxBatchSize })
         {
             return new([]);
         }
 
         List<StoreItemInfo> result = [with(request.Length)];
+        HashSet<(string StoreItemType, Guid Id)> seenItems = [];
 
         foreach (var item in request)
         {
@@ -40,7 +42,10 @@ internal sealed partial class GetStoreItemInfo(
             {
                 case "Buildplates":
                     {
-                        var itemId = Guid.Parse(item.Id);
+                        if (!Guid.TryParse(item.Id, out var itemId) || !seenItems.Add((item.StoreItemType, itemId)))
+                        {
+                            break;
+                        }
 
                         var buildplate = await earthDb.TemplateBuildplates
                             .AsNoTracking()

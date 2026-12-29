@@ -220,9 +220,9 @@ public sealed partial class RST2
             // user token request (user token + device token -> next user token + next session key + xbox token)
 
             Debug.Assert(request.Header.Security?.EncryptedData?.Id is "BinaryDAToken0");
-            var userTokenString = request.Header.Security?.EncryptedData.CipherData?.CipherValue;
+            var userTokenString = request.Header.Security?.EncryptedData?.CipherData?.CipherValue;
             Debug.Assert(request.Header.Security?.BinarySecurityToken?.Id is "DeviceDAToken");
-            var deviceDATokenString = request.Header.Security?.BinarySecurityToken.Value;
+            var deviceDATokenString = request.Header.Security?.BinarySecurityToken?.Value;
 
             string? deviceDATokenXMLStringEncoded = null;
             if (!string.IsNullOrEmpty(deviceDATokenString))
@@ -239,9 +239,19 @@ public sealed partial class RST2
             var deviceTokenString = string.Empty;
             if (deviceDATokenXMLString is not null)
             {
-                var deviceTokenXml = new XmlDocument();
-                deviceTokenXml.LoadXml(deviceDATokenXMLString);
-                deviceTokenString = deviceTokenXml.SelectSingleNode("/EncryptedData/CipherData/CipherValue")?.InnerText;
+                try
+                {
+                    var deviceTokenXml = new XmlDocument { XmlResolver = null };
+                    var readerSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+                    using var stringReader = new StringReader(deviceDATokenXMLString);
+                    using var xmlReader = XmlReader.Create(stringReader, readerSettings);
+                    deviceTokenXml.Load(xmlReader);
+                    deviceTokenString = deviceTokenXml.SelectSingleNode("/EncryptedData/CipherData/CipherValue")?.InnerText;
+                }
+                catch (XmlException)
+                {
+                    return TypedResults.BadRequest();
+                }
             }
 
             if (requestMultipleSecurityTokens.SecurityTokenRequests is null)

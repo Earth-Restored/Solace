@@ -28,6 +28,11 @@ internal static partial class GetTappables
             return TypedResults.BadRequest();
         }
 
+        if (!double.IsFinite(query.Lat) || !double.IsFinite(query.Lon) || query.Lat is < -85.05112878 or > 85.05112878 || query.Lon is < -180.0 or > 180.0)
+        {
+            return TypedResults.BadRequest();
+        }
+
         var requestStartedOn = query.HttpContext.GetTimestamp();
 
         await tappablesManager.NotifyTileActiveAsync(accountId, query.Lat, query.Lon, cancellationToken);

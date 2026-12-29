@@ -201,14 +201,14 @@ internal sealed partial class Program
 
     private static async Task<Results<EmptyHttpResult, NotFound, BadRequest>> HandleGetTile([FromRoute] int _0, [FromRoute] int _1, [FromRoute] int tilePos1, [FromRoute] int tilePos2, [FromRoute] int zoom, HttpContext context, [FromServices] IDbContextFactory<EarthDbContext> earthDbFactory, [FromServices] EventBusClient eventBus, [FromServices] ObjectStoreClient objectStore, ILogger<Program> logger, CancellationToken cancellationToken)
     {
-        context.Response.Headers.CacheControl = "public,max-age=11200";
-        context.Response.Headers.ContentDisposition = $"inline; filename={tilePos1}_{tilePos2}_{zoom}.png";
-        context.Response.Headers.ContentType = "application/octet-stream";
-
-        if (zoom != 16)
+        if (zoom != 16 || tilePos1 is < 0 or >= 65536 || tilePos2 is < 0 or >= 65536)
         {
             return TypedResults.BadRequest();
         }
+
+        context.Response.Headers.CacheControl = "public,max-age=11200";
+        context.Response.Headers.ContentDisposition = $"inline; filename={tilePos1}_{tilePos2}_{zoom}.png";
+        context.Response.Headers.ContentType = "application/octet-stream";
 
         if (!await TileUtils.TryWriteTile(tilePos1, tilePos2, zoom, context.Response.Body, earthDbFactory, eventBus, objectStore, logger, cancellationToken))
         {

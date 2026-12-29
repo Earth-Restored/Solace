@@ -22,7 +22,8 @@ internal static partial class EncountersState
     {
         var requestedIds = await command.HttpContext.Request.Body.AsJsonAsync(AppJsonContext.Default.DictionaryStringObject, cancellationToken);
 
-        if (requestedIds is null)
+        const int MaxBatchSize = 128;
+        if (requestedIds is null || requestedIds.Count > MaxBatchSize)
         {
             return TypedResults.BadRequest();
         }

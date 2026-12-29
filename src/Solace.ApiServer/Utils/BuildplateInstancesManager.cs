@@ -129,7 +129,23 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
             }
         }
 
-        if (!await completableFuture.Task)
+        bool started;
+        try
+        {
+            started = await completableFuture.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            lock (_pendingInstances)
+            {
+                _pendingInstances.Remove(instanceId);
+            }
+
+            LogCouldNotStartBuildplateInstance(instanceId);
+            return null;
+        }
+
+        if (!started)
         {
             LogCouldNotStartBuildplateInstance(instanceId);
             return null;
