@@ -416,6 +416,7 @@ internal static partial class Program
         );
 
         app.UseAntiforgery();
+        app.UseApiCsrfProtection();
 
         app.MapStaticAssets();
         app.MapRazorComponents<App>()
