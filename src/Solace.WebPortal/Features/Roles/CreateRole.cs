@@ -37,6 +37,11 @@ public static partial class CreateRole
             return TypedResults.BadRequest("Cannot create a role at or above your own hierarchy position.");
         }
 
+        if (!RoleConstants.IsValidHexColor(command.Color))
+        {
+            return TypedResults.BadRequest("Role color must be a valid 6-digit hex color (e.g. #99AAB5).");
+        }
+
         if (await roleManager.RoleExistsAsync(command.Name))
         {
             return TypedResults.BadRequest($"Role '{command.Name}' already exists.");

@@ -60,6 +60,11 @@ public static partial class UpdateRole
             return TypedResults.BadRequest(permissionError);
         }
 
+        if (!role.IsBuiltIn && !RoleConstants.IsValidHexColor(command.Color))
+        {
+            return TypedResults.BadRequest("Role color must be a valid 6-digit hex color (e.g. #99AAB5).");
+        }
+
         var originalRoleName = role.Name;
         var requestedPermissions = command.Permissions.Distinct(StringComparer.Ordinal).ToList();
         var permissionsChanged = !currentPermissionClaims

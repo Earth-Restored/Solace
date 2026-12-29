@@ -4,6 +4,7 @@
 @using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Common
 @using Solace.WebPortal.Common.Features.Common
+@using Solace.WebPortal.Common.Features.Roles
 @using Solace.WebPortal.Common.Features.Users
 @attribute [Authorize(Policy = Permissions.ViewUsers)]
 @implements IDisposable
@@ -227,7 +228,7 @@
                     var roleInfo = _roles.FirstOrDefault(r => r.Name == roleName);
                     if (roleInfo is not null)
                     {
-                        <span class="role-pill" style="border-left-color: @roleInfo.Color;">
+                        <span class="role-pill" style="border-left-color: @RoleConstants.SanitizeHexColor(roleInfo.Color);">
                             @roleInfo.Name
                         </span>
                     }

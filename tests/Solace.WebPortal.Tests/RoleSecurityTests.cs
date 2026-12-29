@@ -94,4 +94,20 @@ public sealed class RoleSecurityTests
         await Assert.That(allowed).IsTrue();
         await Assert.That(error).IsNull();
     }
+
+    [Test]
+    public async Task RoleHexColor_ValidatesAndSanitizesCssInjectionPayloads()
+    {
+        await Assert.That(RoleConstants.IsValidHexColor("#99AAB5")).IsTrue();
+        await Assert.That(RoleConstants.IsValidHexColor("#00ffaa")).IsTrue();
+        await Assert.That(RoleConstants.SanitizeHexColor("#1A2b3C")).IsEqualTo("#1A2b3C");
+
+        await Assert.That(RoleConstants.IsValidHexColor(null)).IsFalse();
+        await Assert.That(RoleConstants.IsValidHexColor("")).IsFalse();
+        await Assert.That(RoleConstants.IsValidHexColor("#fff")).IsFalse();
+        await Assert.That(RoleConstants.IsValidHexColor("99AAB5")).IsFalse();
+        await Assert.That(RoleConstants.IsValidHexColor("#GGGGGG")).IsFalse();
+        await Assert.That(RoleConstants.IsValidHexColor("#000000; background: url(https://evil.example)")).IsFalse();
+        await Assert.That(RoleConstants.SanitizeHexColor("red; position: fixed")).IsEqualTo(RoleConstants.DefaultColor);
+    }
 }
