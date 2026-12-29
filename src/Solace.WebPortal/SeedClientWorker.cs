@@ -29,7 +29,7 @@ public sealed class SeedClientWorker(IServiceProvider serviceProvider, IConfigur
             ClientId = authServerOidcConfig.ClientId,
             ClientSecret = authServerOidcConfig.ClientSecret,
             ClientType = OpenIddictConstants.ClientTypes.Confidential,
-            ConsentType = OpenIddictConstants.ConsentTypes.Explicit,
+            ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
             DisplayName = authServerOidcConfig.DisplayName,
             RedirectUris = { new Uri(new Uri(authServerEndpoint), "signin-oidc") },
             PostLogoutRedirectUris = { new Uri(new Uri(authServerEndpoint), "signout-callback-oidc") },
