@@ -49,13 +49,19 @@ public sealed partial class AuthenticateMultiplayer(
             return ValueTask.FromResult<Results<Ok<Response>, UnauthorizedHttpResult, BadRequest>>(TypedResults.Unauthorized());
         }
 
-        var verifiedToken = JwtUtils.Verify<MultiplayerXstsToken>(parsedAuth.Value.TokenString, cryptoSecrets.LiveXapiTokenSecret, logger, timeProvider)?.Data;
-        if (verifiedToken is null)
+        var multiplayerToken = JwtUtils.Verify<MultiplayerXstsToken>(parsedAuth.Value.TokenString, cryptoSecrets.LiveXapiTokenSecret, logger, timeProvider)?.Data;
+        if (multiplayerToken is null)
         {
-            return ValueTask.FromResult<Results<Ok<Response>, UnauthorizedHttpResult, BadRequest>>(TypedResults.Unauthorized());
+            var xapiToken = JwtUtils.Verify<XapiToken>(parsedAuth.Value.TokenString, cryptoSecrets.LiveXapiTokenSecret, logger, timeProvider)?.Data;
+            if (xapiToken is null)
+            {
+                return ValueTask.FromResult<Results<Ok<Response>, UnauthorizedHttpResult, BadRequest>>(TypedResults.Unauthorized());
+            }
+
+            multiplayerToken = new MultiplayerXstsToken(xapiToken.UserId, xapiToken.Username, xapiToken.UserId);
         }
 
-        var signedChainJwt = CreateSignedChainJwt(cryptoSecrets, verifiedToken, command.IdentityPublicKey, timeProvider);
+        var signedChainJwt = CreateSignedChainJwt(cryptoSecrets, multiplayerToken, command.IdentityPublicKey, timeProvider);
         return ValueTask.FromResult<Results<Ok<Response>, UnauthorizedHttpResult, BadRequest>>(TypedResults.Ok(new Response([signedChainJwt])));
     }
 
