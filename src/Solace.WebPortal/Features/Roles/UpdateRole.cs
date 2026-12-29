@@ -46,6 +46,19 @@ public static partial class UpdateRole
             }
         }
 
+        var currentClaims = await roleManager.GetClaimsAsync(role);
+        var currentPermissionClaims = currentClaims.Where(c => c.Type == "Permission").ToList();
+
+        if (!UserUtils.CanManageRolePermissions(
+            httpContextAccessor.HttpContext?.User,
+            command.Permissions,
+            currentPermissionClaims.Select(c => c.Value),
+            role.IsBuiltIn,
+            out var permissionError))
+        {
+            return TypedResults.BadRequest(permissionError);
+        }
+
         if (!role.IsBuiltIn)
         {
             role.Name = command.Name;
@@ -58,13 +71,12 @@ public static partial class UpdateRole
             }
         }
 
-        var currentClaims = await roleManager.GetClaimsAsync(role);
-        foreach (var claim in currentClaims.Where(c => c.Type == "Permission"))
+        foreach (var claim in currentPermissionClaims)
         {
             await roleManager.RemoveClaimAsync(role, claim);
         }
 
-        foreach (var perm in command.Permissions)
+        foreach (var perm in command.Permissions.Distinct(StringComparer.Ordinal))
         {
             await roleManager.AddClaimAsync(role, new Claim("Permission", perm));
         }
