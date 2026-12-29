@@ -5,7 +5,7 @@ namespace Solace.ApiServer.Features.Boosts;
 
 internal static class BoostsHelpers
 {
-    public static readonly TimeSpan DefaultMiniFigCooldown = TimeSpan.FromHours(18);
+    public static readonly TimeSpan DefaultMiniFigCooldown = TimeSpan.FromHours(24);
 
     public static bool PruneBoostsAndUpdateProfile(BoostsEF boosts, ref int profileHealth, DateTimeOffset currentTime, StaticData.Catalog catalog)
     {
