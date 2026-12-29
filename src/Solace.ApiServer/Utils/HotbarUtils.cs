@@ -10,8 +10,8 @@ internal static class HotbarUtils
     public static async Task LimitToInventoryAsync(EarthDbContext earthDb, Guid accountId, HotbarEF hotbar, CancellationToken cancellationToken = default)
     {
         var hotbarItemIds = hotbar.Items
-            .Where(i => i is not null)
-            .Select(i => i!.Uuid)
+            .Where(item => item is not null)
+            .Select(item => item!.Uuid)
             .Distinct()
             .ToList();
 
@@ -22,14 +22,14 @@ internal static class HotbarUtils
 
         var inventoryStackableCounts = await earthDb.StackableItems
             .AsNoTracking()
-            .Where(x => x.ProfileId == accountId && hotbarItemIds.Contains(x.ItemId))
-            .ToDictionaryAsync(x => x.ItemId, x => x.Count, cancellationToken);
+            .Where(item => item.ProfileId == accountId && hotbarItemIds.Contains(item.ItemId))
+            .ToDictionaryAsync(item => item.ItemId, item => item.Count, cancellationToken);
 
         var inventoryInstances = await earthDb.NonStackableItems
             .AsNoTracking()
-            .Where(x => x.ProfileId == accountId && hotbarItemIds.Contains(x.ItemId))
-            .GroupBy(x => x.ItemId)
-            .ToDictionaryAsync(group => group.Key, group => group.Select(x => x.InstanceId).ToHashSet(), cancellationToken);
+            .Where(item => item.ProfileId == accountId && hotbarItemIds.Contains(item.ItemId))
+            .GroupBy(item => item.ItemId)
+            .ToDictionaryAsync(group => group.Key, group => group.Select(item => item.InstanceId).ToHashSet(), cancellationToken);
 
         Dictionary<Guid, int> usedStackableItemCounts = [];
         Dictionary<Guid, HashSet<Guid>> usedNonStackableItemInstances = [];
@@ -60,24 +60,31 @@ internal static class HotbarUtils
             }
             else
             {
-                var inventoryCount = inventoryStackableCounts.GetValueOrDefault(item.Uuid, 0);
-
-                var usedCount = usedStackableItemCounts.GetValueOrDefault(item.Uuid);
-                var availableCount = inventoryCount - usedCount;
-
-                if (availableCount > 0)
+                if (item.Count <= 0)
                 {
-                    if (availableCount < item.Count)
-                    {
-                        item = new HotbarEF.Item(item.Uuid, availableCount, null);
-                    }
-
-                    usedCount += item.Count;
-                    usedStackableItemCounts[item.Uuid] = usedCount;
+                    item = null;
                 }
                 else
                 {
-                    item = null;
+                    var inventoryCount = inventoryStackableCounts.GetValueOrDefault(item.Uuid, 0);
+
+                    var usedCount = usedStackableItemCounts.GetValueOrDefault(item.Uuid);
+                    var availableCount = inventoryCount - usedCount;
+
+                    if (availableCount > 0)
+                    {
+                        if (availableCount < item.Count)
+                        {
+                            item = new HotbarEF.Item(item.Uuid, availableCount, null);
+                        }
+
+                        usedCount += item.Count;
+                        usedStackableItemCounts[item.Uuid] = usedCount;
+                    }
+                    else
+                    {
+                        item = null;
+                    }
                 }
             }
 

@@ -1034,20 +1034,16 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
         await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
 
-        var chestRarity = request.ChestRarity;
-        if (chestRarity is null)
-        {
-            var encounterBuildplate = await earthDb.EncounterBuildplates
-                .AsNoTracking()
-                .Where(encounter => encounter.Id == instanceInfo.BuildplateId)
-                .Select(encounter => new { encounter.ChestRarity, })
-                .FirstOrDefaultAsync(cancellationToken);
-            chestRarity = encounterBuildplate?.ChestRarity ?? AdventureRarity.COMMON;
-        }
+        var encounterBuildplate = await earthDb.EncounterBuildplates
+            .AsNoTracking()
+            .Where(encounter => encounter.Id == instanceInfo.BuildplateId)
+            .Select(encounter => new { encounter.ChestRarity, })
+            .FirstOrDefaultAsync(cancellationToken);
+        var chestRarity = encounterBuildplate?.ChestRarity ?? request.ChestRarity ?? AdventureRarity.COMMON;
 
         lock (session.Gate)
         {
-            session.OpenedChestRarity = chestRarity.Value;
+            session.OpenedChestRarity = chestRarity;
         }
 
         if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE && instanceInfo.EncounterId is { } activeAdventureId)
@@ -1059,9 +1055,12 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                     .SetProperty(activeAdventure => activeAdventure.ChestOpened, true), cancellationToken);
         }
 
-        var participants = request.ParticipantPlayerIds is { Length: > 0 }
+        var rawParticipants = request.ParticipantPlayerIds is { Length: > 0 }
             ? request.ParticipantPlayerIds.Distinct().ToArray()
             : [request.BreakerPlayerId];
+        var participants = rawParticipants
+            .Where(playerId => _buildplateInstancesManager.GetInstanceIdForPlayer(playerId) == request.InstanceId)
+            .ToArray();
 
         var playerRewards = new Dictionary<Guid, AdventureChestPlayerReward>();
         foreach (var playerId in participants)
@@ -1082,7 +1081,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                 }
             }
 
-            var staged = AdventureSessionTracker.RollChestLoot(chestRarity.Value, _staticData.AdventureLootTables, _catalog, xpBonus);
+            var staged = AdventureSessionTracker.RollChestLoot(chestRarity, _staticData.AdventureLootTables, _catalog, xpBonus);
             var ledger = _adventureSessionTracker.GetOrCreateLedger(request.InstanceId, playerId);
             ledger.PendingChestRewards = staged;
 
@@ -1093,7 +1092,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             );
         }
 
-        return new AdventureChestOpenedResponse(true, chestRarity.Value, playerRewards);
+        return new AdventureChestOpenedResponse(true, chestRarity, playerRewards);
     }
 
     private async Task<PlayerDisconnectedResponse?> HandlePlayerDisconnectedAsync(Guid instanceId, PlayerDisconnectedRequest playerDisconnectedRequest, DateTimeOffset timestamp, CancellationToken cancellationToken = default)
@@ -1595,17 +1594,36 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         );
     }
 
-#pragma warning disable IDE0060 // Remove unused parameter
-    private async Task<bool> HandleInventoryAddAsync(Guid instanceId, InventoryAddItemMessage inventoryAddItemMessage, DateTimeOffset timestamp, CancellationToken cancellationToken = default)
-#pragma warning restore IDE0060 // Remove unused parameter
+    private bool IsSyncedBuildInstanceForPlayer(Guid instanceId, Guid playerId)
     {
+        var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(instanceId);
+        return instanceInfo is not null
+            && !instanceInfo.ShuttingDown
+            && instanceInfo.Type is BuildplateInstancesManager.InstanceType.BUILD
+            && _buildplateInstancesManager.GetInstanceIdForPlayer(playerId) == instanceId;
+    }
+
+    private async Task<bool> HandleInventoryAddAsync(Guid instanceId, InventoryAddItemMessage inventoryAddItemMessage, DateTimeOffset timestamp, CancellationToken cancellationToken = default)
+    {
+        if (!IsSyncedBuildInstanceForPlayer(instanceId, inventoryAddItemMessage.PlayerId))
+        {
+            return false;
+        }
+
         var catalogItem = _catalog.ItemsCatalog.GetItem(inventoryAddItemMessage.ItemId);
         if (catalogItem is null)
         {
             return false;
         }
 
-        if (!catalogItem.Stackable && inventoryAddItemMessage.InstanceId is null)
+        if (catalogItem.Stackable)
+        {
+            if (inventoryAddItemMessage.Count <= 0)
+            {
+                return false;
+            }
+        }
+        else if (inventoryAddItemMessage.InstanceId is null || inventoryAddItemMessage.Wear < 0)
         {
             return false;
         }
@@ -1643,6 +1661,16 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
     private async Task<object> HandleInventoryRemoveAsync(Guid instanceId, InventoryRemoveItemRequest inventoryRemoveItemRequest, CancellationToken cancellationToken = default)
     {
+        if (!IsSyncedBuildInstanceForPlayer(instanceId, inventoryRemoveItemRequest.PlayerId))
+        {
+            return inventoryRemoveItemRequest.InstanceId is not null ? false : 0;
+        }
+
+        if (inventoryRemoveItemRequest.InstanceId is null && inventoryRemoveItemRequest.Count <= 0)
+        {
+            return 0;
+        }
+
         await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
 
         var hotbar = await earthDb.Hotbars
@@ -1692,24 +1720,18 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
     private async Task<bool> HandleInventoryUpdateWearAsync(Guid instanceId, InventoryUpdateItemWearMessage inventoryUpdateItemWearMessage, CancellationToken cancellationToken = default)
     {
+        if (!IsSyncedBuildInstanceForPlayer(instanceId, inventoryUpdateItemWearMessage.PlayerId) || inventoryUpdateItemWearMessage.Wear < 0)
+        {
+            return false;
+        }
+
         await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
 
-        var nonStackableItemInstance = await earthDb.NonStackableItems
-            .AsNoTracking()
-            .FirstOrDefaultAsync(item => item.ProfileId == inventoryUpdateItemWearMessage.PlayerId && item.ItemId == inventoryUpdateItemWearMessage.ItemId && item.InstanceId == inventoryUpdateItemWearMessage.InstanceId, cancellationToken);
+        var updatedRows = await earthDb.NonStackableItems
+            .Where(item => item.ProfileId == inventoryUpdateItemWearMessage.PlayerId && item.ItemId == inventoryUpdateItemWearMessage.ItemId && item.InstanceId == inventoryUpdateItemWearMessage.InstanceId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Wear, inventoryUpdateItemWearMessage.Wear), cancellationToken);
 
-        if (nonStackableItemInstance is not null)
-        {
-            // TODO: make NonStackableItemInstance mutable instead of doing this
-            if (await InventoryUtils.TakeInstanceItemsAsync(earthDb, ResultsEF.Builder.Null, inventoryUpdateItemWearMessage.PlayerId, inventoryUpdateItemWearMessage.ItemId, [inventoryUpdateItemWearMessage.InstanceId], cancellationToken) is null)
-            {
-                throw new InvalidOperationException();
-            }
-
-            await InventoryUtils.AddInstanceItemsAsync(earthDb, ResultsEF.Builder.Null, [new NonStackableItemInstanceEF(inventoryUpdateItemWearMessage.PlayerId, inventoryUpdateItemWearMessage.ItemId, inventoryUpdateItemWearMessage.InstanceId, inventoryUpdateItemWearMessage.Wear)], cancellationToken);
-
-        }
-        else
+        if (updatedRows is 0)
         {
             LogBuildplateInstanceAttemptedToUpdateItemWearForItemPlayerThatIsNotInInventory(instanceId, inventoryUpdateItemWearMessage.ItemId, inventoryUpdateItemWearMessage.InstanceId, inventoryUpdateItemWearMessage.PlayerId);
         }

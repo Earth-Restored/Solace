@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Solace.Common;
 using Solace.Common.Utils;
@@ -520,13 +521,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private static string GenerateJoinCode()
     {
         const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        Span<char> chars = stackalloc char[8];
-        for (var i = 0; i < chars.Length; i++)
-        {
-            chars[i] = alphabet[Random.Shared.Next(alphabet.Length)];
-        }
-
-        return new string(chars);
+        return RandomNumberGenerator.GetString(alphabet, 8);
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Buildplates event bus subscriber error")]

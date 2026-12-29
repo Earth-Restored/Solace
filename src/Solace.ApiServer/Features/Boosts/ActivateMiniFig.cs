@@ -35,7 +35,7 @@ internal static partial class ActivateMiniFig
             return TypedResults.BadRequest();
         }
 
-        if (string.IsNullOrWhiteSpace(command.ProductId) || string.IsNullOrWhiteSpace(command.Id))
+        if (string.IsNullOrWhiteSpace(command.ProductId) || string.IsNullOrWhiteSpace(command.Id) || command.Id.Length > 64)
         {
             return TypedResults.BadRequest();
         }
@@ -90,11 +90,20 @@ internal static partial class ActivateMiniFig
             profileChanged = true;
         }
 
-        if (boosts.MiniFigRecords.TryGetValue(command.ProductId, out var existingProductRecords)
-            && existingProductRecords.TryGetValue(command.Id, out var existingRecord)
-            && existingRecord.NextActivation > requestStartedOn)
+        const int MaxActiveMiniFigIdsPerProduct = 4;
+        if (boosts.MiniFigRecords.TryGetValue(command.ProductId, out var existingProductRecords))
         {
-            return TypedResults.Ok(new EarthApiResponse<BoostActivationResult>(new(null)));
+            if (existingProductRecords.TryGetValue(command.Id, out var existingRecord)
+                && existingRecord.NextActivation > requestStartedOn)
+            {
+                return TypedResults.Ok(new EarthApiResponse<BoostActivationResult>(new(null)));
+            }
+
+            var activeCooldownCount = existingProductRecords.Count(entry => entry.Value.NextActivation > requestStartedOn);
+            if (!existingProductRecords.ContainsKey(command.Id) && activeCooldownCount >= MaxActiveMiniFigIdsPerProduct)
+            {
+                return TypedResults.Ok(new EarthApiResponse<BoostActivationResult>(new(null)));
+            }
         }
 
         var targetIndex = -1;
@@ -142,7 +151,14 @@ internal static partial class ActivateMiniFig
             var existingMiniFigSlot = boosts.ActiveMiniFigs[targetIndex];
             Debug.Assert(existingMiniFigSlot is not null);
 
-            boosts.ActiveMiniFigs[targetIndex] = existingMiniFigSlot with { Duration = existingMiniFigSlot.Duration + duration };
+            var maxDuration = TimeSpan.FromTicks(Math.Min(duration.Ticks * 3, TimeSpan.FromHours(24).Ticks));
+            var newDuration = existingMiniFigSlot.Duration + duration;
+            if (newDuration > maxDuration)
+            {
+                newDuration = maxDuration;
+            }
+
+            boosts.ActiveMiniFigs[targetIndex] = existingMiniFigSlot with { Duration = newDuration };
         }
         else
         {
@@ -158,6 +174,11 @@ internal static partial class ActivateMiniFig
         {
             productRecords = [with(StringComparer.Ordinal)];
             boosts.MiniFigRecords[command.ProductId] = productRecords;
+        }
+
+        foreach (var expiredKey in productRecords.Where(entry => entry.Value.NextActivation <= requestStartedOn && !string.Equals(entry.Key, command.Id, StringComparison.Ordinal)).Select(entry => entry.Key).ToList())
+        {
+            productRecords.Remove(expiredKey);
         }
 
         productRecords[command.Id] = new BoostsEF.MiniFigRecord(requestStartedOn, requestStartedOn + cooldown);

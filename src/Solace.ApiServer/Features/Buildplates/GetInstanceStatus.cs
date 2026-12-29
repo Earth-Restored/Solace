@@ -47,7 +47,18 @@ internal static partial class GetInstanceStatus
                 }
             }
         }
-        else if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER or BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE)
+        else if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.PLAYER_ADVENTURE)
+        {
+            var isOwnerOrMappedGuest = instanceInfo.PlayerId == profileId
+                || buildplateInstancesManager.GetInstanceIdForPlayer(profileId) == query.InstanceId;
+            if (!isOwnerOrMappedGuest)
+            {
+                return TypedResults.NotFound();
+            }
+
+            buildplateInstancesManager.MapPlayerToInstance(profileId, query.InstanceId);
+        }
+        else if (instanceInfo.Type is BuildplateInstancesManager.InstanceType.ENCOUNTER)
         {
             buildplateInstancesManager.MapPlayerToInstance(profileId, query.InstanceId);
         }
