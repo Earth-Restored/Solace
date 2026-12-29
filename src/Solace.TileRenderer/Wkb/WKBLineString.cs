@@ -33,7 +33,7 @@ internal sealed class WKBLineString : IWKBObject
             srid = reader.ReadUInt32();
         }
 
-        var numPoints = reader.ReadInt32();
+        var numPoints = Constants.ReadBoundedCount(reader, minBytesPerElement: 16, "LineString points");
         var points = new Point[numPoints];
         for (var i = 0; i < numPoints; i++)
         {

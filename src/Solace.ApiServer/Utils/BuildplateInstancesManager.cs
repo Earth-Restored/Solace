@@ -12,6 +12,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private Subscriber? _subscriber;
     private RequestSender? _requestSender;
 
+    private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<BuildplateInstancesManager> _logger;
 
     private readonly Dictionary<Guid, TaskCompletionSource<bool>?> _pendingInstances = [];
@@ -21,8 +22,9 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private readonly Dictionary<string, Guid> _joinCodeToInstance = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly HashSet<Guid> _dirtyEncounters = [];
 
-    public BuildplateInstancesManager(ILogger<BuildplateInstancesManager> logger)
+    public BuildplateInstancesManager(IHostApplicationLifetime lifetime, ILogger<BuildplateInstancesManager> logger)
     {
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -30,12 +32,11 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     {
         _subscriber = await eventBusClient.AddSubscriberAsync("buildplates",
             HandleEvent,
-            async exception =>
+            exception =>
             {
                 LogBuildplatesEventBusSubscriberError(exception);
-                Console.Error.WriteLine(exception);
-                Console.Error.Flush();
-                Environment.Exit(1);
+                _lifetime.StopApplication();
+                return Task.CompletedTask;
             }
         );
 

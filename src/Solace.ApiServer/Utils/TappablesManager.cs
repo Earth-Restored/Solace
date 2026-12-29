@@ -23,28 +23,29 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
     private readonly ILogger _logger;
     private readonly TimeProvider _timeProvider;
+    private readonly IHostApplicationLifetime _lifetime;
 
     private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Tappable Item, double MapX, double MapY)>> _tappables = [];
     private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Encounter Item, double MapX, double MapY)>> _encounters = [];
     private readonly ConcurrentDictionary<(Guid AccountId, int TileX, int TileY), DateTimeOffset> _lastTileNotification = [];
     private int _pruneCounter;
 
-    public TappablesManager(ILogger<TappablesManager> logger, TimeProvider timeProvider)
+    public TappablesManager(ILogger<TappablesManager> logger, TimeProvider timeProvider, IHostApplicationLifetime lifetime)
     {
         _logger = logger;
         _timeProvider = timeProvider;
+        _lifetime = lifetime;
     }
 
     internal async Task InitializeAsync(EventBusClient eventBusClient)
     {
         _subscriber = await eventBusClient.AddSubscriberAsync("tappables",
             HandleEvent,
-            async exception =>
+            exception =>
             {
                 LogTappablesEventBusSubscriberError(exception);
-                Console.Error.WriteLine(exception);
-                Console.Error.Flush();
-                Environment.Exit(1);
+                _lifetime.StopApplication();
+                return Task.CompletedTask;
             });
         _requestSender = await eventBusClient.AddRequestSenderAsync();
     }

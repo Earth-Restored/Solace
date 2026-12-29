@@ -36,7 +36,7 @@ internal sealed class WKBPolygon : IWKBObject
             srid = reader.ReadUInt32();
         }
 
-        var numRings = reader.ReadInt32();
+        var numRings = Constants.ReadBoundedCount(reader, minBytesPerElement: 4, "Polygon rings");
         var rings = new LinearRing[numRings];
         for (var i = 0; i < numRings; i++)
         {

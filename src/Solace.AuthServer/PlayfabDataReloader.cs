@@ -6,14 +6,16 @@ public sealed partial class PlayfabDataReloader : IHostedService, IAsyncDisposab
 {
     private readonly EventBusClient _eventBus;
     private readonly Features.PlayfabApi.Catalog.CatalogService _catalog;
+    private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<PlayfabDataReloader> _logger;
 
     private Subscriber? _subscriber;
 
-    public PlayfabDataReloader(Features.PlayfabApi.Catalog.CatalogService catalog, EventBusClient eventBus, ILogger<PlayfabDataReloader> logger)
+    public PlayfabDataReloader(Features.PlayfabApi.Catalog.CatalogService catalog, EventBusClient eventBus, IHostApplicationLifetime lifetime, ILogger<PlayfabDataReloader> logger)
     {
         _catalog = catalog;
         _eventBus = eventBus;
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -27,12 +29,11 @@ public sealed partial class PlayfabDataReloader : IHostedService, IAsyncDisposab
         _subscriber = await _eventBus.AddSubscriberAsync(
             "playfab",
             HandlePlayfabEvent,
-            async exception =>
+            exception =>
             {
                 LogPlayfabEventBusSubscriberError(exception);
-                Console.Error.WriteLine(exception);
-                Console.Error.Flush();
-                Environment.Exit(1);
+                _lifetime.StopApplication();
+                return Task.CompletedTask;
             });
     }
 

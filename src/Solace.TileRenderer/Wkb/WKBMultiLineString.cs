@@ -36,7 +36,7 @@ internal sealed class WKBMultiLineString : IWKBObject
             srid = reader.ReadUInt32();
         }
 
-        var numWKBLineStrings = reader.ReadInt32();
+        var numWKBLineStrings = Constants.ReadBoundedCount(reader, minBytesPerElement: 9, "MultiLineString geometries");
         var wkbLineStrings = new WKBLineString[numWKBLineStrings];
         for (var i = 0; i < numWKBLineStrings; i++)
         {

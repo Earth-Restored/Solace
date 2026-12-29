@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Solace.Common.Utils;
 using Solace.EventBus.Client;
@@ -14,14 +15,16 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
     private readonly ConcurrentDictionary<int, ActiveTile> _activeTiles = [];
     private readonly Spawner _spawner;
     private readonly TimeProvider _timeProvider;
+    private readonly IHostApplicationLifetime _lifetime;
     private RequestHandler? _requestHandler;
 
     private readonly ILogger<ActiveTiles> _logger;
 
-    public ActiveTiles(Spawner spawner, TimeProvider timeProvider, ILogger<ActiveTiles> logger)
+    public ActiveTiles(Spawner spawner, TimeProvider timeProvider, IHostApplicationLifetime lifetime, ILogger<ActiveTiles> logger)
     {
         _spawner = spawner;
         _timeProvider = timeProvider;
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -82,12 +85,11 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
                 return null;
             }
         },
-        async exception =>
+        exception =>
         {
             LogEventBusSubscriberError(exception);
-            Console.Error.WriteLine(exception);
-            Console.Error.Flush();
-            Environment.Exit(333);
+            _lifetime.StopApplication();
+            return Task.CompletedTask;
         });
 
     public IEnumerable<ActiveTile> GetActiveTiles(DateTimeOffset currentTime)

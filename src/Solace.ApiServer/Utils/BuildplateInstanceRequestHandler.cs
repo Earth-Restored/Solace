@@ -29,12 +29,13 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
     private readonly ChallengeService _challengeService;
     private readonly CryptoSecrets _cryptoSecrets;
     private readonly bool _keepInventoryOnAdventureDeath;
+    private readonly IHostApplicationLifetime _lifetime;
 
     private readonly ILogger<BuildplateInstanceRequestHandler> _logger;
 
     private RequestHandler? _requestHandler;
 
-    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, AdventureSessionTracker adventureSessionTracker, ChallengeService challengeService, CryptoSecrets cryptoSecrets, IConfiguration configuration, ILogger<BuildplateInstanceRequestHandler> logger)
+    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, AdventureSessionTracker adventureSessionTracker, ChallengeService challengeService, CryptoSecrets cryptoSecrets, IConfiguration configuration, IHostApplicationLifetime lifetime, ILogger<BuildplateInstanceRequestHandler> logger)
     {
         _earthDbFactory = earthDbFactory;
         _objectStoreClient = objectStoreClient;
@@ -45,6 +46,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         _challengeService = challengeService;
         _cryptoSecrets = cryptoSecrets;
         _keepInventoryOnAdventureDeath = configuration.GetValue<bool>("KeepInventoryOnAdventureDeath", false);
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -443,12 +445,11 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                     return null;
                 }
             },
-            async exception =>
+            exception =>
             {
                 LogBuildplatesEventBusRequestHandlerError(exception);
-                Console.Error.WriteLine(exception);
-                Console.Error.Flush();
-                Environment.Exit(1);
+                _lifetime.StopApplication();
+                return Task.CompletedTask;
             }
         );
 
