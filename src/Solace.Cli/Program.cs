@@ -20,6 +20,7 @@ internal static class Program
 
         if (!string.Equals(args[0], "update", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(args[0], "service", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(args[0], SyncStaticDataCommand.CommandName, StringComparison.OrdinalIgnoreCase) &&
             !args.Contains("--help", StringComparer.OrdinalIgnoreCase) &&
             !args.Contains("-h", StringComparer.OrdinalIgnoreCase) &&
             !args.Contains("--version", StringComparer.OrdinalIgnoreCase))
@@ -39,6 +40,7 @@ internal static class Program
             LogsCommand.CreateCommand(),
             MigrateCommand.CreateCommand(),
             ServiceCommand.CreateCommand(),
+            SyncStaticDataCommand.CreateCommand(),
         };
 
         return await rootCommand.Parse(args).InvokeAsync();

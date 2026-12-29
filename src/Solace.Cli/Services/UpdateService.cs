@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Solace.Cli.Commands;
 using Solace.Cli.Models;
 using Spectre.Console;
 
@@ -420,34 +421,14 @@ internal static partial class UpdateService
                         newManifest = await JsonSerializer.DeserializeAsync(ms, CliJsonContext.Default.ReleaseManifest, cancellationToken);
                     }
 
-                    // update docker-compose.yaml
-                    var stagedCompose = Path.Combine(extractDir, DockerComposeService.MainComposeFile);
-                    if (File.Exists(stagedCompose))
-                    {
-                        File.Copy(stagedCompose, Path.Combine(workingDirectory, DockerComposeService.MainComposeFile), overwrite: true);
-                    }
-
-                    // merge staticdata/
-                    var stagedStaticData = Path.Combine(extractDir, "staticdata");
-                    if (Directory.Exists(stagedStaticData) && newManifest is not null)
-                    {
-                        var syncTask = ctx.AddTask("Syncing staticdata");
-                        var mergeResult = StaticDataMerger.Merge(
-                            stagedStaticData,
-                            Path.Combine(workingDirectory, "staticdata"),
-                            installedManifest,
-                            newManifest,
-                            baseJsonArchivePath: StaticDataMerger.GetBaseJsonArchivePath(workingDirectory),
-                            onTotalKnown: total => syncTask.MaxValue = int.Max(1, total),
-                            onItemProcessed: () => syncTask.Increment(1));
-
-                        syncTask.Value = syncTask.MaxValue;
-                        syncTask.Description = mergeResult.Merged > 0
-                            ? $"[green]Synced staticdata[/] ({mergeResult.Copied} updated, {mergeResult.Merged} merged, {mergeResult.Deleted} removed, {mergeResult.Preserved} preserved)"
-                            : $"[green]Synced staticdata[/] ({mergeResult.Copied} updated, {mergeResult.Deleted} removed, {mergeResult.Preserved} preserved)";
-                        syncTask.StopTask();
-                    }
                 });
+
+            // update docker-compose.yaml
+            var stagedCompose = Path.Combine(extractDir, DockerComposeService.MainComposeFile);
+            if (File.Exists(stagedCompose))
+            {
+                File.Copy(stagedCompose, Path.Combine(workingDirectory, DockerComposeService.MainComposeFile), overwrite: true);
+            }
 
             // update migrator binary
             var migratorExeName = OperatingSystem.IsWindows() ? "solace-migrator.exe" : "solace-migrator";
@@ -460,7 +441,7 @@ internal static partial class UpdateService
                 ReplaceExecutable(stagedMigrator, targetMigrator, isCurrentProcess: false);
             }
 
-            // self-update solace binary
+            // self-update solace binary before syncing staticdata so the new CLI handles the sync
             var cliExeName = OperatingSystem.IsWindows() ? "solace.exe" : "solace";
             var stagedCli = Path.Combine(extractDir, cliExeName);
             if (File.Exists(stagedCli))
@@ -468,6 +449,18 @@ internal static partial class UpdateService
                 var targetCli = Environment.ProcessPath ?? Path.Combine(workingDirectory, cliExeName);
                 ReplaceExecutable(stagedCli, targetCli, isCurrentProcess: true);
                 UpdatedCliPath = targetCli;
+            }
+
+            // merge staticdata/ using the newly installed CLI binary (if supported)
+            var stagedStaticData = Path.Combine(extractDir, "staticdata");
+            if (Directory.Exists(stagedStaticData) && newManifest is not null)
+            {
+                var synced = await SyncStaticDataAsync(UpdatedCliPath, stagedStaticData, workingDirectory, newManifestPath, installedManifest, newManifest, cancellationToken);
+
+                if (!synced)
+                {
+                    return false;
+                }
             }
 
             // write new release.json last
@@ -511,6 +504,65 @@ internal static partial class UpdateService
             catch
             {
             }
+        }
+    }
+
+    internal static async Task<bool> SyncStaticDataAsync(string? cliExecutablePath, string stagedStaticDataDir, string workingDirectory, string newManifestPath, ReleaseManifest? installedManifest, ReleaseManifest newManifest, CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(cliExecutablePath) &&
+            File.Exists(cliExecutablePath) &&
+            await SupportsStaticDataSyncAsync(cliExecutablePath, cancellationToken))
+        {
+            var startInfo = new ProcessStartInfo(cliExecutablePath,
+            [
+                SyncStaticDataCommand.CommandName,
+                SyncStaticDataCommand.SourceOptionName, stagedStaticDataDir,
+                SyncStaticDataCommand.WorkingDirOptionName, workingDirectory,
+                SyncStaticDataCommand.NewManifestOptionName, newManifestPath
+            ])
+            {
+                WorkingDirectory = workingDirectory,
+                UseShellExecute = false,
+            };
+
+            var exitStatus = await Process.RunAsync(startInfo, cancellationToken);
+            if (exitStatus.ExitCode is not 0)
+            {
+                AnsiConsole.MarkupLine($"[bold red]Static data sync failed with exit code {exitStatus.ExitCode}.[/]");
+                return false;
+            }
+
+            return true;
+        }
+
+        await SyncStaticDataCommand.SyncWithProgressAsync(stagedStaticDataDir, workingDirectory, installedManifest, newManifest);
+        return true;
+    }
+
+    internal static async Task<bool> SupportsStaticDataSyncAsync(string cliExecutablePath, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var startInfo = new ProcessStartInfo(cliExecutablePath,
+            [
+                SyncStaticDataCommand.CommandName,
+                "--help"
+            ])
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            var output = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken);
+
+            return output.ExitStatus.ExitCode is 0 &&
+                (output.StandardOutput.Contains(SyncStaticDataCommand.NewManifestOptionName, StringComparison.Ordinal) ||
+                (string.IsNullOrWhiteSpace(output.StandardOutput) && string.IsNullOrWhiteSpace(output.StandardError)));
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
         }
     }
 
