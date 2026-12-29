@@ -26,6 +26,7 @@ using Solace.WebPortal.Data;
 using Solace.WebPortal.Features.Data;
 using Solace.WebPortal.Features.Email;
 using Solace.WebPortal.Features.Oidc;
+using Solace.WebPortal.RateLimiting;
 
 namespace Solace.WebPortal;
 
@@ -213,6 +214,8 @@ internal static partial class Program
             options.ValidationInterval = TimeSpan.FromMinutes(1);
         });
 
+        builder.Services.AddRateLimiter(AuthRateLimiting.Configure);
+
         builder.Services.AddAuthorization(options =>
         {
             options.AddPermissionPolicies();
@@ -383,6 +386,8 @@ internal static partial class Program
         forwardedHeadersOptions.KnownProxies.Clear();
 
         app.UseForwardedHeaders(forwardedHeadersOptions);
+
+        app.UseRateLimiter();
 
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment())
