@@ -27,6 +27,7 @@ using Solace.WebPortal.Features.Data;
 using Solace.WebPortal.Features.Email;
 using Solace.WebPortal.Features.Oidc;
 using Solace.WebPortal.RateLimiting;
+using Solace.WebPortal.SecurityHeaders;
 
 namespace Solace.WebPortal;
 
@@ -386,6 +387,14 @@ internal static partial class Program
         forwardedHeadersOptions.KnownProxies.Clear();
 
         app.UseForwardedHeaders(forwardedHeadersOptions);
+
+        var authServerEndpoint = builder.Configuration["PublicEndpoints:AuthServer"];
+        if (string.IsNullOrEmpty(authServerEndpoint))
+        {
+            authServerEndpoint = builder.Configuration["services:auth-server:http:0"];
+        }
+
+        app.UseSecurityHeaders(authServerEndpoint, app.Environment.IsDevelopment());
 
         app.UseRateLimiter();
 
