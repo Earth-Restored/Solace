@@ -20,6 +20,7 @@ internal static class Program
 
         if (!string.Equals(args[0], "update", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(args[0], "service", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(args[0], "about", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(args[0], SyncStaticDataCommand.CommandName, StringComparison.OrdinalIgnoreCase) &&
             !args.Contains("--help", StringComparer.OrdinalIgnoreCase) &&
             !args.Contains("-h", StringComparer.OrdinalIgnoreCase) &&
@@ -41,6 +42,7 @@ internal static class Program
             MigrateCommand.CreateCommand(),
             ServiceCommand.CreateCommand(),
             SyncStaticDataCommand.CreateCommand(),
+            AboutCommand.CreateCommand(),
         };
 
         return await rootCommand.Parse(args).InvokeAsync();
@@ -94,12 +96,14 @@ internal static class Program
                     updateLabel,
                     "Configuration",
                     "Tools & Maintenance",
+                    "About",
                     "Exit",
                 ]
                 : [
                     "First-Time Setup",
                     updateLabel,
                     "Tools & Maintenance",
+                    "About",
                     "Exit",
                 ];
 
@@ -159,6 +163,10 @@ internal static class Program
             else if (choice is "Tools & Maintenance")
             {
                 await RunToolsMenuAsync(workingDirectory, isConfigured);
+            }
+            else if (choice is "About")
+            {
+                await AboutCommand.RunAsync(workingDirectory, CancellationToken.None);
             }
             else if (choice is "View Logs")
             {
