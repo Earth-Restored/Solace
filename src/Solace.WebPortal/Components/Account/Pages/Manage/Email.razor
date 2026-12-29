@@ -6,9 +6,13 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.WebUtilities
 @using Solace.WebPortal.Data
+@using Solace.WebPortal.Features.Email
 
 @inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
 @inject IEmailSender<ApplicationUser> EmailSender
+@inject IEmailService EmailService
+@inject ILogger<Email> Logger
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 
@@ -16,11 +20,24 @@
 
 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch" Style="max-width: 480px;">
     <FluentText As="TextTag.H3" Size="TextSize.Size600" Weight="TextWeight.Semibold">Manage email</FluentText>
-    <StatusMessage Message="@message" />
 
-    <form @onsubmit="OnSendEmailVerificationAsync" @formname="send-verification" id="send-verification-form" method="post">
-        <AntiforgeryToken />
-    </form>
+    @if (emailSentMessage is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Success" Layout="MessageBarLayout.MultiLine" AllowDismiss="false" Style="margin-bottom: 12px;">
+            @emailSentMessage <strong>If you don't see the email, please check your spam or junk folder.</strong>
+        </FluentMessageBar>
+    }
+    else
+    {
+        <StatusMessage Message="@message" />
+    }
+
+    @if (EmailService.IsEnabled)
+    {
+        <form @onsubmit="OnSendEmailVerificationAsync" @formname="send-verification" id="send-verification-form" method="post">
+            <AntiforgeryToken />
+        </form>
+    }
 
     <EditForm Model="Input" FormName="change-email" OnValidSubmit="OnValidSubmitAsync" method="post">
         <DataAnnotationsValidator />
@@ -38,9 +55,12 @@
             else
             {
                 <FluentTextInput Id="email" Value="@email" Label="Email" Placeholder="Enter your email" Disabled="true" Style="width: 100%;" />
-                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Transparent" form="send-verification-form" Style="align-self: flex-start;">
-                    Send verification email
-                </FluentButton>
+                @if (EmailService.IsEnabled)
+                {
+                    <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Transparent" form="send-verification-form" Style="align-self: flex-start;">
+                        Send verification email
+                    </FluentButton>
+                }
             }
 
             <FluentTextInput Name="Input.NewEmail" Id="Input.NewEmail" @bind-Value="Input.NewEmail" AutoComplete="email" Required="true" Label="New email" Placeholder="Enter a new email" Style="width: 100%;" />
@@ -53,6 +73,7 @@
 
 @code {
     private string? message;
+    private string? emailSentMessage;
     private ApplicationUser? user;
     private string? email;
     private bool isEmailConfirmed;
@@ -87,7 +108,10 @@
 
     private async Task OnValidSubmitAsync()
     {
-        if (Input.NewEmail is null || Input.NewEmail == email)
+        emailSentMessage = null;
+
+        var newEmail = Input.NewEmail?.Trim();
+        if (string.IsNullOrWhiteSpace(newEmail) || string.Equals(newEmail, email, StringComparison.Ordinal))
         {
             message = "Your email is unchanged.";
             return;
@@ -99,21 +123,78 @@
             return;
         }
 
+        if (!EmailService.IsEnabled)
+        {
+            var existingByEmail = await UserManager.FindByEmailAsync(newEmail);
+            var existingByName = await UserManager.FindByNameAsync(newEmail);
+            if ((existingByEmail is not null && existingByEmail.Id != user.Id) ||
+                (existingByName is not null && existingByName.Id != user.Id))
+            {
+                message = "Error: That email address is already in use.";
+                return;
+            }
+
+            var previousEmail = email;
+            var wasEmailConfirmed = await UserManager.IsEmailConfirmedAsync(user);
+            var setEmailResult = await UserManager.SetEmailAsync(user, newEmail);
+            if (!setEmailResult.Succeeded)
+            {
+                message = $"Error: {string.Join(", ", setEmailResult.Errors.Select(e => e.Description))}";
+                return;
+            }
+
+            var setUserNameResult = await UserManager.SetUserNameAsync(user, newEmail);
+            if (!setUserNameResult.Succeeded)
+            {
+                if (!string.IsNullOrEmpty(previousEmail))
+                {
+                    await UserManager.SetEmailAsync(user, previousEmail);
+                }
+
+                if (wasEmailConfirmed)
+                {
+                    user.EmailConfirmed = true;
+                    await UserManager.UpdateAsync(user);
+                }
+
+                isEmailConfirmed = await UserManager.IsEmailConfirmedAsync(user);
+                message = $"Error: {string.Join(", ", setUserNameResult.Errors.Select(e => e.Description))}";
+                return;
+            }
+
+            await SignInManager.RefreshSignInAsync(user);
+            email = newEmail;
+            isEmailConfirmed = await UserManager.IsEmailConfirmedAsync(user);
+            message = "Your email has been updated.";
+            return;
+        }
+
         var userId = await UserManager.GetUserIdAsync(user);
-        var code = await UserManager.GenerateChangeEmailTokenAsync(user, Input.NewEmail);
+        var code = await UserManager.GenerateChangeEmailTokenAsync(user, newEmail);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
         var callbackUrl = NavigationManager.GetUriWithQueryParameters(
             NavigationManager.ToAbsoluteUri("Account/ConfirmEmailChange").AbsoluteUri,
-            new Dictionary<string, object?> { ["userId"] = userId, ["email"] = Input.NewEmail, ["code"] = code });
+            new Dictionary<string, object?> { ["userId"] = userId, ["email"] = newEmail, ["code"] = code });
 
-        await EmailSender.SendConfirmationLinkAsync(user, Input.NewEmail, HtmlEncoder.Default.Encode(callbackUrl));
+        try
+        {
+            await EmailSender.SendConfirmationLinkAsync(user, newEmail, HtmlEncoder.Default.Encode(callbackUrl));
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to send email change confirmation email.");
+            message = "Error: Could not send confirmation email. Please try again later.";
+            return;
+        }
 
-        message = "Confirmation link to change email sent. Please check your email.";
+        emailSentMessage = "Confirmation link to change email sent. Please check your email.";
     }
 
     private async Task OnSendEmailVerificationAsync()
     {
-        if (email is null)
+        emailSentMessage = null;
+
+        if (!EmailService.IsEnabled || email is null)
         {
             return;
         }
@@ -131,9 +212,18 @@
             NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
             new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code });
 
-        await EmailSender.SendConfirmationLinkAsync(user, email, HtmlEncoder.Default.Encode(callbackUrl));
+        try
+        {
+            await EmailSender.SendConfirmationLinkAsync(user, email, HtmlEncoder.Default.Encode(callbackUrl));
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to send verification email.");
+            message = "Error: Could not send verification email. Please try again later.";
+            return;
+        }
 
-        message = "Verification email sent. Please check your email.";
+        emailSentMessage = "Verification email sent. Please check your email.";
     }
 
     private sealed class InputModel

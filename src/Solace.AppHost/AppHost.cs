@@ -457,6 +457,26 @@ var adminAccountPassword = builder.AddConfigParameter("WebPortal:AdminAccountPas
 var buildplatePreviewEnabled = builder.AddConfigParameter("WebPortal:BuildplatePreview:Enabled");
 var buildplatePreviewGenerationMaxConcurrency = builder.AddConfigParameter("WebPortal:BuildplatePreview:GenerationMaxConcurrency");
 
+var emailProvider = builder.AddConfigParameter("WebPortal:Email:Provider", defaultValue: "NoOp");
+var emailFromAddress = builder.AddConfigParameter("WebPortal:Email:FromAddress", isOptional: true);
+var emailFromName = builder.AddConfigParameter("WebPortal:Email:FromName", defaultValue: "Solace", isOptional: true);
+var emailReplyToAddress = builder.AddConfigParameter("WebPortal:Email:ReplyToAddress", isOptional: true);
+var emailSmtpHost = builder.AddConfigParameter("WebPortal:Email:Smtp:Host", isOptional: true);
+var emailSmtpPort = builder.AddConfigParameter("WebPortal:Email:Smtp:Port", defaultValue: "587", isOptional: true);
+var emailSmtpSecurity = builder.AddConfigParameter("WebPortal:Email:Smtp:Security", defaultValue: "Auto", isOptional: true);
+var emailSmtpUsername = builder.AddConfigParameter("WebPortal:Email:Smtp:Username", isOptional: true);
+var emailSmtpPassword = builder.AddConfigParameter("WebPortal:Email:Smtp:Password", isSecret: true, isOptional: true);
+var emailSmtpEnvelopeFrom = builder.AddConfigParameter("WebPortal:Email:Smtp:EnvelopeFrom", isOptional: true);
+var emailSmtpLocalDomain = builder.AddConfigParameter("WebPortal:Email:Smtp:LocalDomain", isOptional: true);
+var emailBrevoApiKey = builder.AddConfigParameter("WebPortal:Email:Brevo:ApiKey", isSecret: true, isOptional: true);
+var emailResendApiKey = builder.AddConfigParameter("WebPortal:Email:Resend:ApiKey", isSecret: true, isOptional: true);
+var emailMailgunApiKey = builder.AddConfigParameter("WebPortal:Email:Mailgun:ApiKey", isSecret: true, isOptional: true);
+var emailMailgunDomain = builder.AddConfigParameter("WebPortal:Email:Mailgun:Domain", isOptional: true);
+var emailMailgunRegion = builder.AddConfigParameter("WebPortal:Email:Mailgun:Region", defaultValue: "US", isOptional: true);
+var emailPostmarkServerToken = builder.AddConfigParameter("WebPortal:Email:Postmark:ServerToken", isSecret: true, isOptional: true);
+var emailPostmarkMessageStream = builder.AddConfigParameter("WebPortal:Email:Postmark:MessageStream", defaultValue: "outbound", isOptional: true);
+var emailSendGridApiKey = builder.AddConfigParameter("WebPortal:Email:SendGrid:ApiKey", isSecret: true, isOptional: true);
+
 var webportalOidcSigningCertPassword = builder.AddConfigParameter("Shared:Oidc:WebPortal:SigningCertPassword", isSecret: true, isOptional: true);
 var webportalOidcEncryptionCertPassword = builder.AddConfigParameter("Shared:Oidc:WebPortal:EncryptionCertPassword", isSecret: true, isOptional: true);
 
@@ -499,6 +519,25 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
     .WithEnvironmentParameter(adminAccountPassword, prefixToRemove: "WebPortal:")
     .WithEnvironmentParameter(buildplatePreviewEnabled, prefixToRemove: "WebPortal:")
     .WithEnvironmentParameter(buildplatePreviewGenerationMaxConcurrency, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailProvider, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailFromAddress, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailFromName, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailReplyToAddress, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSmtpHost, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSmtpPort, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSmtpSecurity, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSmtpUsername, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSmtpPassword, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSmtpEnvelopeFrom, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSmtpLocalDomain, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailBrevoApiKey, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailResendApiKey, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailMailgunApiKey, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailMailgunDomain, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailMailgunRegion, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailPostmarkServerToken, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailPostmarkMessageStream, prefixToRemove: "WebPortal:")
+    .WithEnvironmentParameter(emailSendGridApiKey, prefixToRemove: "WebPortal:")
     .WithEnvironmentParameter(fixUpBuildplatesOnImport, prefixToRemove: "Shared:")
     .PublishAsDockerComposeService((resource, service) =>
     {
@@ -534,6 +573,8 @@ var webPortal = builder.AddDotnetProject("web-portal", "../Solace.WebPortal")
         });
 
         service.Environment["Oidc__EncryptionCertPath"] = "/app/certs/oidc-encryption-cert.pfx";
+
+        service.ExtraHosts["host.docker.internal"] = "host-gateway";
 
         service.Healthcheck = CreateHealthcheck("Solace.WebPortal", isAot: false);
     });

@@ -37,9 +37,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Solace.WebPortal.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="BitcoderCZ.Minecraft.MeshGenerator" />
     <PackageReference Include="BitcoderCZ.Minecraft.MeshGenerator.Gltf" />
     <PackageReference Include="Immediate.Apis" />
+    <PackageReference Include="MailKit" />
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
     <PackageReference Include="MCeToJava" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />

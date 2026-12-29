@@ -5,12 +5,13 @@ using Spectre.Console;
 
 namespace Solace.Cli.Commands;
 
-internal static class ConfigMenu
+internal static partial class ConfigMenu
 {
     private enum ConfigOption
     {
         SetupReconfigure,
         Captcha,
+        Email,
         TileSource,
         AcceptMinecraftEula,
         FixUpBuildplatesOnImport,
@@ -32,7 +33,8 @@ internal static class ConfigMenu
     public static async Task RunAsync(string workingDirectory, CancellationToken cancellationToken)
     {
         var envPath = Path.Combine(workingDirectory, ".env");
-        var envChanged = false;
+        var emailEnvChanged = false;
+        var otherEnvChanged = false;
 
         while (true)
         {
@@ -46,6 +48,7 @@ internal static class ConfigMenu
                     .AddChoices(
                         ConfigOption.SetupReconfigure,
                         ConfigOption.Captcha,
+                        ConfigOption.Email,
                         ConfigOption.TileSource,
                         ConfigOption.AcceptMinecraftEula,
                         ConfigOption.FixUpBuildplatesOnImport,
@@ -72,6 +75,29 @@ internal static class ConfigMenu
                 continue;
             }
 
+            if (choice is ConfigOption.Email)
+            {
+                var (emailSaved, webPortalRecreated) = await ConfigureEmailAsync(
+                    workingDirectory,
+                    env,
+                    envPath,
+                    hasPendingWebPortalChanges: emailEnvChanged || otherEnvChanged,
+                    cancellationToken);
+
+                if (emailSaved)
+                {
+                    emailEnvChanged = true;
+                }
+
+                if (webPortalRecreated)
+                {
+                    emailEnvChanged = false;
+                }
+
+                AnsiConsole.WriteLine();
+                continue;
+            }
+
             var updated = choice switch
             {
                 ConfigOption.Captcha => ConfigureCaptcha(env),
@@ -89,14 +115,14 @@ internal static class ConfigMenu
             if (updated)
             {
                 await env.SaveAsync(envPath, cancellationToken);
-                envChanged = true;
+                otherEnvChanged = true;
                 AnsiConsole.MarkupLine("[green]Saved configuration.[/]");
             }
 
             AnsiConsole.WriteLine();
         }
 
-        if (envChanged)
+        if (emailEnvChanged || otherEnvChanged)
         {
             await PromptApplyChangesAsync(workingDirectory, cancellationToken);
         }
@@ -122,6 +148,9 @@ internal static class ConfigMenu
 
                     return "Captcha [grey](Disabled)[/]";
                 }
+
+            case ConfigOption.Email:
+                return FormatEmailOptionChoice(env);
 
             case ConfigOption.TileSource:
                 {

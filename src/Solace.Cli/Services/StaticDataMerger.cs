@@ -99,6 +99,12 @@ internal static class StaticDataMerger
                         }
                     }
 
+                    if (ShouldPreserveIfModified(normalized) && File.Exists(destination) && !IsUnmodifiedFromManifest(normalized, destination, oldManifest))
+                    {
+                        preserved++;
+                        continue;
+                    }
+
                     File.Copy(source, destination, overwrite: true);
                     copied++;
                 }
@@ -128,6 +134,12 @@ internal static class StaticDataMerger
                     var targetFile = Path.Combine(targetStaticDataDir, normalized);
                     if (File.Exists(targetFile))
                     {
+                        if (ShouldPreserveModifiedOnDelete(normalized) && !IsUnmodifiedFromManifest(normalized, targetFile, oldManifest))
+                        {
+                            preserved++;
+                            continue;
+                        }
+
                         File.Delete(targetFile);
                         deleted++;
                         PruneEmptyParentDirectories(Path.GetDirectoryName(targetFile), targetStaticDataDir);
@@ -260,6 +272,26 @@ internal static class StaticDataMerger
     private static bool ShouldSmartMergeJson(string normalizedPath)
         => normalizedPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
            !normalizedPath.StartsWith("resourcepacks/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool ShouldPreserveIfModified(string normalizedPath)
+        => normalizedPath.StartsWith("email/", StringComparison.OrdinalIgnoreCase) &&
+           (normalizedPath.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
+
+    private static bool ShouldPreserveModifiedOnDelete(string normalizedPath)
+        => ShouldPreserveIfModified(normalizedPath) ||
+           (normalizedPath.StartsWith("email/", StringComparison.OrdinalIgnoreCase) && ShouldSmartMergeJson(normalizedPath));
+
+    private static bool IsUnmodifiedFromManifest(string normalizedPath, string filePath, ReleaseManifest? oldManifest)
+    {
+        if (oldManifest is null || !oldManifest.StaticDataFiles.TryGetValue(normalizedPath, out var oldHash))
+        {
+            return false;
+        }
+
+        var currentHash = ComputeSha256Hex(filePath);
+        return string.Equals(currentHash, oldHash, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool IsNeverOverwritePath(string normalizedPath, bool genoaAlreadyPopulated)
     {

@@ -24,6 +24,7 @@ using Solace.WebPortal.Components;
 using Solace.WebPortal.Components.Account;
 using Solace.WebPortal.Data;
 using Solace.WebPortal.Features.Data;
+using Solace.WebPortal.Features.Email;
 using Solace.WebPortal.Features.Oidc;
 
 namespace Solace.WebPortal;
@@ -84,6 +85,12 @@ internal static partial class Program
         if (HealthCheckProbe.TryRun(args, out var healthCheckExitCode))
         {
             return healthCheckExitCode;
+        }
+
+        var (testEmailHandled, testEmailExitCode) = await EmailTestProbe.TryRunAsync(args);
+        if (testEmailHandled)
+        {
+            return testEmailExitCode;
         }
 
         if (!Debugger.IsAttached)
@@ -186,18 +193,17 @@ internal static partial class Program
             serviceProvider.GetRequiredService<IDbContextFactory<PlayfabDbContext>>().CreateDbContext());
         builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
+        var emailRegistration = builder.Services.AddSolaceEmail(builder.Configuration);
+
         builder.Services.AddIdentityCore<ApplicationUser>(options =>
             {
-                // RequireConfirmedEmail
-                options.SignIn.RequireConfirmedAccount = true;
+                options.SignIn.RequireConfirmedAccount = emailRegistration.IsEnabled;
                 options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
             })
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddSignInManager()
             .AddDefaultTokenProviders();
-
-        builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
         builder.Services.AddAuthorization(options =>
         {
@@ -345,6 +351,19 @@ internal static partial class Program
         if (captchaProvider is Solace.Common.Asp.Captcha.CaptchaProvider.NoOp)
         {
             LogUsingNoOpCaptchaProvider(programLogger);
+        }
+
+        if (emailRegistration.ValidationError is not null)
+        {
+            LogInvalidEmailConfiguration(programLogger, emailRegistration.DisplayConfiguredProvider, emailRegistration.ValidationError);
+        }
+        else if (!emailRegistration.IsEnabled)
+        {
+            LogUsingNoOpEmailProvider(programLogger);
+        }
+        else
+        {
+            LogEmailProviderEnabled(programLogger, emailRegistration.EffectiveProvider);
         }
 
         var forwardedHeadersOptions = new ForwardedHeadersOptions
@@ -683,8 +702,17 @@ internal static partial class Program
     [LoggerMessage(Level = LogLevel.Critical, Message = "Unhandled exception")]
     private static partial void LogUnhandledException(ILogger logger, Exception? exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Using NoOp captcha provider")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Using NoOp captcha provider")]
     private static partial void LogUsingNoOpCaptchaProvider(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Email provider '{Provider}' configuration is invalid ({Error}); falling back to NoOp (email disabled)")]
+    private static partial void LogInvalidEmailConfiguration(ILogger logger, string Provider, string Error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Email sending is disabled (using NoOp provider); account email confirmation is not required")]
+    private static partial void LogUsingNoOpEmailProvider(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Email sending enabled using provider '{Provider}'")]
+    private static partial void LogEmailProviderEnabled(ILogger logger, EmailProvider Provider);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Connecting to event bus")]
     private static partial void LogConnectingToEventBus(ILogger logger);

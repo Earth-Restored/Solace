@@ -56,5 +56,6 @@
     <Project Path="tests/Solace.TappablesGenerator.Tests/Solace.TappablesGenerator.Tests.csproj" />
     <Project Path="tests/Solace.TileRenderer.Tests/Solace.TileRenderer.Tests.csproj" />
     <Project Path="tests/Solace.WebPortal.Common.Tests/Solace.WebPortal.Common.Tests.csproj" />
+    <Project Path="tests/Solace.WebPortal.Tests/Solace.WebPortal.Tests.csproj" />
   </Folder>
 </Solution>

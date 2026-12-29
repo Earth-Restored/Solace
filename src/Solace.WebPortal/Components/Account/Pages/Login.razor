@@ -5,10 +5,12 @@
 @using Microsoft.AspNetCore.Identity
 @using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Data
+@using Solace.WebPortal.Features.Email
 @using Solace.Common.Asp.Captcha
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
+@inject IEmailService EmailService
 @inject ILogger<Login> Logger
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
@@ -52,9 +54,15 @@
                 <FluentDivider Style="width: 100%;" />
 
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="6px">
-                    <FluentLink Href="Account/ForgotPassword">Forgot your password?</FluentLink>
+                    @if (EmailService.IsEnabled)
+                    {
+                        <FluentLink Href="Account/ForgotPassword">Forgot your password?</FluentLink>
+                    }
                     <FluentLink Href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">Register as a new user</FluentLink>
-                    <FluentLink Href="Account/ResendEmailConfirmation">Resend email confirmation</FluentLink>
+                    @if (EmailService.IsEnabled)
+                    {
+                        <FluentLink Href="Account/ResendEmailConfirmation">Resend email confirmation</FluentLink>
+                    }
                 </FluentStack>
             </FluentStack>
         </EditForm>
@@ -150,6 +158,12 @@
         {
             Logger.LogWarning("User account locked out.");
             RedirectManager.RedirectTo("Account/Lockout");
+        }
+        else if (result.IsNotAllowed)
+        {
+            errorMessage = EmailService.IsEnabled
+                ? "Error: You must confirm your email address before logging in. Please check your inbox or use the Resend email confirmation page."
+                : "Error: Invalid login attempt.";
         }
         else
         {

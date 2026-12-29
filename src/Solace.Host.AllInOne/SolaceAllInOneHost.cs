@@ -369,6 +369,7 @@ public sealed partial class SolaceAllInOneHost : IAsyncDisposable
                             ["Oidc:AuthServer:DisplayName"] = _options.OidcDisplayName,
                             ["Oidc:AuthServer:AllowInsecure"] = _options.OidcAllowInsecure.ToString(),
                             ["Captcha:Provider"] = "NoOp",
+                            ["Email:Provider"] = "NoOp",
                             ["InitialAdminPassword"] = _options.InitialAdminPassword,
                             ["AdminAccountPassword"] = _options.AdminAccountPassword,
                             ["BuildplatePreview:Enabled"] = _options.BuildplatePreviewEnabled.ToString(),

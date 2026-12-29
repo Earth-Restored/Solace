@@ -27,6 +27,7 @@
     <PackageVersion Include="hamarb123.Analyzers" Version="1.4.1" />
     <PackageVersion Include="Immediate.Apis" Version="6.6.0" />
     <PackageVersion Include="Immediate.Validations" Version="3.10.0" />
+    <PackageVersion Include="MailKit" Version="5.1.1" />
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.362" />
     <PackageVersion Include="MCeToJava" Version="1.7.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />

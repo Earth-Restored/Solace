@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Solace.Cli.Models;
@@ -92,6 +93,71 @@ public sealed class StaticDataMergerTests
             await Assert.That(mergedNode["MinCount"]!.GetValue<int>()).IsEqualTo(2); // preserved user edit
             await Assert.That(mergedNode["MaxCount"]!.GetValue<int>()).IsEqualTo(5); // applied upstream edit
             await Assert.That(mergedNode["RubyDropChance"]!.GetValue<int>()).IsEqualTo(50); // added upstream key
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task Merge_PreservesModifiedEmailTemplatesAndUpdatesUnmodifiedOnes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "solace-merge-email-" + Guid.NewGuid().ToString("N"));
+        var src = Path.Combine(root, "src");
+        var dst = Path.Combine(root, "dst");
+        Directory.CreateDirectory(Path.Combine(src, "email"));
+        Directory.CreateDirectory(Path.Combine(dst, "email"));
+        try
+        {
+            const string unmodifiedRel = "email/confirm-email.html";
+            const string modifiedRel = "email/reset-password.html";
+            const string removedModifiedRel = "email/legacy-template.txt";
+
+            const string oldConfirmContent = "<p>Old confirm</p>";
+            const string newConfirmContent = "<p>New confirm</p>";
+            const string oldResetContent = "<p>Old reset</p>";
+            const string userResetContent = "<p>Custom server reset</p>";
+            const string newResetContent = "<p>New upstream reset</p>";
+            const string oldLegacyContent = "Old legacy";
+            const string userLegacyContent = "Custom legacy";
+
+            await File.WriteAllTextAsync(Path.Combine(src, unmodifiedRel), newConfirmContent);
+            await File.WriteAllTextAsync(Path.Combine(src, modifiedRel), newResetContent);
+
+            await File.WriteAllTextAsync(Path.Combine(dst, unmodifiedRel), oldConfirmContent);
+            await File.WriteAllTextAsync(Path.Combine(dst, modifiedRel), userResetContent);
+            await File.WriteAllTextAsync(Path.Combine(dst, removedModifiedRel), userLegacyContent);
+
+            static string Sha256Hex(string content)
+            {
+                return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+            }
+
+            var oldManifest = new ReleaseManifest(
+                "1.0.0", "stable", "abc", DateTimeOffset.UtcNow,
+                new SortedDictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [unmodifiedRel] = Sha256Hex(oldConfirmContent),
+                    [modifiedRel] = Sha256Hex(oldResetContent),
+                    [removedModifiedRel] = Sha256Hex(oldLegacyContent),
+                });
+            var newManifest = new ReleaseManifest(
+                "1.0.1", "stable", "def", DateTimeOffset.UtcNow,
+                new SortedDictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [unmodifiedRel] = Sha256Hex(newConfirmContent),
+                    [modifiedRel] = Sha256Hex(newResetContent),
+                });
+
+            var result = StaticDataMerger.Merge(src, dst, oldManifest, newManifest);
+
+            await Assert.That(result.Copied).IsEqualTo(1);
+            await Assert.That(result.Preserved).IsEqualTo(2);
+            await Assert.That(result.Deleted).IsEqualTo(0);
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(dst, unmodifiedRel))).IsEqualTo(newConfirmContent);
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(dst, modifiedRel))).IsEqualTo(userResetContent);
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(dst, removedModifiedRel))).IsEqualTo(userLegacyContent);
         }
         finally
         {
