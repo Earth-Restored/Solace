@@ -15,7 +15,7 @@ public static class UserUtils
         var httpUser = httpContextAccessor.HttpContext?.User;
         var currentUserRoles = httpUser?.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList() ?? [];
 
-        if (currentUserRoles.Count == 0)
+        if (currentUserRoles.Count is 0)
         {
             return 9999;
         }
@@ -83,5 +83,26 @@ public static class UserUtils
 
         error = null;
         return true;
+    }
+
+    public static async Task<int> RotateSecurityStampForRoleUsersAsync(ApplicationDbContext dbContext, long roleId, CancellationToken cancellationToken)
+    {
+        var newStamp = Guid.NewGuid().ToString("N").ToUpperInvariant();
+        return await dbContext.Users
+            .Where(user => dbContext.UserRoles.Any(role => role.RoleId == roleId && role.UserId == user.Id))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.SecurityStamp, newStamp), cancellationToken);
+    }
+
+    public static async Task<int> RotateSecurityStampForUsersAsync(ApplicationDbContext dbContext, IReadOnlyCollection<long> userIds, CancellationToken cancellationToken)
+    {
+        if (userIds.Count is 0)
+        {
+            return 0;
+        }
+
+        var newStamp = Guid.NewGuid().ToString("N").ToUpperInvariant();
+        return await dbContext.Users
+            .Where(user => userIds.Contains(user.Id))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.SecurityStamp, newStamp), cancellationToken);
     }
 }

@@ -21,6 +21,7 @@ public static partial class DeleteRole
     private static async ValueTask<Results<NotFound, BadRequest<string>, Ok>> HandleAsync(
         Command command,
         RoleManager<ApplicationRole> roleManager,
+        ApplicationDbContext webPortalDb,
         IHttpContextAccessor httpContextAccessor,
         CancellationToken token)
     {
@@ -42,9 +43,14 @@ public static partial class DeleteRole
             return TypedResults.BadRequest("Role cannot be deleted.");
         }
 
+        var affectedUserIds = await webPortalDb.UserRoles
+            .Where(userRole => userRole.RoleId == role.Id)
+            .Select(userRole => userRole.UserId)
+            .ToListAsync(token);
+
         var rolesToShift = await roleManager.Roles
-            .Where(r => r.Position > role.Position)
-            .OrderBy(r => r.Position)
+            .Where(applicationRole => applicationRole.Position > role.Position)
+            .OrderBy(applicationRole => applicationRole.Position)
             .ToListAsync(token);
 
         var result = await roleManager.DeleteAsync(role);
@@ -53,6 +59,8 @@ public static partial class DeleteRole
         {
             return TypedResults.BadRequest("An error occured while deleting the role.");
         }
+
+        await UserUtils.RotateSecurityStampForUsersAsync(webPortalDb, affectedUserIds, token);
 
         foreach (var roleToShift in rolesToShift)
         {

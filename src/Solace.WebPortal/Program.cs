@@ -208,6 +208,11 @@ internal static partial class Program
             .AddSignInManager()
             .AddDefaultTokenProviders();
 
+        builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+        {
+            options.ValidationInterval = TimeSpan.FromMinutes(1);
+        });
+
         builder.Services.AddAuthorization(options =>
         {
             options.AddPermissionPolicies();

@@ -120,14 +120,29 @@ public static partial class UpdateUser
             rolesToRemove = [.. rolesToRemove.Where(roleName =>
                 allRoles.Any(role => role.Name == roleName && role.Position > userMinPosition && !role.IsBuiltIn))];
 
+            var rolesChanged = false;
+
             if (rolesToAdd.Count is not 0)
             {
-                await userManager.AddToRolesAsync(targetUser, rolesToAdd);
+                var addResult = await userManager.AddToRolesAsync(targetUser, rolesToAdd);
+                if (addResult.Succeeded)
+                {
+                    rolesChanged = true;
+                }
             }
 
             if (rolesToRemove.Count is not 0)
             {
-                await userManager.RemoveFromRolesAsync(targetUser, rolesToRemove);
+                var removeResult = await userManager.RemoveFromRolesAsync(targetUser, rolesToRemove);
+                if (removeResult.Succeeded)
+                {
+                    rolesChanged = true;
+                }
+            }
+
+            if (rolesChanged)
+            {
+                await userManager.UpdateSecurityStampAsync(targetUser);
             }
         }
 
