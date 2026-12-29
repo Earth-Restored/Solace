@@ -98,8 +98,8 @@ public static partial class UpdateUser
 
             if (!string.IsNullOrWhiteSpace(command.Request.NewPassword))
             {
-                await userManager.RemovePasswordAsync(targetUser);
-                var result = await userManager.AddPasswordAsync(targetUser, command.Request.NewPassword);
+                var resetToken = await userManager.GeneratePasswordResetTokenAsync(targetUser);
+                var result = await userManager.ResetPasswordAsync(targetUser, resetToken, command.Request.NewPassword);
                 if (!result.Succeeded)
                 {
                     return TypedResults.BadRequest(string.Join(", ", result.Errors.Select(e => e.Description)));
