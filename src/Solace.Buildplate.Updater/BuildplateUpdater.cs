@@ -131,7 +131,10 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
         var serverProperties = await ServerProperties.LoadAsync(serverPropertiesFile, cancellationToken);
 
-        serverProperties["function-permission-level"] = "3";
+        serverProperties["function-permission-level"] = "0";
+        serverProperties["enable-command-block"] = "false";
+        serverProperties["allow-nether"] = "false";
+        serverProperties["server-ip"] = "127.0.0.1";
 
         await serverProperties.SaveAsync(serverPropertiesFile, cancellationToken);
 
@@ -184,7 +187,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
             using (var worldZip = new ZipArchive(worldZipData, ZipArchiveMode.Read, leaveOpen: true))
             {
-                await worldZip.ExtractToDirectoryAsync(_worldDirectory.Value, cancellationToken);
+                await ExtractWorldZipSafelyAsync(worldZip, _worldDirectory.Value, cancellationToken);
             }
 
             var metadata = WorldData.LoadMetadata(await (_worldDirectory / new RelativeFile("buildplate_metadata.json")).ReadAllTextAsync(cancellationToken), _logger);
@@ -196,7 +199,7 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
             _templateLevelDat.CopyTo(_levelDat, true);
 
-            var serverProcess = new Process()
+            using var serverProcess = new Process()
             {
                 StartInfo = new ProcessStartInfo(_javaExe, [.. _javaOptions, "-jar", _serverJar.Value, "--nogui"])
                 {
@@ -245,31 +248,48 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
             LogServerStarting();
 
-            serverProcess.Start();
+            try
+            {
+                serverProcess.Start();
 
-            serverProcess.BeginOutputReadLine();
+                serverProcess.BeginOutputReadLine();
 
-            await SendCommandAsync($"/tick freeze");
+                await SendCommandAsync($"/tick freeze");
 
-            await serverStarted.Task.WaitAsync(StartTimeout, cancellationToken);
+                await serverStarted.Task.WaitAsync(StartTimeout, cancellationToken);
 
-            LogServerStarted();
+                LogServerStarted();
 
-            await Task.Delay(500, cancellationToken);
+                await Task.Delay(500, cancellationToken);
 
-            await SendCommandAsync($"/forceload add {-metadata.Size} {-metadata.Size} {metadata.Size} {metadata.Size}");
+                await SendCommandAsync($"/forceload add {-metadata.Size} {-metadata.Size} {metadata.Size} {metadata.Size}");
 
-            await chunksForceLoaded.Task.WaitAsync(LoadTimeout, cancellationToken);
+                await chunksForceLoaded.Task.WaitAsync(LoadTimeout, cancellationToken);
 
-            LogChunksLoaded();
+                LogChunksLoaded();
 
-            await Task.Delay(1000, cancellationToken);
+                await Task.Delay(1000, cancellationToken);
 
-            await SendCommandAsync("/stop");
+                await SendCommandAsync("/stop");
 
-            await serverProcess.WaitForExitAsync(StopTimeout, cancellationToken);
+                await serverProcess.WaitForExitAsync(StopTimeout, cancellationToken);
 
-            LogServerStopped();
+                LogServerStopped();
+            }
+            finally
+            {
+                try
+                {
+                    if (!serverProcess.HasExited)
+                    {
+                        serverProcess.Kill(entireProcessTree: true);
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // Process was never started or already exited.
+                }
+            }
 
             var resultFs = new MemoryStream();
             using (var result = new ZipArchive(resultFs, ZipArchiveMode.Create, leaveOpen: true))
@@ -310,6 +330,80 @@ internal sealed partial class BuildplateUpdater : IDisposable
 
     public void Dispose()
         => _convertLock.Dispose();
+
+    private const long MaxWorldZipExtractedBytes = 64L * 1024 * 1024;
+    private const int MaxWorldZipEntries = 128;
+
+    internal static async Task ExtractWorldZipSafelyAsync(ZipArchive worldZip, string destinationDirectory, CancellationToken cancellationToken)
+    {
+        var fullDestination = Path.GetFullPath(destinationDirectory);
+        var fullDestinationWithSep = fullDestination.EndsWith(Path.DirectorySeparatorChar)
+            ? fullDestination
+            : fullDestination + Path.DirectorySeparatorChar;
+
+        long totalBytes = 0;
+        var entryCount = 0;
+        var buffer = new byte[81920];
+
+        foreach (var entry in worldZip.Entries)
+        {
+            entryCount++;
+            if (entryCount > MaxWorldZipEntries)
+            {
+                throw new InvalidDataException("World archive exceeds the maximum allowed entry count.");
+            }
+
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                continue;
+            }
+
+            var normalizedName = entry.FullName.Replace('\\', '/');
+            if (!IsAllowedWorldEntryPath(normalizedName))
+            {
+                continue;
+            }
+
+            var targetPath = Path.GetFullPath(Path.Combine(fullDestination, normalizedName));
+            if (!targetPath.StartsWith(fullDestinationWithSep, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"World archive entry '{entry.FullName}' resolves outside the target directory.");
+            }
+
+            var parentDirectory = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(parentDirectory))
+            {
+                Directory.CreateDirectory(parentDirectory);
+            }
+
+            await using var entryStream = entry.Open();
+            await using var outputStream = File.Create(targetPath);
+            int bytesRead;
+            while ((bytesRead = await entryStream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                totalBytes += bytesRead;
+                if (totalBytes > MaxWorldZipExtractedBytes)
+                {
+                    throw new InvalidDataException("World archive exceeds the maximum allowed uncompressed size.");
+                }
+
+                await outputStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+            }
+        }
+    }
+
+    internal static bool IsAllowedWorldEntryPath(string normalizedPath)
+    {
+        if (normalizedPath is WorldData.MetadataFileName or WorldData.AdventureLogicFileName)
+        {
+            return true;
+        }
+
+        return GetAllowedRegionEntryRegex().IsMatch(normalizedPath);
+    }
+
+    [GeneratedRegex(@"^(region|entities)/r\.-?\d+\.-?\d+\.mca$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 200)]
+    private static partial Regex GetAllowedRegionEntryRegex();
 
     [GeneratedRegex(@"Marked \d+ chunks in [\w:]+ from \[(?<x1>-?\d+),\s*(?<y1>-?\d+)\] to \[(?<x2>-?\d+),\s*(?<y2>-?\d+)\] to be force loaded", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 200)]
     internal static partial Regex GetChunksLoadedRegex();
