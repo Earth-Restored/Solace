@@ -53,6 +53,7 @@ internal sealed partial class Starter : IAsyncDisposable
     public string FountainBridgeJarPath
         => _fountainBridgeJar.Value;
     public string? BedrockAuthPublicKey { get; set; }
+    public bool RequireBedrockChainAuth { get; set; }
 
     public Starter(EventBusClient eventBusClient, string eventBusConnectionString, string publicAddress, ushort publicPort, string javaCmd, string bridgeJar, AbsoluteDirectory serverTemplateDir, string fabricJarName, string connectorPluginJar, ILoggerFactory loggerFactory, ILogger<Starter> logger, string? runtimeDirectory = null, IReadOnlyList<string>? fabricJavaOptions = null, IReadOnlyList<string>? bridgeJavaOptions = null)
     {
@@ -230,6 +231,10 @@ internal sealed partial class Starter : IAsyncDisposable
                 {
                     bridgeArgs.Add("-authPublicKey");
                     bridgeArgs.Add(BedrockAuthPublicKey);
+                }
+                else if (RequireBedrockChainAuth)
+                {
+                    bridgeArgs.Add("-requireChainAuth");
                 }
 
                 await _bridgeProcess.ExecuteAsync(_bridgeWorkDir.Value, [.. bridgeArgs]);

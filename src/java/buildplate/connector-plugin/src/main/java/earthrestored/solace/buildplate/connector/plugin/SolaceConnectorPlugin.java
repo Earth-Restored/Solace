@@ -2,6 +2,7 @@ package earthrestored.solace.buildplate.connector.plugin;
 
 import com.google.gson.Gson;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import micheal65536.fountain.connector.plugin.ConnectorPlugin;
 import micheal65536.fountain.connector.plugin.DisconnectResponse;
@@ -17,6 +18,7 @@ import earthrestored.solace.buildplate.connector.model.PlayerDisconnectedRequest
 import earthrestored.solace.buildplate.connector.model.PlayerDisconnectedResponse;
 import earthrestored.solace.buildplate.connector.model.RequestWithInstanceId;
 import earthrestored.solace.eventbus.client.EventBusClient;
+import earthrestored.solace.eventbus.client.MessagePayload;
 import earthrestored.solace.eventbus.client.Publisher;
 import earthrestored.solace.eventbus.client.RequestSender;
 
@@ -61,6 +63,20 @@ public final class SolaceConnectorPlugin implements ConnectorPlugin {
 	@Override
 	public void shutdown() throws ConnectorPluginException {
 		this.eventBusClient.close();
+	}
+
+	@Override
+	@Nullable
+	public String getAuthPublicKey() throws ConnectorPluginException {
+		try {
+			MessagePayload response = this.requestSender.requestAsync(this.queueName, "getAuthPublicKey", "").get();
+			if (response instanceof MessagePayload.StringPayload stringPayload && stringPayload.data() != null && !stringPayload.data().isBlank()) {
+				return stringPayload.data();
+			}
+			return null;
+		} catch (Exception exception) {
+			throw new ConnectorPluginException("Failed to fetch Bedrock auth public key", exception);
+		}
 	}
 
 	@Override

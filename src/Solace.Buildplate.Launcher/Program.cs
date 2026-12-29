@@ -232,7 +232,7 @@ internal static partial class Program
             fabricJavaOptions,
             bridgeJavaOptions);
 
-        var requireBedrockChainAuth = builder.Configuration.GetValue<bool>("RequireBedrockChainAuth", false);
+        starter.RequireBedrockChainAuth = builder.Configuration.GetValue<bool>("RequireBedrockChainAuth", true);
         starter.BedrockAuthPublicKey = builder.Configuration["BedrockAuthPublicKey"];
 
         startupDeps.EventBus = eventBusClient;
@@ -240,7 +240,7 @@ internal static partial class Program
 
         // init stuff that needs async initialization
         var instanceManager = app.Services.GetRequiredService<InstanceManager>();
-        await instanceManager.InitializeAsync(eventBusClient, requireBedrockChainAuth);
+        await instanceManager.InitializeAsync(eventBusClient);
 
         LogStarted(programLogger, publicEndPoint, baseInstancePublicPort);
 
