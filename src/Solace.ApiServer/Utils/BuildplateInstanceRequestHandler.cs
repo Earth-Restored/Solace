@@ -706,13 +706,20 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         }
     }
 
+    internal static bool IsJoinCodeValid(Guid instanceId, string? joinCode)
+        => Guid.TryParse(joinCode, out var suppliedInstanceId) && suppliedInstanceId == instanceId;
+
     private async Task<PlayerConnectedResponse?> HandlePlayerConnectedAsync(Guid instanceId, PlayerConnectedRequest playerConnectedRequest, CancellationToken cancellationToken = default)
     {
-        // TODO: check join code etc.
+        if (!IsJoinCodeValid(instanceId, playerConnectedRequest.JoinCode))
+        {
+            LogPlayerConnectedInvalidJoinCode(instanceId, playerConnectedRequest.Uuid);
+            return new PlayerConnectedResponse(false, null, null, null);
+        }
 
         var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(instanceId);
 
-        if (instanceInfo is null)
+        if (instanceInfo is null || instanceInfo.ShuttingDown)
         {
             LogPlayerConnectedGetInstanceInfoReturnedNull(instanceId);
             return null;
@@ -1836,6 +1843,9 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "HandlePlayerConnectedAsync returned null for instance {InstanceId}, player {PlayerUuid}")]
     private partial void LogHandlePlayerConnectedReturnedNull(Guid InstanceId, Guid? PlayerUuid);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejected playerConnected for player {PlayerUuid} on instance {InstanceId}: missing or mismatched join code")]
+    private partial void LogPlayerConnectedInvalidJoinCode(Guid InstanceId, Guid PlayerUuid);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "HandlePlayerConnectedAsync: GetInstanceInfo({InstanceId}) returned null")]
     private partial void LogPlayerConnectedGetInstanceInfoReturnedNull(Guid InstanceId);

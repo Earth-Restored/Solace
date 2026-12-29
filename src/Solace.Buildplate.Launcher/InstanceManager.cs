@@ -200,7 +200,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                         return null;
                     }
 
-                    var instanceId = Guid.CreateVersion7();
+                    var instanceId = Guid.NewGuid();
                     LogStartingBuildplateInstance(instanceId);
 
                     var loadResponse = await FetchServerDataAsync(buildplateSource, startRequest.PlayerId, startRequest.BuildplateId, cancellationToken);

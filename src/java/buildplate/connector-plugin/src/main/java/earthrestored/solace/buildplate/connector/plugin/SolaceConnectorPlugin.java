@@ -66,8 +66,8 @@ public final class SolaceConnectorPlugin implements ConnectorPlugin {
 	@Override
 	public boolean onPlayerConnected(@NotNull PlayerLoginInfo playerLoginInfo) throws ConnectorPluginException {
 		PlayerConnectedResponse playerConnectedResponse = EventBusHelper.doRequestResponseSync(this.requestSender,
-				this.queueName, "playerConnected", new PlayerConnectedRequest(playerLoginInfo.uuid, ""),
-				PlayerConnectedResponse.class); // TODO: join code
+				this.queueName, "playerConnected", new PlayerConnectedRequest(playerLoginInfo.uuid, playerLoginInfo.joinCode),
+				PlayerConnectedResponse.class);
 		if (playerConnectedResponse == null || !playerConnectedResponse.accepted()) {
 			return false;
 		}
