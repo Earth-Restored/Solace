@@ -4,6 +4,7 @@ using Solace.ApiServer.Services;
 using Solace.Buildplate.Connector.Model;
 using Solace.Buildplate.Model;
 using Solace.Common;
+using Solace.Common.Asp.Auth;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
 using Solace.Db.Earth.Models.Challenges;
@@ -26,13 +27,14 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
     private readonly BuildplateInstancesManager _buildplateInstancesManager;
     private readonly AdventureSessionTracker _adventureSessionTracker;
     private readonly ChallengeService _challengeService;
+    private readonly CryptoSecrets _cryptoSecrets;
     private readonly bool _keepInventoryOnAdventureDeath;
 
     private readonly ILogger<BuildplateInstanceRequestHandler> _logger;
 
     private RequestHandler? _requestHandler;
 
-    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, AdventureSessionTracker adventureSessionTracker, ChallengeService challengeService, IConfiguration configuration, ILogger<BuildplateInstanceRequestHandler> logger)
+    public BuildplateInstanceRequestHandler(IDbContextFactory<EarthDbContext> earthDbFactory, ObjectStoreClient objectStoreClient, StaticDataProvider staticData, BuildplateInstancesManager buildplateInstancesManager, AdventureSessionTracker adventureSessionTracker, ChallengeService challengeService, CryptoSecrets cryptoSecrets, IConfiguration configuration, ILogger<BuildplateInstanceRequestHandler> logger)
     {
         _earthDbFactory = earthDbFactory;
         _objectStoreClient = objectStoreClient;
@@ -41,6 +43,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         _buildplateInstancesManager = buildplateInstancesManager;
         _adventureSessionTracker = adventureSessionTracker;
         _challengeService = challengeService;
+        _cryptoSecrets = cryptoSecrets;
         _keepInventoryOnAdventureDeath = configuration.GetValue<bool>("KeepInventoryOnAdventureDeath", false);
         _logger = logger;
     }
@@ -397,6 +400,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                                 HandleAdventureMobKilled(mobKilledRequest);
                                 return "";
                             }
+                        case "getAuthPublicKey":
+                            return _cryptoSecrets.ExportBedrockAuthPublicKeyBase64();
                         case "findPlayerInstance":
                             {
                                 var findPlayerRequest = ReadRawRequest<FindPlayerIdRequest>(requestData, _logger);

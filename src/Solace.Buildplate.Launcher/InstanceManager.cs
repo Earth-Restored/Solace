@@ -112,10 +112,21 @@ internal sealed partial class InstanceManager : IAsyncDisposable
     [SupportedOSPlatform("android")]
     [SupportedOSPlatform("linux")]
     [SupportedOSPlatform("windows")]
-    public async Task InitializeAsync(EventBusClient eventBusClient)
+    public async Task InitializeAsync(EventBusClient eventBusClient, bool requireBedrockChainAuth = false)
     {
         _publisher = await eventBusClient.AddPublisherAsync();
         _requestSender = await eventBusClient.AddRequestSenderAsync();
+
+        if (requireBedrockChainAuth && string.IsNullOrWhiteSpace(_starter.BedrockAuthPublicKey))
+        {
+            var authPublicKey = (await _requestSender.RequestAsync(Starter.BUILDPLATES_QUEUE_NAME, "getAuthPublicKey", ""))?.Value as string;
+            if (string.IsNullOrWhiteSpace(authPublicKey))
+            {
+                throw new InvalidOperationException("RequireBedrockChainAuth is enabled but failed to retrieve BedrockAuthPublicKey from ApiServer.");
+            }
+
+            _starter.BedrockAuthPublicKey = authPublicKey;
+        }
 
         LogStartingPersistentServer();
         await _starter.StartAsync();
