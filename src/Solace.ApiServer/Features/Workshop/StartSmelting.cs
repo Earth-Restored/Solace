@@ -34,32 +34,66 @@ internal static partial class StartSmelting
 
         var requestStartedOn = command.HttpContext.GetTimestamp();
 
+        const int MaxMultiplier = 64;
+
         var startRequest = await command.HttpContext.Request.Body.AsJsonAsync(AppJsonContext.Default.StartRequestSmelting, cancellationToken);
-        if (startRequest is null || startRequest.Multiplier < 1)
+        if (startRequest is null || startRequest.Multiplier is < 1 or > MaxMultiplier || startRequest.Input is null)
         {
             return TypedResults.BadRequest();
         }
 
-        if (startRequest.Input.Quantity < 1 || startRequest.Input.ItemInstanceIds is not null && startRequest.Input.ItemInstanceIds.Length > 0 && startRequest.Input.ItemInstanceIds.Length != startRequest.Input.Quantity)
-        {
-            return TypedResults.BadRequest();
-        }
-
-        if (startRequest.Fuel is not null && startRequest.Fuel.Quantity > 0 && startRequest.Fuel.ItemInstanceIds is not null && startRequest.Fuel.ItemInstanceIds.Length > 0 && startRequest.Fuel.ItemInstanceIds.Length != startRequest.Fuel.Quantity)
+        if (startRequest.Input.Quantity < 1)
         {
             return TypedResults.BadRequest();
         }
 
         var recipe = staticData.Catalog.RecipesCatalog.GetSmeltingRecipe(startRequest.RecipeId);
+        var inputCatalogItem = staticData.Catalog.ItemsCatalog.GetItem(startRequest.Input.ItemId);
         var fuelCatalogItem = startRequest.Fuel is not null ? staticData.Catalog.ItemsCatalog.GetItem(startRequest.Fuel.ItemId) : null;
-        if (recipe is null)
+        if (recipe is null || inputCatalogItem is null)
         {
             return TypedResults.BadRequest();
         }
 
-        if (startRequest.Fuel is not null && (fuelCatalogItem is null || fuelCatalogItem.FuelInfo is null))
+        if (inputCatalogItem.Stackable)
         {
-            return TypedResults.BadRequest();
+            if (startRequest.Input.ItemInstanceIds is { Length: > 0 })
+            {
+                return TypedResults.BadRequest();
+            }
+        }
+        else
+        {
+            if (startRequest.Input.ItemInstanceIds is null || startRequest.Input.ItemInstanceIds.Length != startRequest.Input.Quantity || startRequest.Input.ItemInstanceIds.Distinct().Count() != startRequest.Input.Quantity)
+            {
+                return TypedResults.BadRequest();
+            }
+        }
+
+        if (startRequest.Fuel is not null)
+        {
+            if (startRequest.Fuel.Quantity < 0 || fuelCatalogItem is null || fuelCatalogItem.FuelInfo is null)
+            {
+                return TypedResults.BadRequest();
+            }
+
+            if (startRequest.Fuel.Quantity > 0)
+            {
+                if (fuelCatalogItem.Stackable)
+                {
+                    if (startRequest.Fuel.ItemInstanceIds is { Length: > 0 })
+                    {
+                        return TypedResults.BadRequest();
+                    }
+                }
+                else
+                {
+                    if (startRequest.Fuel.ItemInstanceIds is null || startRequest.Fuel.ItemInstanceIds.Length != startRequest.Fuel.Quantity || startRequest.Fuel.ItemInstanceIds.Distinct().Count() != startRequest.Fuel.Quantity)
+                    {
+                        return TypedResults.BadRequest();
+                    }
+                }
+            }
         }
 
         if (recipe.ReturnItemId is not null)
@@ -67,10 +101,7 @@ internal static partial class StartSmelting
             throw new UnsupportedOperationException();
         }
 
-        Debug.Assert(fuelCatalogItem is not null);
-        Debug.Assert(fuelCatalogItem.FuelInfo is not null);
-
-        if (startRequest.Fuel is not null && fuelCatalogItem.FuelInfo.ReturnItemId is not null)
+        if (startRequest.Fuel is not null && fuelCatalogItem!.FuelInfo!.ReturnItemId is not null)
         {
             throw new UnsupportedOperationException();
         }
@@ -79,6 +110,8 @@ internal static partial class StartSmelting
         {
             return TypedResults.BadRequest();
         }
+
+        await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
 
         var smeltingSlots = await earthDb.SmeltingSlots
             .AsTracking()
@@ -119,20 +152,22 @@ internal static partial class StartSmelting
         }
 
         SmeltingSlotEF.Fuel? fuel;
-        var requiredFuelHeat = recipe.HeatRequired * startRequest.Multiplier - (smeltingSlot.Burning is not null ? smeltingSlot.Burning.RemainingHeat : 0);
+        var requiredFuelHeat = checked((long)recipe.HeatRequired * startRequest.Multiplier) - (smeltingSlot.Burning is not null ? smeltingSlot.Burning.RemainingHeat : 0L);
         if (startRequest.Fuel is not null && startRequest.Fuel.Quantity > 0)
         {
-            var requiredFuelCount = 0;
-            while (requiredFuelHeat > 0)
+            var heatPerFuelItem = checked((long)fuelCatalogItem!.FuelInfo!.HeatPerSecond * fuelCatalogItem.FuelInfo.BurnTime);
+            if (heatPerFuelItem <= 0)
             {
-                requiredFuelCount += 1;
-                requiredFuelHeat -= fuelCatalogItem.FuelInfo.HeatPerSecond * fuelCatalogItem.FuelInfo.BurnTime;
+                return TypedResults.BadRequest();
             }
 
-            if (startRequest.Fuel.Quantity < requiredFuelCount)
+            var requiredFuelCountLong = requiredFuelHeat > 0 ? (requiredFuelHeat + heatPerFuelItem - 1) / heatPerFuelItem : 0L;
+            if (requiredFuelCountLong > int.MaxValue || startRequest.Fuel.Quantity < requiredFuelCountLong)
             {
                 return TypedResults.Ok(new EarthApiResponse<object>(new(), new EarthUpdatesResponse()));
             }
+
+            var requiredFuelCount = (int)requiredFuelCountLong;
 
             if (requiredFuelCount > 0)
             {
@@ -179,6 +214,7 @@ internal static partial class StartSmelting
         smeltingSlot.ActiveJob = new SmeltingSlotEF.ActiveSmeltingJob(startRequest.SessionId, recipe.Id, requestStartedOn, input, fuel, startRequest.Multiplier, 0, false);
 
         await earthDb.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         results
             .Smelting()

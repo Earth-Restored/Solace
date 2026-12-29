@@ -803,14 +803,24 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                         {
                             if (item.InstanceId is null)
                             {
-                                await InventoryUtils.TakeStackableItemsAsync(earthDb, ResultsEF.Builder.Null, playerConnectedRequest.Uuid, item.Uuid, item.Count, cancellationToken);
+                                if (item.Count <= 0 || !await InventoryUtils.TakeStackableItemsAsync(earthDb, ResultsEF.Builder.Null, playerConnectedRequest.Uuid, item.Uuid, item.Count, cancellationToken))
+                                {
+                                    continue;
+                                }
+
                                 inventoryResponseStackableItems[item.Uuid] = inventoryResponseStackableItems.GetValueOrDefault(item.Uuid, 0) + item.Count;
                                 inventoryResponseHotbar[index] = new InventoryResponseHotbarItem(item.Uuid, item.Count, null);
                             }
                             else
                             {
-                                var wear = (await InventoryUtils.TakeInstanceItemsAsync(earthDb, ResultsEF.Builder.Null, playerConnectedRequest.Uuid, item.Uuid, [item.InstanceId.Value], cancellationToken)).First().Wear;
-                                inventoryResponseNonStackableItems.AddLast(new InventoryResponseItem(item.Uuid, 1, item.InstanceId, wear));
+                                var takenInstances = await InventoryUtils.TakeInstanceItemsAsync(earthDb, ResultsEF.Builder.Null, playerConnectedRequest.Uuid, item.Uuid, [item.InstanceId.Value], cancellationToken);
+                                var takenInstance = takenInstances?.FirstOrDefault();
+                                if (takenInstance is null)
+                                {
+                                    continue;
+                                }
+
+                                inventoryResponseNonStackableItems.AddLast(new InventoryResponseItem(item.Uuid, 1, item.InstanceId, takenInstance.Wear));
                                 inventoryResponseHotbar[index] = new InventoryResponseHotbarItem(item.Uuid, 1, item.InstanceId);
                             }
                         }

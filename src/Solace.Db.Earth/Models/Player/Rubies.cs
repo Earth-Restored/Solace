@@ -31,6 +31,8 @@ public sealed class Rubies : IEquatable<Rubies>
     /// <exception cref="InvalidOperationException"></exception>
     public bool Spend(int amount)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+
         if (amount > Total)
         {
             return false;
