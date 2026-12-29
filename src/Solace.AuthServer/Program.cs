@@ -267,7 +267,7 @@ internal static partial class Program
 
         var forwardedHeadersOptions = new ForwardedHeadersOptions
         {
-            ForwardedHeaders = ForwardedHeaders.All,
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
         };
 
         forwardedHeadersOptions.KnownIPNetworks.Clear();
