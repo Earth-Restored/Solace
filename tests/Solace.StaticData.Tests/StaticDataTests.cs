@@ -257,4 +257,42 @@ public sealed class StaticDataTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Test]
+    public async Task Resourcepacks_FindResourcepackPath_BlocksPathTraversalAndRootedPaths()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var rpDir = Path.Combine(dir, "resourcepacks");
+            var cacheDir = Path.Combine(rpDir, "genoa_cache");
+            var genoaDir = Path.Combine(rpDir, "genoa");
+            Directory.CreateDirectory(cacheDir);
+            Directory.CreateDirectory(genoaDir);
+
+            var secretFile = Path.Combine(dir, "secret.txt");
+            File.WriteAllText(secretFile, "top-secret");
+
+            var validGuid = Guid.NewGuid();
+            var validCachedFile = Path.Combine(cacheDir, validGuid.ToString());
+            File.WriteAllText(validCachedFile, "cached-pack");
+
+            var basePack = Path.Combine(genoaDir, "basepack.zip");
+            File.WriteAllText(basePack, "base-pack");
+
+            var rp = new StaticDataProvider(dir).Resourcepacks;
+
+            await Assert.That(rp.FindResourcepackPath(validGuid.ToString())).IsEqualTo(validCachedFile);
+            await Assert.That(rp.FindResourcepackPath("basepack")).IsEqualTo(basePack);
+            await Assert.That(rp.FindResourcepackPath("../../secret.txt")).IsNull();
+            await Assert.That(rp.FindResourcepackPath(@"..\..\secret.txt")).IsNull();
+            await Assert.That(rp.FindResourcepackPath(secretFile)).IsNull();
+            await Assert.That(rp.FindResourcepackPath("..")).IsNull();
+            await Assert.That(rp.FindResourcepackPath("sub/file")).IsNull();
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
