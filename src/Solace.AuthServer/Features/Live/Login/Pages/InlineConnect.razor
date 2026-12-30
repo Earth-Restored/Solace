@@ -61,9 +61,13 @@
                     This account does not have permission to create profiles.
                 </p>
                 <div style="margin-top: 20px; text-align: center;">
-                    <a href="/logout?returnUrl=@(Uri.EscapeDataString(CurrentUrl))" style="color: #fff; text-decoration: underline;">
-                        Sign out
-                    </a>
+                    <form method="post" action="/logout" style="display: inline;">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="@CurrentUrl" />
+                        <button type="submit" style="background: none; border: none; padding: 0; color: #fff; text-decoration: underline; cursor: pointer; font: inherit;">
+                            Sign out
+                        </button>
+                    </form>
                 </div>
             }
             else if (SelectedProfile is not null)
@@ -188,7 +192,11 @@
                 }
 
                 <div class="logout-wrapper">
-                    <a class="logout-link" href="/logout?returnUrl=@(Uri.EscapeDataString(CurrentUrl))">Sign out</a>
+                    <form method="post" action="/logout" style="display: inline;">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="@CurrentUrl" />
+                        <button type="submit" class="logout-link" style="background: none; border: none; padding: 0; cursor: pointer; font: inherit;">Sign out</button>
+                    </form>
                 </div>
             }
         </Authorized>
