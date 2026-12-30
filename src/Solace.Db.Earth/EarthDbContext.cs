@@ -697,7 +697,7 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         await InitAccountAndAddToDb(id, null);
     }
 
-    public async Task<ProfileEF> GetOrCreateAccount(Guid id, long? webPortalAccountId)
+    public async Task<ProfileEF> GetOrCreateAccount(Guid id, long? webPortalAccountId, string? username = null)
     {
         var ctx = this;  // todo: bug - needed for compiled queries - https://github.com/dotnet/efcore/issues/35887
         var idL = id;
@@ -709,17 +709,17 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
             return account;
         }
 
-        return await InitAccountAndAddToDb(id, webPortalAccountId);
+        return await InitAccountAndAddToDb(id, webPortalAccountId, username);
     }
 
-    private async Task<ProfileEF> InitAccountAndAddToDb(Guid id, long? webPortalAccountId)
+    private async Task<ProfileEF> InitAccountAndAddToDb(Guid id, long? webPortalAccountId, string? username = null)
     {
         var account = new ProfileEF()
         {
             Id = id,
             WebPortalAccountId = webPortalAccountId,
             CreatedDate = TimeProvider.GetUtcNow(),
-            Username = "",
+            Username = string.IsNullOrEmpty(username) ? $"player_{id:N}" : username,
             ProfilePictureUrl = null,
         };
 

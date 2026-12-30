@@ -16,8 +16,6 @@ namespace Solace.IntegrationTests;
 
 public sealed partial class SolaceIntegrationTests
 {
-    private static readonly SemaphoreSlim SkinProfileCreationLock = new(1, 1);
-
     private static readonly byte[] TestSkinPngBytes =
     [
         0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -356,20 +354,12 @@ public sealed partial class SolaceIntegrationTests
 
     private static async Task<Db.Earth.Models.ProfileEF> CreateSkinTestProfileAsync(EarthDbContext earthDb, string prefix, byte[]? skinImageData, bool isSkinSlim, CancellationToken cancellationToken)
     {
-        await SkinProfileCreationLock.WaitAsync(cancellationToken);
-        try
-        {
-            var profile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), null);
-            profile.Username = $"{prefix}_{Guid.NewGuid():N}"[..20];
-            profile.SkinImageData = skinImageData;
-            profile.IsSkinSlim = isSkinSlim;
-            await earthDb.SaveChangesAsync(cancellationToken);
-            return profile;
-        }
-        finally
-        {
-            SkinProfileCreationLock.Release();
-        }
+        var username = $"{prefix}_{Guid.NewGuid():N}"[..20];
+        var profile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), null, username);
+        profile.SkinImageData = skinImageData;
+        profile.IsSkinSlim = isSkinSlim;
+        await earthDb.SaveChangesAsync(cancellationToken);
+        return profile;
     }
 
     private static HttpRequestMessage CreatePlayfabPost(string url, Guid entityId, string entityType, CryptoSecrets cryptoSecrets, string jsonBody)

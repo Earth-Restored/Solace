@@ -119,8 +119,7 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
 
         await using var earthDb = EarthDbContext.CreateFromConnection(earthConnectionString);
 
-        var profile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), null);
-        profile.Username = ProfileUsername;
+        var profile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), null, ProfileUsername);
         profile.TutorialCompleted = true;
         profile.Tokens.Clear();
         await earthDb.SaveChangesAsync();
