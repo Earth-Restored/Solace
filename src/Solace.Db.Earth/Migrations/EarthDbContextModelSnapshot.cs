@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227193805_AddTutorialTokens";
+    public override string LastMigrationId => "20261230083402_AddXminConcurrencyTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -199,6 +199,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("State")
                     .HasColumnType("integer");
 
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.HasKey("ProfileId", "InstanceId");
 
                 b.HasIndex("ChallengeId");
@@ -236,6 +242,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("State")
                     .HasColumnType("integer");
 
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.HasKey("ProfileId", "ChallengeId");
 
                 b.HasIndex("ChallengeId");
@@ -259,6 +271,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("RootInstanceId")
                     .HasColumnType("uuid");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
                 b.HasKey("ProfileId");
 
@@ -284,6 +302,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset>("StartedAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
                 b.HasKey("ProfileId", "SeasonId");
 
@@ -572,6 +596,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.HasKey("Id");
 
                 b.ToTable("Boosts");
@@ -789,6 +819,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.HasKey("Id");
 
                 b.ToTable("CraftingSlots");
@@ -802,6 +838,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Slots")
                     .IsRequired()
                     .HasColumnType("text");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
                 b.HasKey("Id");
 
@@ -848,6 +890,12 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<long?>("WebPortalAccountId")
                     .HasColumnType("bigint");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
                 b.HasKey("Id");
 

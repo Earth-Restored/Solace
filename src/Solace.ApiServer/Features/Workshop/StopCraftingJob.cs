@@ -54,6 +54,17 @@ internal static partial class StopCraftingJob
         var state = CraftingCalculator.CalculateState(requestStartedOn, craftingSlot.ActiveJob, staticData.Catalog);
 
         var results = new ResultsEF.Builder();
+        var rewards = new Rewards();
+        var outputQuantity = state.AvailableRounds * state.Output.Count;
+        if (outputQuantity > 0)
+        {
+            rewards.AddItem(state.Output.Id, outputQuantity);
+        }
+
+        await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
+
+        craftingSlot.ActiveJob = null;
+        await earthDb.SaveChangesAsync(cancellationToken);
 
         foreach (var inputItem in state.Input)
         {
@@ -69,21 +80,12 @@ internal static partial class StopCraftingJob
             await JournalUtils.AddCollectedItemAsync(earthDb, results, accountId, inputItem.Id, requestStartedOn, 0, cancellationToken);
         }
 
-        var rewards = new Rewards();
-        var outputQuantity = state.AvailableRounds * state.Output.Count;
-        if (outputQuantity > 0)
-        {
-            rewards.AddItem(state.Output.Id, outputQuantity);
-        }
-
-        craftingSlot.ActiveJob = null;
-
-        await earthDb.SaveChangesAsync(cancellationToken);
-
         results.Crafting();
 
         await ActivityLogUtils.AddEntryAsync(earthDb, results, accountId, new CraftingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
         await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, accountId, requestStartedOn, staticData, challengeService, cancellationToken: cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         var buildResults = await results.BuildAsync(earthDb, accountId, cancellationToken);
 

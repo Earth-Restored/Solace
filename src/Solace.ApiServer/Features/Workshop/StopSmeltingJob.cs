@@ -55,6 +55,26 @@ internal static partial class StopSmeltingJob
         var state = SmeltingCalculator.CalculateState(requestStartedOn, smeltingSlot.ActiveJob, smeltingSlot.Burning, staticData.Catalog);
 
         var results = new ResultsEF.Builder();
+        var rewards = new Rewards();
+        var outputQuantity = state.AvailableRounds * state.Output.Count;
+        if (outputQuantity > 0)
+        {
+            rewards.AddItem(state.Output.Id, outputQuantity);
+        }
+
+        await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
+
+        smeltingSlot.ActiveJob = null;
+        if (state.RemainingHeat > 0)
+        {
+            smeltingSlot.Burning = new SmeltingSlotEF.BurningR(state.CurrentBurningFuel, state.RemainingHeat);
+        }
+        else
+        {
+            smeltingSlot.Burning = null;
+        }
+
+        await earthDb.SaveChangesAsync(cancellationToken);
 
         if (state.Input.Instances.Length > 0)
         {
@@ -81,29 +101,12 @@ internal static partial class StopSmeltingJob
             await JournalUtils.AddCollectedItemAsync(earthDb, results, accountId, state.RemainingAddedFuel.Item.Id, requestStartedOn, 0, cancellationToken);
         }
 
-        var rewards = new Rewards();
-        var outputQuantity = state.AvailableRounds * state.Output.Count;
-        if (outputQuantity > 0)
-        {
-            rewards.AddItem(state.Output.Id, outputQuantity);
-        }
-
-        smeltingSlot.ActiveJob = null;
-        if (state.RemainingHeat > 0)
-        {
-            smeltingSlot.Burning = new SmeltingSlotEF.BurningR(state.CurrentBurningFuel, state.RemainingHeat);
-        }
-        else
-        {
-            smeltingSlot.Burning = null;
-        }
-
-        await earthDb.SaveChangesAsync(cancellationToken);
-
         results.Smelting();
 
         await ActivityLogUtils.AddEntryAsync(earthDb, results, accountId, new SmeltingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
         await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, accountId, requestStartedOn, staticData, challengeService, cancellationToken: cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         var buildResults = await results.BuildAsync(earthDb, accountId, cancellationToken);
 

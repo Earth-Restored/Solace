@@ -204,10 +204,17 @@ internal static partial class Program
         app.UseForwardedHeaders(forwardedHeadersOptions);
 
         var requestTimeProvider = app.Services.GetRequiredService<TimeProvider>();
-        app.Use((context, next) =>
+        app.Use(async (context, next) =>
         {
             context.Items[RequestExtensions.TimestampKey] = requestTimeProvider.GetUtcNow();
-            return next(context);
+            try
+            {
+                await next(context);
+            }
+            catch (DbUpdateConcurrencyException) when (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+            }
         });
 
         app.UseRouting();
