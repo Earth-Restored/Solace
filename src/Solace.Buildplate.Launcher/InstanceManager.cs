@@ -111,6 +111,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         _starter = starter;
         _timeProvider = timeProvider;
         _logger = logger;
+        _starter.OnServerUnexpectedExit = HandleFabricServerCrashAsync;
     }
 
     [SupportedOSPlatform("android")]
@@ -457,6 +458,36 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         LogBuildplateInstanceStopped(instanceId);
     }
 
+    internal async Task HandleFabricServerCrashAsync()
+    {
+        List<ActiveInstance> staleInstances;
+        lock (_lock)
+        {
+            if (_activeInstances.Count is 0)
+            {
+                return;
+            }
+
+            staleInstances = [.. _activeInstances.Values];
+            _activeInstances.Clear();
+        }
+
+        LogInvalidatingActiveInstancesAfterCrash(staleInstances.Count);
+
+        foreach (var instance in staleInstances)
+        {
+            if (instance.Cts is not null)
+            {
+                await instance.Cts.CancelAsync();
+                instance.Cts.Dispose();
+                instance.Cts = null;
+            }
+
+            await SendEventBusMessageAsync("shuttingDown", instance.InstanceId.ToString(), CancellationToken.None);
+            await SendEventBusMessageAsync("stopped", instance.InstanceId.ToString(), CancellationToken.None);
+        }
+    }
+
     internal static async Task WaitUntilUnloadTimeAsync(DateTimeOffset shutdownTime, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         // Allow AdventureRuntime on the Fabric server a 3s grace window to kick players cleanly
@@ -607,4 +638,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting buildplate start request because max active instances ({MaxActiveInstances}) was reached")]
     private partial void LogMaxActiveInstancesReached(int MaxActiveInstances);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Invalidating {Count} active buildplate instance(s) after unexpected Fabric server exit")]
+    private partial void LogInvalidatingActiveInstancesAfterCrash(int Count);
 }

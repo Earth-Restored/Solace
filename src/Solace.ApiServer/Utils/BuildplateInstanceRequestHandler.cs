@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Solace.ApiServer.Services;
@@ -32,6 +33,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
     private readonly IHostApplicationLifetime _lifetime;
 
     private readonly ILogger<BuildplateInstanceRequestHandler> _logger;
+    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _buildplateSaveLocks = [];
 
     private RequestHandler? _requestHandler;
 
@@ -615,11 +617,17 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         var buildplateUnsafeForPreviewGenerator = await earthDb.PlayerBuildplates
             .AsNoTracking()
             .Where(buildplate => buildplate.Id == buildplateId)
-            .Select(buildplate => new { buildplate.Night, })
+            .Select(buildplate => new { buildplate.Night, buildplate.LastModified, })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (buildplateUnsafeForPreviewGenerator is null)
         {
+            return false;
+        }
+
+        if (IsStaleSaveTimestamp(buildplateUnsafeForPreviewGenerator.LastModified, timestamp))
+        {
+            LogSkippingStaleBuildplateSave(buildplateId, timestamp, buildplateUnsafeForPreviewGenerator.LastModified);
             return false;
         }
 
@@ -652,14 +660,21 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             previewObjectId = null;
         }
 
+        var saveLock = _buildplateSaveLocks.GetOrAdd(buildplateId, static _ => new SemaphoreSlim(1, 1));
+        await saveLock.WaitAsync(cancellationToken);
         try
         {
             var buildplate = await earthDb.PlayerBuildplates
                 .AsTracking()
                 .FirstOrDefaultAsync(buildplate => buildplate.Id == buildplateId && buildplate.ProfileId == accountId, cancellationToken);
 
-            if (buildplate is null)
+            if (buildplate is null || IsStaleSaveTimestamp(buildplate.LastModified, timestamp))
             {
+                if (buildplate is not null)
+                {
+                    LogSkippingStaleBuildplateSave(buildplateId, timestamp, buildplate.LastModified);
+                }
+
                 await _objectStoreClient.DeleteAsync(serverDataObjectId.Value, cancellationToken);
                 if (previewObjectId is not null)
                 {
@@ -710,7 +725,14 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
             throw;
         }
+        finally
+        {
+            saveLock.Release();
+        }
     }
+
+    internal static bool IsStaleSaveTimestamp(DateTimeOffset currentLastModified, DateTimeOffset candidateTimestamp)
+        => candidateTimestamp < currentLastModified;
 
     internal static bool IsJoinCodeValid(Guid instanceId, string? joinCode)
         => Guid.TryParse(joinCode, out var suppliedInstanceId) && suppliedInstanceId == instanceId;
@@ -1826,6 +1848,9 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Stored new snapshot for buildplate {BuildplateId}")]
     private partial void LogStoredNewSnapshotForBuildplate(Guid BuildplateId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skipping stale save for buildplate {BuildplateId}: save timestamp {SaveTimestamp} is older than current {CurrentLastModified}")]
+    private partial void LogSkippingStaleBuildplateSave(Guid BuildplateId, DateTimeOffset SaveTimestamp, DateTimeOffset CurrentLastModified);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Error saving world")]
     private partial void LogErrorSavingWorld(Exception exception);

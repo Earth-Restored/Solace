@@ -52,6 +52,7 @@ internal sealed partial class Starter : IAsyncDisposable
     public string? BedrockAuthPublicKey { get; set; }
     public bool RequireBedrockChainAuth { get; set; }
     public int MaxPlayers { get; set; } = 100;
+    public Func<Task>? OnServerUnexpectedExit { get; set; }
 
     public Starter(EventBusClient eventBusClient, string eventBusConnectionString, string publicAddress, ushort publicPort, string javaCmd, string bridgeJar, AbsoluteDirectory serverTemplateDir, string fabricJarName, string connectorPluginJar, ILoggerFactory loggerFactory, ILogger<Starter> logger, string? runtimeDirectory = null, IReadOnlyList<string>? fabricJavaOptions = null, IReadOnlyList<string>? bridgeJavaOptions = null)
     {
@@ -104,9 +105,9 @@ internal sealed partial class Starter : IAsyncDisposable
 
         _fabricSubscriber = await _eventBusClient.AddSubscriberAsync(FABRIC_QUEUE_NAME,
             HandleFabricServerEvent,
-            async ex =>
+            async exception =>
             {
-                LogFabricServerSubscriberError(ex);
+                LogFabricServerSubscriberError(exception);
             });
 
         await StartServerProcessAsync(fabricJarFileName);
@@ -171,6 +172,18 @@ internal sealed partial class Starter : IAsyncDisposable
                         if (!_shuttingDown)
                         {
                             LogServerProcessUnexpectedExit(exitCode);
+                            if (OnServerUnexpectedExit is { } onUnexpectedExit)
+                            {
+                                try
+                                {
+                                    await onUnexpectedExit();
+                                }
+                                catch (Exception exception)
+                                {
+                                    LogServerUnexpectedExitHandlerError(exception);
+                                }
+                            }
+
                             await Task.Delay(2000);
                             if (!_shuttingDown)
                             {
@@ -388,6 +401,9 @@ internal sealed partial class Starter : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Persistent Fabric server unexpectedly terminated with exit code {ExitCode}")]
     private partial void LogServerProcessUnexpectedExit(string ExitCode);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Error while invalidating instances after unexpected Fabric server exit")]
+    private partial void LogServerUnexpectedExitHandlerError(Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Persistent Fabric server has finished with exit code {ExitCode}")]
     private partial void LogServerProcessFinished(string ExitCode);
