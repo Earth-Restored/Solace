@@ -1,0 +1,61 @@
+name: PR Tests
+
+on:
+  pull_request:
+    branches: [ main, dev, aspire ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Run Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f Solace.ci.slnx' EXIT
+
+          python3 - <<'EOF'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          tree = ET.parse("Solace.slnx")
+          root = tree.getroot()
+
+          def is_android(path_str: str) -> bool:
+              p = pathlib.Path(path_str.replace("\\", "/"))
+              if not p.is_file():
+                  return False
+              proj_root = ET.parse(p).getroot()
+              for tag in ("TargetFramework", "TargetFrameworks"):
+                  for elem in proj_root.iter(tag):
+                      if elem.text and "-android" in elem.text.lower():
+                          return True
+              return False
+
+          for parent in [root, *root.iter("Folder")]:
+              for proj in list(parent.findall("Project")):
+                  if is_android(proj.attrib.get("Path", "")):
+                      parent.remove(proj)
+
+          tree.write("Solace.ci.slnx", encoding="utf-8")
+          EOF
+
+          dotnet test --solution Solace.ci.slnx -- --report-trx
+
+      - name: Upload Test Artifacts
+        uses: actions/upload-artifact@v7
+        if: always() # Ensures test results upload even if test runs fail
+        with:
+          name: test-results
+          path: '**/*.trx'
