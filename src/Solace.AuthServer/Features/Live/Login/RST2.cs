@@ -309,8 +309,28 @@ public sealed partial class RST2
                 ppEle.AppendChild(inlineauthurlEle);
                 reauthenticateURLDocument.AppendChild(ppEle);
 
+                byte[] reauthSessionKey;
+                if (userToken is not null && !string.IsNullOrEmpty(userToken.Data.SealedSessionKey))
+                {
+                    if (!SessionKeySealer.TryUnseal(userToken.Data.SealedSessionKey, cryptoSecrets.LoginUserTokenSecret, out var unsealedKey))
+                    {
+                        return TypedResults.BadRequest();
+                    }
+
+                    reauthSessionKey = unsealedKey;
+                }
+                else if (userToken is not null)
+                {
+                    // Legacy pre-upgrade token without a per-session key
+                    reauthSessionKey = ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!;
+                }
+                else
+                {
+                    reauthSessionKey = SessionKeySealer.GenerateSessionKey();
+                }
+
                 var reauthenticateURLDocumentCipherText = DoAESEncryption(
-                    ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!,
+                    reauthSessionKey,
                     nonce,
                     reauthenticateURLDocument.OuterXml
                 );
@@ -433,15 +453,33 @@ public sealed partial class RST2
                 var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes, timeProvider);
                 var nonce = GenerateNonce();
 
+                byte[] currentSessionKey;
+                if (!string.IsNullOrEmpty(userToken.Data.SealedSessionKey))
+                {
+                    if (!SessionKeySealer.TryUnseal(userToken.Data.SealedSessionKey, cryptoSecrets.LoginUserTokenSecret, out var unsealedKey))
+                    {
+                        return TypedResults.BadRequest();
+                    }
+
+                    currentSessionKey = unsealedKey;
+                }
+                else
+                {
+                    // Legacy pre-upgrade token without a per-session key; rotated to a per-session key below
+                    currentSessionKey = ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!;
+                }
+
+                var nextSessionKeyBytes = SessionKeySealer.GenerateSessionKey();
+                var nextSessionKey = Convert.ToBase64String(nextSessionKeyBytes);
+                var nextSealedSessionKey = SessionKeySealer.Seal(nextSessionKeyBytes, cryptoSecrets.LoginUserTokenSecret);
+
                 var nextUserTokenValidity = ValidityDatePair.Create(authSettings.UserTokenValidityMinutes, timeProvider);
-                var nextUserToken = userToken.Data;
+                var nextUserToken = userToken.Data with { SealedSessionKey = nextSealedSessionKey };
                 var nextUserTokenString = JwtUtils.Sign(nextUserToken, cryptoSecrets.LoginUserTokenSecret, nextUserTokenValidity);
 
                 var xboxTokenValidity = ValidityDatePair.Create(authSettings.XboxTokenValidityMinutes, timeProvider);
                 var xboxToken = new Common.XboxTicketToken(userToken.Data.ProfileId, userToken.Data.Username);
                 var xboxTokenString = JwtUtils.Sign(xboxToken, cryptoSecrets.LoginXboxTokenSecret, xboxTokenValidity);
-
-                var nextSessionKey = cryptoSecrets.LoginUserTokenSessionKeyBase64; // todo: random?
 
                 var tokenDocument = new XmlDocument();
 
@@ -530,7 +568,7 @@ public sealed partial class RST2
                 tokenDocument.AppendChild(requestSecurityTokenResponseCollection);
                 var tokenDocumentString = tokenDocument.OuterXml;
 
-                var tokenDocumentCipherText = DoAESEncryption(ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!, nonce, tokenDocumentString);
+                var tokenDocumentCipherText = DoAESEncryption(currentSessionKey, nonce, tokenDocumentString);
 
                 var response = new XmlDocument();
                 var envelope = CreateElement(response, "S", "Envelope");

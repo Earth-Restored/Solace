@@ -21,9 +21,12 @@ public sealed partial class SolaceIntegrationTests
         var cryptoSecrets = await earthDb.GetOrInitializeSecretsAsync();
 
         var liveValidity = ValidityDatePair.Create(TimeSpan.FromMinutes(10), TimeProvider.System);
+        var sessionKey = AuthServer.Features.Live.Login.SessionKeySealer.GenerateSessionKey();
+        var sealedSessionKey = AuthServer.Features.Live.Login.SessionKeySealer.Seal(sessionKey, cryptoSecrets.LoginUserTokenSecret);
         var liveToken = new AuthServer.Features.Live.Login.UserToken(
             _fixture.ProfileId,
-            IntegrationTestsFixture.ProfileUsername
+            IntegrationTestsFixture.ProfileUsername,
+            sealedSessionKey
         );
         var liveTokenString = JwtUtils.Sign(liveToken, cryptoSecrets.LoginUserTokenSecret, liveValidity);
 
@@ -252,9 +255,17 @@ public sealed partial class SolaceIntegrationTests
                 .FirstOrDefault();
             await Assert.That(nonce).IsNotNullOrWhiteSpace();
 
-            var innerXml = DecryptRstrPayload(ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!, nonce!, cipherValue!);
+            var innerXml = DecryptRstrPayload(sessionKey, nonce!, cipherValue!);
 
             var innerDoc = XDocument.Parse(innerXml);
+            var nextBinarySecret = innerDoc.Descendants()
+                .FirstOrDefault(e => e.Name.LocalName == "BinarySecret")
+                ?.Value.Trim();
+            await Assert.That(nextBinarySecret).IsNotNullOrWhiteSpace();
+            await Assert.That(nextBinarySecret).IsNotEqualTo(Convert.ToBase64String(sessionKey));
+            await Assert.That(nextBinarySecret).IsNotEqualTo(cryptoSecrets.LoginUserTokenSessionKeyBase64);
+            await Assert.That(Convert.FromBase64String(nextBinarySecret!).Length).IsEqualTo(AuthServer.Features.Live.Login.SessionKeySealer.SessionKeyLength);
+
             var xboxTokenJwt = innerDoc.Descendants()
                 .FirstOrDefault(e => e.Name.LocalName == "BinarySecurityToken" && e.Attribute("Id")?.Value == "Compact1")
                 ?.Value.Trim();

@@ -97,7 +97,7 @@
                                     external.Property('DAToken', `<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#" Id="BinaryDAToken0"><CipherData><CipherValue>@HandoffToken</CipherValue></CipherData></EncryptedData>`);
                                     external.Property('DAStartTime', '@(HandoffTokenValidity!.Value.IssuedStr)');
                                     external.Property('DAExpires', '@(HandoffTokenValidity!.Value.ExpiresStr)');
-                                    external.Property('DASessionKey', '@CryptoSecrets.LoginUserTokenSessionKeyBase64');
+                                    external.Property('DASessionKey', '@HandoffSessionKeyBase64');
                                     external.Property('FirstName', '@SelectedProfile.Username');
                                     external.Property('LastName', '@SelectedProfile.Username');
                                     external.Property('SigninName', '@SelectedProfile.Username');
@@ -199,6 +199,7 @@
     private List<ProfileDto>? Profiles;
     private ProfileDto? SelectedProfile;
     private string? HandoffToken;
+    private string? HandoffSessionKeyBase64;
     private ValidityDatePair? HandoffTokenValidity;
 
     [SupplyParameterFromForm]
@@ -344,9 +345,13 @@
         }
 
         HandoffTokenValidity = ValidityDatePair.Create(AuthSettings.Value.UserTokenValidityMinutes, TimeProvider);
+        var sessionKey = SessionKeySealer.GenerateSessionKey();
+        HandoffSessionKeyBase64 = Convert.ToBase64String(sessionKey);
+        var sealedSessionKey = SessionKeySealer.Seal(sessionKey, CryptoSecrets.LoginUserTokenSecret);
         var token = new UserToken(
             SelectedProfile.Id,
-            SelectedProfile.Username
+            SelectedProfile.Username,
+            sealedSessionKey
         );
         HandoffToken = JwtUtils.Sign(token, CryptoSecrets.LoginUserTokenSecret, HandoffTokenValidity.Value);
     }
