@@ -41,6 +41,14 @@ internal sealed partial class LevelUtils
             return;
         }
 
+        // Keep any already-tracked ProfileEF in sync with the new Level and PostgreSQL xmin so subsequent SaveChangesAsync calls on the same DbContext do not self-conflict.
+        var trackedProfile = earthDb.ChangeTracker.Entries<Db.Earth.Models.ProfileEF>()
+            .FirstOrDefault(entry => entry.Entity.Id == accountId);
+        if (trackedProfile is not null)
+        {
+            await trackedProfile.ReloadAsync(cancellationToken);
+        }
+
         for (var level = originalLevel + 1; level <= profileLevel; level++)
         {
             var rewards = MakeLevelRewards(staticData.Levels.Levels[level - 2]);

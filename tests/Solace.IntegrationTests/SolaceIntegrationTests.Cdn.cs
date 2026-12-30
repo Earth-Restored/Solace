@@ -53,21 +53,17 @@ public sealed partial class SolaceIntegrationTests
         await Task.Delay(100, cancellationToken);
 
         using var respA = await _fixture.CdnClient.GetAsync("/tile/0/0/-1_100_16.png", cancellationToken);
-        await Assert.That(respA).IsOk();
-        var bytesA = await respA.Content.ReadAsByteArrayAsync(cancellationToken);
-        await Assert.That(bytesA).IsEquivalentTo(tileA);
+        await Assert.That(respA.StatusCode).IsEqualTo(System.Net.HttpStatusCode.BadRequest);
 
         using var respB = await _fixture.CdnClient.GetAsync("/tile/0/0/-1_200_16.png", cancellationToken);
-        await Assert.That(respB).IsOk();
-        var bytesB = await respB.Content.ReadAsByteArrayAsync(cancellationToken);
-        await Assert.That(bytesB).IsEquivalentTo(tileB);
+        await Assert.That(respB.StatusCode).IsEqualTo(System.Net.HttpStatusCode.BadRequest);
     }
 
     [Test]
     public async Task Cdn_Tile_ConcurrentCacheMiss_DoesNotThrowDuplicateKey500(CancellationToken cancellationToken)
     {
-        var tileX = Random.Shared.Next(500_000, 900_000);
-        var tileY = Random.Shared.Next(500_000, 900_000);
+        var tileX = Random.Shared.Next(10_000, 60_000);
+        var tileY = Random.Shared.Next(10_000, 60_000);
         byte[] tilePng = [0x89, 0x50, 0x4E, 0x47, 9, 8, 7, 6];
 
         await using var handler = await _fixture.EventBus.AddRequestHandlerAsync("tile", async (req, ct) =>

@@ -171,10 +171,15 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<ProfileEF>()
             .HasIndex(a => a.WebPortalAccountId);
 
+        var isNpgsql = Database.IsNpgsql();
+
         modelBuilder.Entity<ProfileEF>(entity =>
         {
             entity.Property(e => e.SkinImageData).HasMaxLength(16 * 1024);
-            entity.Property<uint>("xmin").IsRowVersion();
+            if (isNpgsql)
+            {
+                entity.Property<uint>("xmin").IsRowVersion();
+            }
         });
 
         modelBuilder.Entity<ProfileEF>()
@@ -328,9 +333,12 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
             .ComplexProperty(e => e.Rewards, ConfigureRewardsJson);
 
         // boosts
-        modelBuilder.Entity<BoostsEF>()
-            .Property<uint>("xmin")
-            .IsRowVersion();
+        if (isNpgsql)
+        {
+            modelBuilder.Entity<BoostsEF>()
+                .Property<uint>("xmin")
+                .IsRowVersion();
+        }
 
         modelBuilder.Entity<BoostsEF>()
             .Property(x => x.ActiveBoosts)
@@ -465,9 +473,12 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         // crafting slots
         modelBuilder.Ignore<CraftingSlotEF.ActiveCraftingJob>();
 
-        modelBuilder.Entity<CraftingSlotsEF>()
-            .Property<uint>("xmin")
-            .IsRowVersion();
+        if (isNpgsql)
+        {
+            modelBuilder.Entity<CraftingSlotsEF>()
+                .Property<uint>("xmin")
+                .IsRowVersion();
+        }
 
         modelBuilder.Entity<CraftingSlotsEF>()
             .Property(x => x.Slots)
@@ -482,9 +493,12 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Ignore<SmeltingSlotEF.BurningR>();
         modelBuilder.Ignore<SmeltingSlotEF.Fuel>();
 
-        modelBuilder.Entity<SmeltingSlotsEF>()
-            .Property<uint>("xmin")
-            .IsRowVersion();
+        if (isNpgsql)
+        {
+            modelBuilder.Entity<SmeltingSlotsEF>()
+                .Property<uint>("xmin")
+                .IsRowVersion();
+        }
 
         modelBuilder.Entity<SmeltingSlotsEF>()
             .Property(x => x.Slots)
@@ -532,7 +546,11 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<PlayerSeasonProgressEF>(builder =>
         {
             builder.HasKey(p => new { p.ProfileId, p.SeasonId });
-            builder.Property<uint>("xmin").IsRowVersion();
+            if (isNpgsql)
+            {
+                builder.Property<uint>("xmin").IsRowVersion();
+            }
+
             builder.HasOne(p => p.Profile)
                 .WithMany(p => p.SeasonProgresses)
                 .HasForeignKey(p => p.ProfileId)
@@ -547,7 +565,11 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<PlayerChallengeProgressEF>(builder =>
         {
             builder.HasKey(p => new { p.ProfileId, p.ChallengeId });
-            builder.Property<uint>("xmin").IsRowVersion();
+            if (isNpgsql)
+            {
+                builder.Property<uint>("xmin").IsRowVersion();
+            }
+
             builder.HasOne(p => p.Profile)
                 .WithMany(p => p.ChallengeProgresses)
                 .HasForeignKey(p => p.ProfileId)
@@ -562,7 +584,11 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<PlayerChallengeAssignmentEF>(builder =>
         {
             builder.HasKey(assignment => new { assignment.ProfileId, assignment.InstanceId });
-            builder.Property<uint>("xmin").IsRowVersion();
+            if (isNpgsql)
+            {
+                builder.Property<uint>("xmin").IsRowVersion();
+            }
+
             builder.HasIndex(assignment => new { assignment.ProfileId, assignment.Duration });
             builder.HasIndex(assignment => new { assignment.ProfileId, assignment.EndTimeUtc });
             builder.HasOne(assignment => assignment.Profile)
@@ -579,7 +605,11 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<PlayerDailyLoginStateEF>(builder =>
         {
             builder.HasKey(state => state.ProfileId);
-            builder.Property<uint>("xmin").IsRowVersion();
+            if (isNpgsql)
+            {
+                builder.Property<uint>("xmin").IsRowVersion();
+            }
+
             builder.HasOne(state => state.Profile)
                 .WithOne(profile => profile.DailyLoginState)
                 .HasForeignKey<PlayerDailyLoginStateEF>(state => state.ProfileId)

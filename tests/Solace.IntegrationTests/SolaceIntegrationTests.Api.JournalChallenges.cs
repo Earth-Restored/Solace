@@ -69,6 +69,7 @@ public sealed partial class SolaceIntegrationTests
         {
             BaseAddress = _fixture.WebPortalClient.BaseAddress,
         };
+        client.DefaultRequestHeaders.Add(Solace.WebPortal.Common.CsrfConstants.HeaderName, Solace.WebPortal.Common.CsrfConstants.HeaderValue);
 
         using var loginPageResponse = await client.GetAsync("/Account/Login", cancellationToken);
         await Assert.That(loginPageResponse).IsOk();
