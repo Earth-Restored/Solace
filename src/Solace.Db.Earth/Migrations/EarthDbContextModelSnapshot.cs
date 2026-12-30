@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230083402_AddXminConcurrencyTokens";
+    public override string LastMigrationId => "20261230091656_AddProfileBanAndRevocation";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -865,6 +865,9 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Health")
                     .HasColumnType("integer");
 
+                b.Property<bool>("IsBanned")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("IsSkinSlim")
                     .HasColumnType("boolean");
 
@@ -877,6 +880,9 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Property<byte[]>("SkinImageData")
                     .HasMaxLength(16384)
                     .HasColumnType("bytea");
+
+                b.Property<DateTimeOffset?>("TokensRevokedBefore")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<bool>("TutorialCompleted")
                     .HasColumnType("boolean");

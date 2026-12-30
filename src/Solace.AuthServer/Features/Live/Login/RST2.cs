@@ -9,8 +9,10 @@ using System.Xml;
 using System.Xml.Serialization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Solace.Common.Asp.Auth;
+using Solace.Db.Earth;
 
 namespace Solace.AuthServer.Features.Live.Login;
 
@@ -49,6 +51,7 @@ public sealed partial class RST2
     // todo: strongly typed response, same as request
     private static async Task<Results<ContentHttpResult, BadRequest>> HandleAsync(
         HttpContext httpContext,
+        [FromServices] EarthDbContext earthDb,
         [FromServices] IOptions<AuthSettings> authSettingsOption,
         [FromServices] CryptoSecrets cryptoSecrets,
         [FromServices] TimeProvider timeProvider,
@@ -450,6 +453,19 @@ public sealed partial class RST2
             }
             else
             {
+                var profileStatus = await earthDb.Profiles
+                    .AsNoTracking()
+                    .Where(profile => profile.Id == userToken.Data.ProfileId)
+                    .Select(profile => new { profile.IsBanned, profile.TokensRevokedBefore })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (profileStatus is null
+                    || profileStatus.IsBanned
+                    || (profileStatus.TokensRevokedBefore is { } revokedBefore && userToken.Issued < revokedBefore))
+                {
+                    return TypedResults.BadRequest();
+                }
+
                 var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes, timeProvider);
                 var nonce = GenerateNonce();
 

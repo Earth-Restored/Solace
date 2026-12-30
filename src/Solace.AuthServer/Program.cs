@@ -119,6 +119,7 @@ internal static partial class Program
         builder.Services.AddSingleton<Features.PlayfabApi.Catalog.CatalogService>();
         builder.Services.AddSingleton<Features.PlayfabApi.Inventory.PlayfabReceiptService>();
         builder.Services.AddSingleton<Features.PlayfabApi.Skins.SkinPackService>();
+        builder.Services.AddSingleton<Features.Live.Login.OAuthAuthorizationCodeStore>();
 
         builder.Services.Configure<Features.Live.Login.AuthSettings>(builder.Configuration.GetSection("Authentication:Login"));
         builder.Services.Configure<Features.XboxLive.AuthSettings>(builder.Configuration.GetSection("Authentication:XboxLive"));

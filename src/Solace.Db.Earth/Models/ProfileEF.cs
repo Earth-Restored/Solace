@@ -32,6 +32,10 @@ public sealed class ProfileEF : IEntityWithId<Guid>
 
     public bool TutorialCompleted { get; set; }
 
+    public bool IsBanned { get; set; }
+
+    public DateTimeOffset? TokensRevokedBefore { get; set; }
+
     public Rubies Rubies { get; set; } = new Rubies();
 
     public ProfileVersions? ProfileVersions { get; set; }

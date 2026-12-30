@@ -31,6 +31,7 @@ public sealed class OAuthToken
         HttpContext httpContext,
         [FromServices] EarthDbContext earthDb,
         [FromServices] CryptoSecrets cryptoSecrets,
+        [FromServices] OAuthAuthorizationCodeStore authCodeStore,
         [FromServices] IOptions<AuthSettings> authSettingsOption,
         [FromServices] TimeProvider timeProvider,
         ILogger<OAuthToken> logger,
@@ -45,33 +46,59 @@ public sealed class OAuthToken
         var grantType = form["grant_type"].ToString();
         var code = form["code"].ToString();
         var refreshToken = form["refresh_token"].ToString();
+        var clientId = form["client_id"].ToString();
+        var redirectUri = form["redirect_uri"].ToString();
+        var codeVerifier = form["code_verifier"].ToString();
         var scope = form.TryGetValue("scope", out var scopeValues) && !string.IsNullOrEmpty(scopeValues.ToString())
             ? scopeValues.ToString()
             : null;
 
-        var userTokenString = grantType switch
-        {
-            "authorization_code" => code,
-            "refresh_token" => refreshToken,
-            _ => null,
-        };
+        Guid profileId;
+        DateTimeOffset? tokenIssuedAt = null;
 
-        if (string.IsNullOrEmpty(userTokenString))
+        if (string.Equals(grantType, "authorization_code", StringComparison.Ordinal))
+        {
+            if (string.IsNullOrEmpty(code))
+            {
+                return TypedResults.BadRequest("invalid_request");
+            }
+
+            if (!authCodeStore.TryConsumeCode(code, clientId, redirectUri, codeVerifier, out var codeEntry))
+            {
+                return TypedResults.BadRequest("invalid_grant");
+            }
+
+            profileId = codeEntry.ProfileId;
+        }
+        else if (string.Equals(grantType, "refresh_token", StringComparison.Ordinal))
+        {
+            if (string.IsNullOrEmpty(refreshToken))
+            {
+                return TypedResults.BadRequest("invalid_request");
+            }
+
+            var userToken = JwtUtils.Verify<UserToken>(refreshToken, cryptoSecrets.LoginUserTokenSecret, logger, timeProvider);
+            if (userToken is null)
+            {
+                return TypedResults.BadRequest("invalid_grant");
+            }
+
+            profileId = userToken.Data.ProfileId;
+            tokenIssuedAt = userToken.Issued;
+        }
+        else
         {
             return TypedResults.BadRequest("invalid_request");
         }
 
-        var userToken = JwtUtils.Verify<UserToken>(userTokenString, cryptoSecrets.LoginUserTokenSecret, logger, timeProvider);
-        if (userToken is null)
-        {
-            return TypedResults.BadRequest("invalid_grant");
-        }
-
         var profile = await earthDb.Profiles
             .AsNoTracking()
-            .FirstOrDefaultAsync(profile => profile.Id == userToken.Data.ProfileId, cancellationToken);
+            .FirstOrDefaultAsync(profile => profile.Id == profileId, cancellationToken);
 
-        if (profile is null || string.IsNullOrEmpty(profile.Username))
+        if (profile is null
+            || string.IsNullOrEmpty(profile.Username)
+            || profile.IsBanned
+            || (tokenIssuedAt.HasValue && profile.TokensRevokedBefore is { } revokedBefore && tokenIssuedAt.Value < revokedBefore))
         {
             return TypedResults.BadRequest("invalid_grant");
         }

@@ -58,4 +58,25 @@ public sealed class SignInTests
 
         await Assert.That(result.Result).IsTypeOf<BadRequest>();
     }
+
+    [Test]
+    public async Task GenoaAuthHandler_IsTokenRevokedOrBanned_ChecksBanAndRevocationTimestamp()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero);
+        var tokenExpiration = now.AddHours(1); // issued at `now`
+
+        await Assert.That(Authentication.GenoaAuthenticationHandler.IsTokenRevokedOrBanned(
+            new(IsBanned: false, TokensRevokedBefore: null), tokenExpiration)).IsFalse();
+
+        await Assert.That(Authentication.GenoaAuthenticationHandler.IsTokenRevokedOrBanned(
+            new(IsBanned: true, TokensRevokedBefore: null), tokenExpiration)).IsTrue();
+
+        // Token issued at `now`, revoked at `now + 1m` -> revoked
+        await Assert.That(Authentication.GenoaAuthenticationHandler.IsTokenRevokedOrBanned(
+            new(IsBanned: false, TokensRevokedBefore: now.AddMinutes(1)), tokenExpiration)).IsTrue();
+
+        // Token issued at `now`, revoked earlier at `now - 1m` -> still valid
+        await Assert.That(Authentication.GenoaAuthenticationHandler.IsTokenRevokedOrBanned(
+            new(IsBanned: false, TokensRevokedBefore: now.AddMinutes(-1)), tokenExpiration)).IsFalse();
+    }
 }
