@@ -67,17 +67,21 @@
             </FluentStack>
         </EditForm>
     </FluentGridItem>
-    <FluentGridItem xs="12" md="6" lg="5">
-        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
-            <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">Use another service to log in.</FluentText>
-            <FluentDivider Style="width: 100%;" />
-            <ExternalLoginPicker />
-        </FluentStack>
-    </FluentGridItem>
+    @if (hasExternalLogins)
+    {
+        <FluentGridItem xs="12" md="6" lg="5">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
+                <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">Use another service to log in.</FluentText>
+                <FluentDivider Style="width: 100%;" />
+                <ExternalLoginPicker />
+            </FluentStack>
+        </FluentGridItem>
+    }
 </FluentGrid>
 
 @code {
     private string? errorMessage;
+    private bool hasExternalLogins;
     private EditContext editContext = default!;
 
     [CascadingParameter]
@@ -99,6 +103,7 @@
         Input ??= new();
 
         editContext = new EditContext(Input);
+        hasExternalLogins = (await SignInManager.GetExternalAuthenticationSchemesAsync()).Any();
 
         if (HttpMethods.IsGet(HttpContext.Request.Method))
         {

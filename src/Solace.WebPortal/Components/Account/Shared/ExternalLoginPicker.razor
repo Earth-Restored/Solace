@@ -5,16 +5,7 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject IdentityRedirectManager RedirectManager
 
-@if (externalLogins.Length == 0)
-{
-    <FluentText>
-        There are no external authentication services configured. See this
-        <FluentLink Href="https://go.microsoft.com/fwlink/?LinkID=532715" Target="LinkTarget.Blank">
-            article about setting up this ASP.NET application to support logging in via external services
-        </FluentLink>.
-    </FluentText>
-}
-else
+@if (externalLogins.Length > 0)
 {
     <form action="Account/PerformExternalLogin" method="post">
         <AntiforgeryToken />
