@@ -151,7 +151,7 @@ internal static partial class ActivateMiniFig
             var existingMiniFigSlot = boosts.ActiveMiniFigs[targetIndex];
             Debug.Assert(existingMiniFigSlot is not null);
 
-            var maxDuration = TimeSpan.FromTicks(Math.Min(duration.Ticks * 3, TimeSpan.FromHours(24).Ticks));
+            var maxDuration = TimeSpan.FromTicks(long.Min(duration.Ticks * 3, TimeSpan.FromHours(24).Ticks));
             var newDuration = existingMiniFigSlot.Duration + duration;
             if (newDuration > maxDuration)
             {

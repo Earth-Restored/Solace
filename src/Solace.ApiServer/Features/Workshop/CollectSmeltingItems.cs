@@ -90,9 +90,10 @@ internal static partial class CollectSmeltingItems
             .Smelting();
 
         await ActivityLogUtils.AddEntryAsync(earthDb, results, accountId, new SmeltingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
-        await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, accountId, requestStartedOn, staticData, challengeService, cancellationToken: cancellationToken);
+        await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, accountId, requestStartedOn, staticData, challengeService, countCollectedStats: false, cancellationToken: cancellationToken);
         if (collectedQuantity > 0)
         {
+            await PlayerStatisticsUtils.IncrementAsync(earthDb, accountId, itemsSmelted: collectedQuantity, cancellationToken: cancellationToken);
             await challengeService.TrackObjectiveProgressAsync(earthDb, accountId, ObjectiveTypeEF.SmeltItem, outputItemId, collectedQuantity, contextMetadata: usedCharcoalFuel ? "fuel:charcoal" : null, results, cancellationToken);
         }
 

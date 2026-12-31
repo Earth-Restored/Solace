@@ -33,7 +33,7 @@ public sealed class ServiceDefaultsTests
         var provider = new HttpContextTimeProvider(accessor);
 
         var baseline = TimeProvider.System.GetUtcNow();
-        await Assert.That(Math.Abs((provider.GetUtcNow() - baseline).TotalSeconds)).IsLessThan(5);
+        await Assert.That(double.Abs((provider.GetUtcNow() - baseline).TotalSeconds)).IsLessThan(5);
 
         var ctx = new DefaultHttpContext();
         ctx.Request.Headers[HttpContextTimeProvider.TimeOffsetHeaderName] = "02:00:00";
@@ -47,7 +47,7 @@ public sealed class ServiceDefaultsTests
         await Assert.That((negativeShifted - TimeProvider.System.GetUtcNow()).TotalMinutes).IsLessThan(-59);
 
         ctx.Request.Headers[HttpContextTimeProvider.TimeOffsetHeaderName] = "not-a-timespan";
-        await Assert.That(Math.Abs((provider.GetUtcNow() - TimeProvider.System.GetUtcNow()).TotalSeconds)).IsLessThan(5);
+        await Assert.That(double.Abs((provider.GetUtcNow() - TimeProvider.System.GetUtcNow()).TotalSeconds)).IsLessThan(5);
     }
 
     [Test]

@@ -33,6 +33,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
     private readonly IHostApplicationLifetime _lifetime;
 
     private readonly ILogger<BuildplateInstanceRequestHandler> _logger;
+    private readonly ConcurrentDictionary<(Guid InstanceId, Guid PlayerId), DateTimeOffset> _sessionStartTimes = [];
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _buildplateSaveLocks = [];
 
     private RequestHandler? _requestHandler;
@@ -50,6 +51,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         _keepInventoryOnAdventureDeath = configuration.GetValue<bool>("KeepInventoryOnAdventureDeath", false);
         _lifetime = lifetime;
         _logger = logger;
+
+        _buildplateInstancesManager.InstanceStopped += OnInstanceStopped;
     }
 
     internal async Task InitializeAsync(EventBusClient eventBusClient)
@@ -136,7 +139,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                                     LogResolvedInstanceIdForPlayer(instanceId, playerConnectedRequest.Uuid);
                                 }
 
-                                var playerConnectedResponse = await HandlePlayerConnectedAsync(instanceId, playerConnectedRequest, cancellationToken);
+                                var playerConnectedResponse = await HandlePlayerConnectedAsync(instanceId, playerConnectedRequest, request.Timestamp, cancellationToken);
                                 if (playerConnectedResponse is null)
                                 {
                                     LogHandlePlayerConnectedReturnedNull(instanceId, playerConnectedRequest?.Uuid);
@@ -404,6 +407,17 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                                 HandleAdventureMobKilled(mobKilledRequest);
                                 return "";
                             }
+                        case "playerSessionStats":
+                            {
+                                var sessionStatsRequest = ReadRawRequest<PlayerSessionStatsRequest>(requestData, _logger);
+                                if (sessionStatsRequest is null)
+                                {
+                                    return null;
+                                }
+
+                                await HandlePlayerSessionStatsAsync(sessionStatsRequest, cancellationToken);
+                                return "";
+                            }
                         case "getAuthPublicKey":
                             return _cryptoSecrets.ExportBedrockAuthPublicKeyBase64();
                         case "findPlayerInstance":
@@ -457,9 +471,22 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
     public async ValueTask DisposeAsync()
     {
+        _buildplateInstancesManager.InstanceStopped -= OnInstanceStopped;
+
         if (_requestHandler is not null)
         {
             await _requestHandler.DisposeAsync();
+        }
+    }
+
+    private void OnInstanceStopped(object? sender, BuildplateInstancesManager.InstanceStoppedEventArgs args)
+    {
+        foreach (var key in _sessionStartTimes.Keys)
+        {
+            if (key.InstanceId == args.InstanceId)
+            {
+                _sessionStartTimes.TryRemove(key, out _);
+            }
         }
     }
 
@@ -737,7 +764,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
     internal static bool IsJoinCodeValid(Guid instanceId, string? joinCode)
         => Guid.TryParse(joinCode, out var suppliedInstanceId) && suppliedInstanceId == instanceId;
 
-    private async Task<PlayerConnectedResponse?> HandlePlayerConnectedAsync(Guid instanceId, PlayerConnectedRequest playerConnectedRequest, CancellationToken cancellationToken = default)
+    private async Task<PlayerConnectedResponse?> HandlePlayerConnectedAsync(Guid instanceId, PlayerConnectedRequest playerConnectedRequest, DateTimeOffset timestamp, CancellationToken cancellationToken = default)
     {
         if (!IsJoinCodeValid(instanceId, playerConnectedRequest.JoinCode))
         {
@@ -900,6 +927,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             _adventureSessionTracker.GetOrCreateLedger(instanceId, playerConnectedRequest.Uuid);
         }
 
+        _sessionStartTimes[(instanceId, playerConnectedRequest.Uuid)] = timestamp;
+
         var playerConnectedResponse = new PlayerConnectedResponse(
             true,
             initialInventoryContents,
@@ -992,6 +1021,23 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         ["genoa:genoa_slime_half"] = 5064,
         ["genoa:genoa_slime"] = 5065,
     };
+
+    private async Task HandlePlayerSessionStatsAsync(PlayerSessionStatsRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.PlayerId == Guid.Empty)
+        {
+            return;
+        }
+
+        await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
+        await PlayerStatisticsUtils.IncrementAsync(
+            earthDb,
+            request.PlayerId,
+            blocksPlaced: request.BlocksPlaced,
+            toolsBroken: request.ToolsBroken,
+            mobsKilled: request.MobsKilled,
+            cancellationToken: cancellationToken);
+    }
 
     private void HandleAdventureMobKilled(AdventureMobKilledRequest request)
     {
@@ -1123,6 +1169,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         var instanceInfo = _buildplateInstancesManager.GetInstanceInfo(instanceId);
         if (instanceInfo is null)
         {
+            _sessionStartTimes.TryRemove((instanceId, playerDisconnectedRequest.PlayerId), out _);
             return null;
         }
 
@@ -1158,6 +1205,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
         List<Guid> activeAdventureBoostIds = [];
         var mobsKilledXp = 0;
         var boostBonusXp = 0;
+        long collectedBlocksFromBackpack = 0;
+        long collectedMobsFromBackpack = 0;
 
         if (isAdventure)
         {
@@ -1344,6 +1393,8 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
                         await _challengeService.TrackObjectiveProgressAsync(earthDb, playerDisconnectedRequest.PlayerId, ObjectiveTypeEF.CollectItem, itemId, count, results, cancellationToken);
                     }
 
+                    (collectedBlocksFromBackpack, collectedMobsFromBackpack) = PlayerStatisticsUtils.CountCollectedBlocksAndMobs(collectedBackpackItems, _catalog.ItemsCatalog);
+
                     if (keepHotbar)
                     {
                         for (var index = 0; index < 7; index++)
@@ -1467,6 +1518,19 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
             }, CancellationToken.None);
         }
 
+        var buildplateSeconds = _sessionStartTimes.TryRemove((instanceId, playerDisconnectedRequest.PlayerId), out var connectedAt)
+            ? (long)double.Max(0, (timestamp - connectedAt).TotalSeconds)
+            : 0L;
+
+        await PlayerStatisticsUtils.IncrementAsync(
+            earthDb,
+            playerDisconnectedRequest.PlayerId,
+            blocksCollected: collectedBlocksFromBackpack,
+            buildplateSeconds: buildplateSeconds,
+            adventuresPlayed: isAdventure ? 1 : 0,
+            mobsCollected: collectedMobsFromBackpack,
+            cancellationToken: cancellationToken);
+
         var versions = await earthDb.ProfileVersions
             .AsNoTracking()
             .FirstOrDefaultAsync(versions => versions.Id == playerDisconnectedRequest.PlayerId, cancellationToken);
@@ -1509,6 +1573,7 @@ internal sealed partial class BuildplateInstanceRequestHandler : IAsyncDisposabl
 
             await using var earthDb = await _earthDbFactory.CreateDbContextAsync(cancellationToken);
             await ActivityLogUtils.AddEntryAsync(earthDb, ResultsEF.Builder.Null, playerId, new PlayerDiedEntryEF(playerId, currentTime), cancellationToken);
+            await PlayerStatisticsUtils.IncrementAsync(earthDb, playerId, deaths: 1, cancellationToken: cancellationToken);
         }
 
         return respawn;

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Solace.AuthServer.Features.Common;
 using Solace.AuthServer.Features.PlayfabApi;
@@ -162,6 +163,63 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(playfabCommerce["Value"]?.GetValue<string>()).IsEqualTo("true");
 
         await Assert.That(playfabCommerce["Permission"]?.GetValue<string>()).IsEqualTo("Public");
+    }
+
+    [Test]
+    public async Task Login_Playfab_GetPlayerStatistics(CancellationToken cancellationToken)
+    {
+        await using var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString);
+
+        var cryptoSecrets = await earthDb.GetOrInitializeSecretsAsync();
+        var jwt = JwtUtils.Sign(new PlayfabSessionTicket(_fixture.ProfileId), cryptoSecrets.PlayfabSessionTicketSecret, ValidityDatePair.Create(5, TimeProvider.System));
+
+        await earthDb.PlayerStatistics
+            .Where(statistics => statistics.Id == _fixture.ProfileId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(statistics => statistics.BlocksPlaced, 12)
+                .SetProperty(statistics => statistics.MobsKilled, 5)
+                .SetProperty(statistics => statistics.BuildplateSeconds, 90), cancellationToken);
+
+        using var filteredRequest = new HttpRequestMessage(HttpMethod.Post, "/20CA2.playfabapi.com/Client/GetPlayerStatistics");
+        filteredRequest.Headers.Add("X-Authorization", $"{_fixture.ProfileId}-{jwt}");
+        filteredRequest.Content = new StringContent("""
+            {
+                "StatisticNames": [
+                    "BlocksPlaced",
+                    "MobsKilled",
+                    "BuildplateSeconds"
+                ]
+            }
+            """, Encoding.UTF8, "application/json");
+
+        using var filteredResponse = await _fixture.AuthServerClient.SendAsync(filteredRequest, cancellationToken);
+        var filteredData = await ValidatePlayfabResponse(filteredResponse, cancellationToken);
+        var filteredStatistics = filteredData["Statistics"] as JsonArray;
+
+        await Assert.That(filteredStatistics).IsNotNull();
+        await Assert.That(filteredStatistics!.Count).IsEqualTo(3);
+
+        var statisticsMap = filteredStatistics
+            .Select(node => node!.AsObject())
+            .ToDictionary(
+                statisticObject => statisticObject["StatisticName"]!.GetValue<string>(),
+                statisticObject => statisticObject["Value"]!.GetValue<long>(),
+                StringComparer.Ordinal);
+
+        await Assert.That(statisticsMap["BlocksPlaced"]).IsEqualTo(12L);
+        await Assert.That(statisticsMap["MobsKilled"]).IsEqualTo(5L);
+        await Assert.That(statisticsMap["BuildplateSeconds"]).IsEqualTo(90L);
+
+        using var allRequest = new HttpRequestMessage(HttpMethod.Post, "/20CA2.playfabapi.com/Client/GetPlayerStatistics");
+        allRequest.Headers.Add("X-Authorization", $"{_fixture.ProfileId}-{jwt}");
+        allRequest.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+        using var allResponse = await _fixture.AuthServerClient.SendAsync(allRequest, cancellationToken);
+        var allData = await ValidatePlayfabResponse(allResponse, cancellationToken);
+        var allStatistics = allData["Statistics"] as JsonArray;
+
+        await Assert.That(allStatistics).IsNotNull();
+        await Assert.That(allStatistics!.Count).IsEqualTo(13);
     }
 
     private void AddPlayfabAuth(HttpRequestMessage request, CryptoSecrets cryptoSecrets)

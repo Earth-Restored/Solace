@@ -245,6 +245,7 @@ internal sealed partial class ChallengeService
                 : new ChallengeCompletedEntryEF(profileId, now, clampedRewards, assignment.ChallengeId, assignment.Duration);
 
             await ActivityLogUtils.AddEntryAsync(earthDb, results, profileId, activityLogEntry, cancellationToken);
+            await PlayerStatisticsUtils.IncrementAsync(earthDb, profileId, challengesCompleted: 1, cancellationToken: cancellationToken);
         }
 
         if (assignment.Duration is ChallengeDurationEF.PersonalContinuous)

@@ -130,6 +130,7 @@ internal static partial class RedeemTappable
         }
 
         await ActivityLogUtils.AddEntryAsync(earthDb, results, accountId, new TappableEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
+        await PlayerStatisticsUtils.IncrementAsync(earthDb, accountId, tappablesCollected: 1, cancellationToken: cancellationToken);
         await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, accountId, requestStartedOn, staticData, challengeService, cancellationToken: cancellationToken);
         await challengeService.TrackObjectiveProgressAsync(earthDb, accountId, ObjectiveTypeEF.TappableCollected, null, 1, contextMetadata: tappable.Icon, results, cancellationToken);
         foreach (var item in tappable.Items)

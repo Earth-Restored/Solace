@@ -309,7 +309,7 @@ internal sealed partial class Starter : IAsyncDisposable
             .Append("allow-nether=false\n")
             .Append("server-ip=127.0.0.1\n")
             .Append(CultureInfo.InvariantCulture, $"server-port={SERVER_INTERNAL_PORT}\n")
-            .Append(CultureInfo.InvariantCulture, $"max-players={Math.Max(1, MaxPlayers)}\n")
+            .Append(CultureInfo.InvariantCulture, $"max-players={int.Max(1, MaxPlayers)}\n")
             .Append("gamemode=survival\n")
             .Append(CultureInfo.InvariantCulture, $"solace-event-bus-address={_eventBusConnectionString}\n")
             .Append(CultureInfo.InvariantCulture, $"solace-event-bus-queue-name={FABRIC_QUEUE_NAME}\n")

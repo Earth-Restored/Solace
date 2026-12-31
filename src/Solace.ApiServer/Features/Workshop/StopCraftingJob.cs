@@ -83,7 +83,11 @@ internal static partial class StopCraftingJob
         results.Crafting();
 
         await ActivityLogUtils.AddEntryAsync(earthDb, results, accountId, new CraftingCompletedEntryEF(accountId, requestStartedOn, rewards.ToDBRewardsModel()), cancellationToken);
-        await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, accountId, requestStartedOn, staticData, challengeService, cancellationToken: cancellationToken);
+        await rewards.ToRedeemQueryAsync(earthDb, results, objectStore, accountId, requestStartedOn, staticData, challengeService, countCollectedStats: false, cancellationToken: cancellationToken);
+        if (outputQuantity > 0)
+        {
+            await PlayerStatisticsUtils.IncrementAsync(earthDb, accountId, itemsCrafted: outputQuantity, cancellationToken: cancellationToken);
+        }
 
         await transaction.CommitAsync(cancellationToken);
 

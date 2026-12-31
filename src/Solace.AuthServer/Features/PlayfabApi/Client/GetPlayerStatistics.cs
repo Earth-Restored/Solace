@@ -3,7 +3,9 @@ using System.Text.Json.Serialization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using Solace.Common.Asp.Auth;
+using Solace.Db.Earth;
 
 namespace Solace.AuthServer.Features.PlayfabApi.Client;
 
@@ -12,6 +14,7 @@ namespace Solace.AuthServer.Features.PlayfabApi.Client;
 [MapGroup<PlayfabApiGroup>]
 public sealed partial class GetPlayerStatistics(
     CryptoSecrets cryptoSecrets,
+    IDbContextFactory<EarthDbContext> earthDbFactory,
     IHttpContextAccessor httpContextAccessor,
     TimeProvider timeProvider,
     ILogger<GetPlayerStatistics> logger
@@ -61,36 +64,39 @@ public sealed partial class GetPlayerStatistics(
             return TypedResults.Forbid();
         }
 
-        // TODO
+        await using var earthDb = await earthDbFactory.CreateDbContextAsync(cancellationToken);
+
+        var playerStatistics = await earthDb.PlayerStatistics
+            .AsNoTracking()
+            .FirstOrDefaultAsync(statistics => statistics.Id == token.Data.UserId, cancellationToken);
+
         var statistics = new Dictionary<string, long>(StringComparer.Ordinal)
         {
-            ["BlocksPlaced"] = 0,
-            ["BlocksCollected"] = 0,
-            ["Deaths"] = 0,
-            ["ItemsCrafted"] = 0,
-            ["ItemsSmelted"] = 0,
-            ["ToolsBroken"] = 0,
-            ["MobsKilled"] = 0,
-            ["BuildplateSeconds"] = 0,
-            ["SharedBuildplateViews"] = 0,
-            ["AdventuresPlayed"] = 0,
-            ["TappablesCollected"] = 0,
-            ["MobsCollected"] = 0,
-            ["ChallengesCompleted"] = 0,
+            ["BlocksPlaced"] = playerStatistics?.BlocksPlaced ?? 0,
+            ["BlocksCollected"] = playerStatistics?.BlocksCollected ?? 0,
+            ["Deaths"] = playerStatistics?.Deaths ?? 0,
+            ["ItemsCrafted"] = playerStatistics?.ItemsCrafted ?? 0,
+            ["ItemsSmelted"] = playerStatistics?.ItemsSmelted ?? 0,
+            ["ToolsBroken"] = playerStatistics?.ToolsBroken ?? 0,
+            ["MobsKilled"] = playerStatistics?.MobsKilled ?? 0,
+            ["BuildplateSeconds"] = playerStatistics?.BuildplateSeconds ?? 0,
+            ["SharedBuildplateViews"] = playerStatistics?.SharedBuildplateViews ?? 0,
+            ["AdventuresPlayed"] = playerStatistics?.AdventuresPlayed ?? 0,
+            ["TappablesCollected"] = playerStatistics?.TappablesCollected ?? 0,
+            ["MobsCollected"] = playerStatistics?.MobsCollected ?? 0,
+            ["ChallengesCompleted"] = playerStatistics?.ChallengesCompleted ?? 0,
         };
+
+        var resultStatistics = query.StatisticNames is { Length: > 0 }
+            ? query.StatisticNames
+                .Where(statistics.ContainsKey)
+                .Select(field => new Statistic(field, statistics[field]))
+            : statistics.Select(entry => new Statistic(entry.Key, entry.Value));
 
         return TypedResults.Ok(new OkResponse<Response>(
             200,
             "OK",
-            new Response(
-                (query.StatisticNames ?? [])
-                    .Where(statistics.ContainsKey)
-                    .Select(field => new Statistic(field, statistics[field])
-                    {
-                        StatisticName = field,
-                        Value = statistics[field],
-                    })
-            )
+            new Response(resultStatistics)
         ));
     }
 }

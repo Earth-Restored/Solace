@@ -26,7 +26,7 @@ internal sealed partial class SmtpEmailService(
 
             using var client = new SmtpClient
             {
-                Timeout = Math.Clamp(config.Smtp.TimeoutSeconds, 1, 300) * 1000,
+                Timeout = int.Clamp(config.Smtp.TimeoutSeconds, 1, 300) * 1000,
             };
 
             if (!string.IsNullOrWhiteSpace(config.Smtp.LocalDomain))

@@ -19,6 +19,13 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private readonly Dictionary<Guid, InstanceInfo> _instances = [];
     private readonly Dictionary<Guid, HashSet<Guid>> _instancesByBuildplateId = [];
     private readonly Dictionary<Guid, Guid> _playerToInstance = [];
+
+    public sealed class InstanceStoppedEventArgs(Guid instanceId) : EventArgs
+    {
+        public Guid InstanceId { get; } = instanceId;
+    }
+
+    public event EventHandler<InstanceStoppedEventArgs>? InstanceStopped;
     private readonly Dictionary<string, Guid> _joinCodeToInstance = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly HashSet<Guid> _dirtyEncounters = [];
 
@@ -468,6 +475,8 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                             }
                         }
                     }
+
+                    InstanceStopped?.Invoke(this, new InstanceStoppedEventArgs(instanceId));
                 }
 
                 break;

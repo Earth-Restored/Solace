@@ -230,18 +230,19 @@ internal static partial class Program
             GlobalLoggerFactory.CreateLogger<Starter>(),
             runtimeDirectory,
             fabricJavaOptions,
-            bridgeJavaOptions);
-
-        starter.RequireBedrockChainAuth = builder.Configuration.GetValue<bool>("RequireBedrockChainAuth", true);
-        starter.BedrockAuthPublicKey = builder.Configuration["BedrockAuthPublicKey"];
-        starter.MaxPlayers = Math.Max(1, builder.Configuration.GetValue("MaxPlayers", 100));
+            bridgeJavaOptions)
+        {
+            RequireBedrockChainAuth = builder.Configuration.GetValue<bool>("RequireBedrockChainAuth", true),
+            BedrockAuthPublicKey = builder.Configuration["BedrockAuthPublicKey"],
+            MaxPlayers = int.Max(1, builder.Configuration.GetValue("MaxPlayers", 100))
+        };
 
         startupDeps.EventBus = eventBusClient;
         startupDeps.Starter = starter;
 
         // init stuff that needs async initialization
         var instanceManager = app.Services.GetRequiredService<InstanceManager>();
-        instanceManager.MaxActiveInstances = Math.Max(1, builder.Configuration.GetValue("MaxActiveInstances", 64));
+        instanceManager.MaxActiveInstances = int.Max(1, builder.Configuration.GetValue("MaxActiveInstances", 64));
         await instanceManager.InitializeAsync(eventBusClient);
 
         LogStarted(programLogger, publicEndPoint, baseInstancePublicPort);

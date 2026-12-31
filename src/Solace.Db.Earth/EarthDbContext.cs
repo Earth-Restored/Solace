@@ -30,6 +30,8 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
 
     public DbSet<ProfileVersions> ProfileVersions { get; set; }
 
+    public DbSet<PlayerStatisticsEF> PlayerStatistics { get; set; }
+
     public DbSet<ActivityLogEntryEF> ActivityLogs { get; set; }
 
     public DbSet<BoostsEF> Boosts { get; set; }
@@ -189,6 +191,13 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
             .HasOne(a => a.ProfileVersions)
             .WithOne(av => av.ProfileRef)
             .HasForeignKey<ProfileVersions>(av => av.Id)
+            .OnDelete(DeleteBehavior.Cascade)
+            .IsRequired();
+
+        modelBuilder.Entity<ProfileEF>()
+            .HasOne(profile => profile.Statistics)
+            .WithOne(statistics => statistics.Profile)
+            .HasForeignKey<PlayerStatisticsEF>(statistics => statistics.Id)
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
@@ -723,6 +732,7 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
         };
 
         account.ProfileVersions = new ProfileVersions() { Id = id, ProfileRef = account, };
+        account.Statistics = new PlayerStatisticsEF() { Id = id, Profile = account, };
         account.Boosts = new BoostsEF() { Id = id, Profile = account, };
         account.Hotbar = new HotbarEF() { Id = id, Profile = account, };
         account.CraftingSlots = new CraftingSlotsEF() { Id = id, Profile = account, };

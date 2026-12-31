@@ -332,6 +332,10 @@ public sealed class SolaceMigrationEngine
                     {
                         Id = account.Id,
                     },
+                    Statistics = new PlayerStatisticsEF()
+                    {
+                        Id = account.Id,
+                    },
                     Boosts = new BoostsEF()
                     {
                         Id = account.Id,

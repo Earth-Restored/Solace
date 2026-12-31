@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231194406_RemoveProfilePictureUrl";
+    public override string LastMigrationId => "20261231204320_AddPlayerStatistics";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -753,6 +753,55 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TemplateId");
 
                 b.ToTable("PlayerBuildplates");
+            });
+
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.PlayerStatisticsEF", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("AdventuresPlayed")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("BlocksCollected")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("BlocksPlaced")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("BuildplateSeconds")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("ChallengesCompleted")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Deaths")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("ItemsCrafted")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("ItemsSmelted")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("MobsCollected")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("MobsKilled")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("SharedBuildplateViews")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("TappablesCollected")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("ToolsBroken")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.ToTable("PlayerStatistics");
             });
 
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.RedeemedTappableEF", b =>
@@ -1552,6 +1601,17 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Template");
             });
 
+        modelBuilder.Entity("Solace.Db.Earth.Models.Player.PlayerStatisticsEF", b =>
+            {
+                b.HasOne("Solace.Db.Earth.Models.ProfileEF", "Profile")
+                    .WithOne("Statistics")
+                    .HasForeignKey("Solace.Db.Earth.Models.Player.PlayerStatisticsEF", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Profile");
+            });
+
         modelBuilder.Entity("Solace.Db.Earth.Models.Player.RedeemedTappableEF", b =>
             {
                 b.HasOne("Solace.Db.Earth.Models.ProfileEF", "Profile")
@@ -1687,6 +1747,8 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("SmeltingSlots");
 
                 b.Navigation("StackableItems");
+
+                b.Navigation("Statistics");
 
                 b.Navigation("Tokens");
             });

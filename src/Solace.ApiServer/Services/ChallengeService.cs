@@ -704,6 +704,7 @@ internal sealed partial class ChallengeService : IAsyncDisposable
             : new ChallengeCompletedEntryEF(profileId, now, challenge.Rewards, challenge.Id, duration);
 
         await ActivityLogUtils.AddEntryAsync(earthDb, results, profileId, activityLogEntry, cancellationToken);
+        await PlayerStatisticsUtils.IncrementAsync(earthDb, profileId, challengesCompleted: 1, cancellationToken: cancellationToken);
 
         await UpsertChallengeProgressTokenAsync(earthDb, profileId, challenge.Id, previousCount, currentCount, challenge.TotalThreshold, category, referenceId: null, cancellationToken);
 

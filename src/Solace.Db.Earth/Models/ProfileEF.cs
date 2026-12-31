@@ -36,6 +36,8 @@ public sealed class ProfileEF : IEntityWithId<Guid>
 
     public ProfileVersions? ProfileVersions { get; set; }
 
+    public PlayerStatisticsEF? Statistics { get; set; }
+
     public ICollection<ActivityLogEntryEF> ActivityLogs { get; set; } = [];
 
     public BoostsEF? Boosts { get; set; }

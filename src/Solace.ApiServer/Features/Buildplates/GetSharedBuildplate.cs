@@ -60,6 +60,7 @@ internal sealed partial class GetSharedBuildplate(
         if (query.HttpContext.TryGetProfileId(out var viewerProfileId) && viewerProfileId != sharedBuildplate.ProfileId)
         {
             await ActivityLogUtils.AddEntryAsync(earthDb, ResultsEF.Builder.Null, sharedBuildplate.ProfileId, new SharedBuildplateViewedEntryEF(sharedBuildplate.ProfileId, query.HttpContext.GetTimestamp()), cancellationToken);
+            await PlayerStatisticsUtils.IncrementAsync(earthDb, sharedBuildplate.ProfileId, sharedBuildplateViews: 1, cancellationToken: cancellationToken);
         }
 
         return TypedResults.Ok(new EarthApiResponse<SharedBuildplate>(new SharedBuildplate(

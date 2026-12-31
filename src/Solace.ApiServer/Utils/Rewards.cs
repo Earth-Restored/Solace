@@ -85,7 +85,7 @@ internal sealed class Rewards
         return this;
     }
 
-    public async Task ToRedeemQueryAsync(EarthDbContext earthDb, ResultsEF.Builder results, ObjectStoreClient objectStore, Guid profileId, DateTimeOffset currentTime, StaticData.StaticDataProvider staticData, ChallengeService? challengeService = null, List<Guid>? newlyUnlockedJournalItemsCollector = null, CancellationToken cancellationToken = default)
+    public async Task ToRedeemQueryAsync(EarthDbContext earthDb, ResultsEF.Builder results, ObjectStoreClient objectStore, Guid profileId, DateTimeOffset currentTime, StaticData.StaticDataProvider staticData, ChallengeService? challengeService = null, List<Guid>? newlyUnlockedJournalItemsCollector = null, bool countCollectedStats = true, CancellationToken cancellationToken = default)
     {
         var checkLevelUp = false;
         if (_rubies > 0 || _experiencePoints > 0)
@@ -153,6 +153,17 @@ internal sealed class Rewards
             }
 
             await earthDb.SaveChangesAsync(cancellationToken);
+
+            if (countCollectedStats)
+            {
+                var (blocksCollected, mobsCollected) = PlayerStatisticsUtils.CountCollectedBlocksAndMobs(_items, staticData.Catalog.ItemsCatalog);
+                await PlayerStatisticsUtils.IncrementAsync(
+                    earthDb,
+                    profileId,
+                    blocksCollected: blocksCollected,
+                    mobsCollected: mobsCollected,
+                    cancellationToken: cancellationToken);
+            }
 
             results.Inventory();
             results.Journal();
