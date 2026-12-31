@@ -22,7 +22,7 @@ internal static class SecurityHeadersMiddleware
             "object-src 'none'; " +
             "frame-ancestors 'none'; " +
             $"form-action {formAction}; " +
-            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://cjrtnc.leaningtech.com; " +
+            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://cjrtnc.leaningtech.com https://unpkg.com; " +
             "style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data: blob:; " +
             "font-src 'self' data:; " +

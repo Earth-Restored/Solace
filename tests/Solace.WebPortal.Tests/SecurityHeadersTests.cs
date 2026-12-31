@@ -22,6 +22,7 @@ public sealed class SecurityHeadersTests
         await Assert.That(appliedCsp).Contains("frame-ancestors 'none'");
         await Assert.That(appliedCsp).Contains("object-src 'none'");
         await Assert.That(appliedCsp).Contains("form-action 'self' https://auth.example.com;");
+        await Assert.That(appliedCsp).Contains("https://unpkg.com");
         await Assert.That(appliedCsp).DoesNotContain("cdn.jsdelivr.net");
         await Assert.That(appliedCsp).DoesNotContain("upgrade-insecure-requests");
     }
