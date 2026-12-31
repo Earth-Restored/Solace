@@ -1,7 +1,10 @@
+using System.Globalization;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Solace.Common.Asp.Auth;
 using Solace.Db.Earth;
@@ -11,63 +14,77 @@ namespace Solace.AuthServer.Features.Live.Login;
 [Handler]
 [MapPost("ppsecure/reauthenticate")]
 [MapGroup<LiveLoginGroup>]
+[Authorize]
 public sealed partial class Reauthenticate(
-#pragma warning disable CS9113 // Parameter is unread.
     EarthDbContext earthDb,
     CryptoSecrets cryptoSecrets,
     IOptions<AuthSettings> authSettings,
+    IHttpContextAccessor httpContextAccessor,
+    TimeProvider timeProvider,
     ILogger<Reauthenticate> logger)
-#pragma warning restore CS9113 // Parameter is unread.
 {
     public sealed record Command
     {
         [FromForm(Name = "userToken")]
         public required string UserToken { get; init; }
-
-        [FromForm(Name = "password")]
-        public required string Password { get; init; }
     }
 
-#pragma warning disable CA1822 // Mark members as static
-    private async ValueTask<Results<Ok<LoginResponse>, NotFound<string>, BadRequest<string>, ForbidHttpResult>> HandleAsync(
-#pragma warning restore CA1822 // Mark members as static
+    private async ValueTask<Results<Ok<LoginResponse>, NotFound<string>, BadRequest<string>, UnauthorizedHttpResult, ForbidHttpResult>> HandleAsync(
         [AsParameters] Command command,
         CancellationToken cancellationToken)
     {
-        // todo:
-        _ = command;
-        throw new NotImplementedException();
-        // if (string.IsNullOrEmpty(command.UserToken) || string.IsNullOrEmpty(command.Password))
-        // {
-        //     return TypedResults.BadRequest("Invalid user or password");
-        // }
+        var user = httpContextAccessor.HttpContext?.User;
+        if (user?.Identity?.IsAuthenticated is not true
+            || !long.TryParse(user.FindFirst("sub")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var accountId))
+        {
+            return TypedResults.Unauthorized();
+        }
 
-        // var existingToken = JwtUtils.Verify<UserToken>(command.UserToken, cryptoSecrets.LoginUserTokenSecret, logger, allowExpired: true);
-        // if (existingToken is null)
-        // {
-        //     return TypedResults.Forbid();
-        // }
+        if (string.IsNullOrWhiteSpace(command.UserToken))
+        {
+            return TypedResults.BadRequest("Invalid user token");
+        }
 
-        // var passwordBytes = Encoding.UTF8.GetBytes(command.Password);
-        // var saltBytes = Convert.FromBase64String(existingToken.Data.PasswordSalt);
+        var existingToken = JwtUtils.Verify<UserToken>(command.UserToken, cryptoSecrets.LoginUserTokenSecret, logger, timeProvider, allowExpired: true);
+        if (existingToken is null)
+        {
+            return TypedResults.Forbid();
+        }
 
-        // var passwordCheckHash = Org.BouncyCastle.Crypto.Generators.SCrypt.Generate(passwordBytes, saltBytes, 16384, 8, 1, 64);
+        var profile = await earthDb.Profiles
+            .AsNoTracking()
+            .FirstOrDefaultAsync(profile => profile.Id == existingToken.Data.ProfileId, cancellationToken);
 
-        // var passwordCheckHashBase64 = Convert.ToBase64String(passwordCheckHash);
-        // if (passwordCheckHashBase64 != existingToken.Data.PasswordHash)
-        // {
-        //     return TypedResults.BadRequest("Invalid user or password");
-        // }
+        if (profile is null || string.IsNullOrEmpty(profile.Username))
+        {
+            return TypedResults.NotFound("Profile not found");
+        }
 
-        // var account = await earthDb.Profiles
-        //     .AsNoTracking()
-        //     .FirstOrDefaultAsync(account => account.Id == existingToken.Data.ProfileId, cancellationToken);
+        if (profile.WebPortalAccountId != accountId || profile.IsBanned)
+        {
+            return TypedResults.Forbid();
+        }
 
-        // if (account is null)
-        // {
-        //     return TypedResults.BadRequest("Invalid user or password");
-        // }
+        var tokenValidity = ValidityDatePair.Create(authSettings.Value.UserTokenValidityMinutes, timeProvider);
+        var sessionKey = SessionKeySealer.GenerateSessionKey();
+        var sessionKeyBase64 = Convert.ToBase64String(sessionKey);
+        var sealedSessionKey = SessionKeySealer.Seal(sessionKey, cryptoSecrets.LoginUserTokenSecret);
+        var newToken = new UserToken(
+            profile.Id,
+            profile.Username,
+            sealedSessionKey
+        );
+        var tokenString = JwtUtils.Sign(newToken, cryptoSecrets.LoginUserTokenSecret, tokenValidity);
 
-        // return TypedResults.Ok(LoginUtils.CreateLoginResponse(account, cryptoSecrets, authSettings.Value));
+        return TypedResults.Ok(new LoginResponse(
+            profile.Id,
+            profile.Username,
+            profile.Username,
+            profile.Username,
+            tokenString,
+            tokenValidity.IssuedStr,
+            tokenValidity.ExpiresStr,
+            sessionKeyBase64
+        ));
     }
 }

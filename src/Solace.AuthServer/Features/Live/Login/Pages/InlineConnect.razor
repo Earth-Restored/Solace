@@ -89,7 +89,7 @@
                         <p class="subtitle">Welcome, @SelectedProfile.Username! Launching game...</p>
 
                         <script>
-                                        window.location.href = @((MarkupString)JsonSerializer.Serialize(redirectTarget));
+                            window.location.href = @((MarkupString)JsonSerializer.Serialize(redirectTarget));
                         </script>
                     }
                 }
@@ -99,18 +99,18 @@
                     <p class="subtitle">Welcome, @SelectedProfile.Username! Launching game...</p>
 
                     <script>
-                                    external.Property('DAToken', `<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#" Id="BinaryDAToken0"><CipherData><CipherValue>@HandoffToken</CipherValue></CipherData></EncryptedData>`);
-                                    external.Property('DAStartTime', '@(HandoffTokenValidity!.Value.IssuedStr)');
-                                    external.Property('DAExpires', '@(HandoffTokenValidity!.Value.ExpiresStr)');
-                                    external.Property('DASessionKey', '@HandoffSessionKeyBase64');
-                                    external.Property('FirstName', '@SelectedProfile.Username');
-                                    external.Property('LastName', '@SelectedProfile.Username');
-                                    external.Property('SigninName', '@SelectedProfile.Username');
-                                    external.Property('Username', '@SelectedProfile.Username');
-                                    external.Property('CID', '@SelectedProfile.Id');
-                                    external.Property('PUID', '@SelectedProfile.Id');
+                        external.Property('DAToken', `<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#" Id="BinaryDAToken0"><CipherData><CipherValue>@HandoffToken</CipherValue></CipherData></EncryptedData>`);
+                        external.Property('DAStartTime', '@(HandoffTokenValidity!.Value.IssuedStr)');
+                        external.Property('DAExpires', '@(HandoffTokenValidity!.Value.ExpiresStr)');
+                        external.Property('DASessionKey', '@HandoffSessionKeyBase64');
+                        external.Property('FirstName', '@SelectedProfile.Username');
+                        external.Property('LastName', '@SelectedProfile.Username');
+                        external.Property('SigninName', '@SelectedProfile.Username');
+                        external.Property('Username', '@SelectedProfile.Username');
+                        external.Property('CID', '@SelectedProfile.Id');
+                        external.Property('PUID', '@SelectedProfile.Id');
 
-                                    external.FinalNext();
+                        external.FinalNext();
                     </script>
                 }
             }
