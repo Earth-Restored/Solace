@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Solace.Cli.Models;
 
 namespace Solace.Cli.Services;
 

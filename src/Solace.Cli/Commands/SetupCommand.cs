@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using Solace.Cli.Models;
 using Solace.Cli.Services;
 using Spectre.Console;
 

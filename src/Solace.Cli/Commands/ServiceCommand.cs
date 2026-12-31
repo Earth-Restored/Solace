@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Solace.Cli.Models;
 using Solace.Cli.Services;
 using Spectre.Console;
 

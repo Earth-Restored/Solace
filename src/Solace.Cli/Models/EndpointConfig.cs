@@ -1,4 +1,4 @@
-namespace Solace.Cli.Services;
+namespace Solace.Cli.Models;
 
 internal sealed class EndpointConfig(string name, string envKey, string defaultSubdomain, int defaultPort)
 {

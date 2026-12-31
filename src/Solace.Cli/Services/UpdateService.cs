@@ -18,7 +18,7 @@ namespace Solace.Cli.Services;
 
 internal static partial class UpdateService
 {
-    private const string GitHubRepo = "Earth-Restored/Solace";
+    internal const string GitHubRepo = "Earth-Restored/Solace";
     private const string ReleaseManifestFileName = "release.json";
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
 
@@ -99,7 +99,7 @@ internal static partial class UpdateService
         }
     }
 
-    public static async Task<string?> GetAvailableUpdateNoticeAsync(string workingDirectory, CancellationToken cancellationToken = default)
+    public static async Task<AvailableUpdateNotice?> GetAvailableUpdateNoticeAsync(string workingDirectory, CancellationToken cancellationToken = default)
     {
         if (string.Equals(Environment.GetEnvironmentVariable("SOLACE_NO_UPDATE_CHECK"), "1", StringComparison.Ordinal))
         {
@@ -133,6 +133,7 @@ internal static partial class UpdateService
 
         var needsRefresh = cache is null ||
             !string.Equals(cache.Channel, channel, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(cache.InstalledVersion, installed.Version, StringComparison.OrdinalIgnoreCase) ||
             (TimeProvider.System.GetUtcNow() - cache.LastCheckedUtc) >= CheckInterval;
 
         if (needsRefresh)
@@ -142,16 +143,24 @@ internal static partial class UpdateService
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(TimeSpan.FromSeconds(2.5));
 
-                var latest = await FetchTargetReleaseAsync(
+                var resolution = await FetchTargetReleaseWithRangeAsync(
                     includePrerelease: string.Equals(channel, "prerelease", StringComparison.OrdinalIgnoreCase),
                     specificTag: null,
+                    installedVersion: installed.Version,
                     cts.Token);
+
+                var notices = resolution is not null
+                    ? ReleaseNotesParser.CollectForReleases(resolution.ReleasesInRange)
+                    : [];
 
                 cache = new UpdateCheckCache(
                     TimeProvider.System.GetUtcNow(),
-                    latest?.TagName,
-                    latest?.HtmlUrl,
-                    channel);
+                    resolution?.TargetRelease.TagName,
+                    resolution?.TargetRelease.HtmlUrl,
+                    channel,
+                    HasBreakingChanges: notices.Any(notice => notice.Notices.HasBreakingChanges),
+                    HasUpgradeNotes: notices.Any(notice => notice.Notices.HasUpgradeNotes),
+                    InstalledVersion: installed.Version);
 
                 var cacheDir = Path.GetDirectoryName(cachePath);
                 if (!string.IsNullOrEmpty(cacheDir))
@@ -170,7 +179,10 @@ internal static partial class UpdateService
                         TimeProvider.System.GetUtcNow().AddHours(-23),
                         cache?.LatestTag,
                         cache?.ReleaseUrl,
-                        channel);
+                        channel,
+                        cache?.HasBreakingChanges ?? false,
+                        cache?.HasUpgradeNotes ?? false,
+                        installed.Version);
 
                     var cacheDir = Path.GetDirectoryName(cachePath);
                     if (!string.IsNullOrEmpty(cacheDir))
@@ -191,7 +203,7 @@ internal static partial class UpdateService
 
         if (cache?.LatestTag is not null && IsNewerVersion(cache.LatestTag, installed.Version))
         {
-            return cache.LatestTag;
+            return new AvailableUpdateNotice(cache.LatestTag, cache.HasBreakingChanges, cache.HasUpgradeNotes);
         }
 
         return null;
@@ -226,20 +238,27 @@ internal static partial class UpdateService
     }
 
     public static async Task<GitHubRelease?> FetchTargetReleaseAsync(bool includePrerelease, string? specificTag, CancellationToken cancellationToken = default)
+        => (await FetchTargetReleaseWithRangeAsync(includePrerelease, specificTag, installedVersion: null, cancellationToken))?.TargetRelease;
+
+    public static async Task<ReleaseResolution?> FetchTargetReleaseWithRangeAsync(
+        bool includePrerelease,
+        string? specificTag,
+        string? installedVersion,
+        CancellationToken cancellationToken = default)
     {
         try
         {
             using var http = CreateGitHubHttpClient();
-            return await FetchTargetReleaseCoreAsync(http, includePrerelease, specificTag, cancellationToken);
+            return await FetchTargetReleaseWithRangeCoreAsync(http, includePrerelease, specificTag, installedVersion, cancellationToken);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException && !cancellationToken.IsCancellationRequested)
         {
             using var ipv4Http = CreateGitHubHttpClient(forceIPv4: true);
-            return await FetchTargetReleaseCoreAsync(ipv4Http, includePrerelease, specificTag, cancellationToken);
+            return await FetchTargetReleaseWithRangeCoreAsync(ipv4Http, includePrerelease, specificTag, installedVersion, cancellationToken);
         }
     }
 
-    private static async Task<GitHubRelease?> FetchTargetReleaseCoreAsync(HttpClient http, bool includePrerelease, string? specificTag, CancellationToken cancellationToken)
+    private static async Task<ReleaseResolution?> FetchTargetReleaseWithRangeCoreAsync(HttpClient http, bool includePrerelease, string? specificTag, string? installedVersion, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(specificTag))
         {
@@ -251,18 +270,34 @@ internal static partial class UpdateService
             }
 
             await using var stream = await res.Content.ReadAsStreamAsync(cancellationToken);
-            return await JsonSerializer.DeserializeAsync(stream, CliJsonContext.Default.GitHubRelease, cancellationToken);
+            var target = await JsonSerializer.DeserializeAsync(stream, CliJsonContext.Default.GitHubRelease, cancellationToken);
+            if (target is null)
+            {
+                return null;
+            }
+
+            IReadOnlyList<GitHubRelease> inRange = [target];
+            if (SemVer.TryParse(installedVersion, out var installedVer) &&
+                SemVer.TryParse(target.TagName, out var targetVer) &&
+                targetVer > installedVer)
+            {
+                try
+                {
+                    var allReleases = await FetchReleaseListAsync(http, cancellationToken);
+                    if (allReleases is not null)
+                    {
+                        inRange = SelectReleasesInRange(allReleases, installedVersion, target, includePrerelease || target.Prerelease);
+                    }
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                }
+            }
+
+            return new ReleaseResolution(target, inRange);
         }
 
-        var listUrl = $"https://api.github.com/repos/{GitHubRepo}/releases?per_page=30";
-        using var listRes = await http.GetAsync(listUrl, cancellationToken);
-        if (!listRes.IsSuccessStatusCode)
-        {
-            return null;
-        }
-
-        await using var listStream = await listRes.Content.ReadAsStreamAsync(cancellationToken);
-        var releases = await JsonSerializer.DeserializeAsync(listStream, CliJsonContext.Default.ListGitHubRelease, cancellationToken);
+        var releases = await FetchReleaseListAsync(http, cancellationToken);
         if (releases is null)
         {
             return null;
@@ -295,7 +330,71 @@ internal static partial class UpdateService
             }
         }
 
-        return bestRelease;
+        if (bestRelease is null)
+        {
+            return null;
+        }
+
+        var releasesInRange = SelectReleasesInRange(releases, installedVersion, bestRelease, includePrerelease);
+        return new ReleaseResolution(bestRelease, releasesInRange);
+    }
+
+    private static async Task<List<GitHubRelease>?> FetchReleaseListAsync(HttpClient http, CancellationToken cancellationToken)
+    {
+        var listUrl = $"https://api.github.com/repos/{GitHubRepo}/releases?per_page=30";
+        using var listRes = await http.GetAsync(listUrl, cancellationToken);
+        if (!listRes.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        await using var listStream = await listRes.Content.ReadAsStreamAsync(cancellationToken);
+        return await JsonSerializer.DeserializeAsync(listStream, CliJsonContext.Default.ListGitHubRelease, cancellationToken);
+    }
+
+    internal static List<GitHubRelease> SelectReleasesInRange(IReadOnlyList<GitHubRelease> allReleases, string? installedVersion, GitHubRelease targetRelease, bool includePrerelease)
+    {
+        if (!SemVer.TryParse(installedVersion, out var installedVer) ||
+            !SemVer.TryParse(targetRelease.TagName, out var targetVer) ||
+            targetVer <= installedVer)
+        {
+            return [targetRelease];
+        }
+
+        var byTag = new Dictionary<string, (GitHubRelease Release, SemVer Version)>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var release in allReleases)
+        {
+            if (release.Draft)
+            {
+                continue;
+            }
+
+            var isTarget = string.Equals(release.TagName, targetRelease.TagName, StringComparison.OrdinalIgnoreCase);
+            if (release.Prerelease && !includePrerelease && !isTarget)
+            {
+                continue;
+            }
+
+            if (!SemVer.TryParse(release.TagName, out var version) || !version.IsCliCompatible)
+            {
+                continue;
+            }
+
+            if (version > installedVer && version <= targetVer)
+            {
+                byTag[release.TagName] = (release, version);
+            }
+        }
+
+        if (!byTag.ContainsKey(targetRelease.TagName))
+        {
+            byTag[targetRelease.TagName] = (targetRelease, targetVer);
+        }
+
+        return [.. byTag.Values
+            .OrderBy(entry => entry.Version)
+            .Select(entry => entry.Release)];
     }
 
     public static async Task<bool> DownloadAndApplyReleaseAsync(string workingDirectory, GitHubRelease release, ReleaseManifest? installedManifest, CancellationToken cancellationToken = default)

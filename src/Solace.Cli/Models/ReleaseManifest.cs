@@ -15,13 +15,36 @@ internal sealed record UpdateCheckCache(
     DateTimeOffset LastCheckedUtc,
     string? LatestTag,
     string? ReleaseUrl,
-    string Channel
+    string Channel,
+    bool HasBreakingChanges = false,
+    bool HasUpgradeNotes = false,
+    string? InstalledVersion = null
+);
+
+internal sealed record AvailableUpdateNotice(
+    string LatestTag,
+    bool HasBreakingChanges,
+    bool HasUpgradeNotes
+);
+
+internal sealed record ReleaseResolution(
+    GitHubRelease TargetRelease,
+    IReadOnlyList<GitHubRelease> ReleasesInRange
 );
 
 internal sealed class GitHubRelease
 {
     [JsonPropertyName("tag_name")]
     public string TagName { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("body")]
+    public string Body { get; set; } = "";
+
+    [JsonPropertyName("published_at")]
+    public DateTimeOffset? PublishedAt { get; set; }
 
     [JsonPropertyName("html_url")]
     public string HtmlUrl { get; set; } = "";

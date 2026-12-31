@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Solace.Cli.Models;
 using Spectre.Console;
 
 namespace Solace.Cli.Services;

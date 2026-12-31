@@ -12,6 +12,7 @@ internal sealed class UpdateSettings
     public bool ForceStable { get; init; }
     public string? Tag { get; init; }
     public bool AutoConfirm { get; init; }
+    public bool ShowNotesOnly { get; init; }
     public UpdateMode? UpdateMode { get; init; }
 }
 
@@ -23,6 +24,7 @@ internal static class UpdateCommand
         var stableOption = new Option<bool>("--stable") { Description = "Switch back to stable releases only" };
         var tagOption = new Option<string?>("--tag") { Description = "Update to a specific GitHub release tag (e.g. v1.1.0-dev.1)" };
         var yesOption = new Option<bool>("--yes", "-y") { Description = "Skip confirmation prompts" };
+        var notesOption = new Option<bool>("--notes", "--release-notes") { Description = "View full release notes without updating" };
         var updateModeOption = new Option<string?>("--update-mode")
         {
             Arity = ArgumentArity.ZeroOrOne,
@@ -35,6 +37,7 @@ internal static class UpdateCommand
             stableOption,
             tagOption,
             yesOption,
+            notesOption,
             updateModeOption,
         };
 
@@ -51,6 +54,7 @@ internal static class UpdateCommand
                 ForceStable = parseResult.GetValue(stableOption),
                 Tag = parseResult.GetValue(tagOption),
                 AutoConfirm = parseResult.GetValue(yesOption),
+                ShowNotesOnly = parseResult.GetValue(notesOption),
                 UpdateMode = updateMode,
             };
 
@@ -66,11 +70,16 @@ internal static class UpdateCommand
         var includePrerelease = !settings.ForceStable &&
             (settings.IncludePrerelease || string.Equals(installed?.Channel, "prerelease", StringComparison.OrdinalIgnoreCase));
 
-        var targetRelease = await AnsiConsole.Status()
-            .Spinner(Spinner.Known.Dots)
-            .StartAsync("Checking GitHub Releases...", async _ => await UpdateService.FetchTargetReleaseAsync(includePrerelease, settings.Tag, cancellationToken));
+        var rangeInstalledVersion = settings.ShowNotesOnly && !string.IsNullOrWhiteSpace(settings.Tag)
+            ? null
+            : installed?.Version;
 
-        if (targetRelease is null)
+        var resolution = await AnsiConsole.Status()
+            .Spinner(Spinner.Known.Dots)
+            .StartAsync("Checking GitHub Releases...", async _ =>
+                await UpdateService.FetchTargetReleaseWithRangeAsync(includePrerelease, settings.Tag, rangeInstalledVersion, cancellationToken));
+
+        if (resolution is null)
         {
             if (!string.IsNullOrWhiteSpace(settings.Tag))
             {
@@ -92,10 +101,22 @@ internal static class UpdateCommand
             return 1;
         }
 
+        var targetRelease = resolution.TargetRelease;
+        var releasesInRange = resolution.ReleasesInRange;
+
         if (SemVer.TryParse(targetRelease.TagName, out var targetVersion) && !targetVersion.IsCliCompatible)
         {
             AnsiConsole.MarkupLine($"[bold red]Release '{Markup.Escape(targetRelease.TagName)}' is a legacy pre-1.0 release and is not compatible with the Solace CLI.[/]");
             return 1;
+        }
+
+        if (settings.ShowNotesOnly)
+        {
+            IReadOnlyList<GitHubRelease> notesToDisplay = !string.IsNullOrWhiteSpace(settings.Tag)
+                ? [targetRelease]
+                : releasesInRange;
+            ReleaseNotesRenderer.RenderFullReleaseNotes(AnsiConsole.Console, notesToDisplay);
+            return 0;
         }
 
         var currentVersion = installed?.Version ?? "unknown";
@@ -107,6 +128,17 @@ internal static class UpdateCommand
         AnsiConsole.MarkupLine($"Installed version: [cyan]{Markup.Escape(currentVersion)}[/]");
         AnsiConsole.MarkupLine($"Target release:    [bold green]{Markup.Escape(targetRelease.TagName)}[/]{(targetRelease.Prerelease ? " [yellow](pre-release)[/]" : "")}");
 
+        var notices = !isSameVersion && !isDowngrade
+            ? ReleaseNotesParser.CollectForReleases(releasesInRange)
+            : [];
+        var hasBreakingChanges = notices.Any(notice => notice.Notices.HasBreakingChanges);
+
+        if (notices.Count > 0)
+        {
+            ReleaseNotesRenderer.RenderNotices(AnsiConsole.Console, notices);
+            AnsiConsole.WriteLine();
+        }
+
         if (settings.UpdateMode is UpdateMode.Check)
         {
             if (isSameVersion || isDowngrade)
@@ -115,7 +147,7 @@ internal static class UpdateCommand
             }
             else
             {
-                AnsiConsole.MarkupLine($"[bold yellow]Update available![/] Run [bold green]solace update[/] to install [cyan]{Markup.Escape(targetRelease.TagName)}[/].");
+                AnsiConsole.MarkupLine($"[bold yellow]Update available![/] Run [bold green]solace update[/] to install [cyan]{Markup.Escape(targetRelease.TagName)}[/], or [bold]solace update --notes[/] to view full release notes.");
             }
 
             return 0;
@@ -131,7 +163,11 @@ internal static class UpdateCommand
 
             if (settings.UpdateMode is not UpdateMode.Always &&
                 !settings.AutoConfirm &&
-                !AnsiConsole.Confirm("Re-install this release anyway?", defaultValue: false))
+                !PromptWithReleaseNotes(
+                    "What would you like to do?",
+                    proceedLabel: "Re-install this release anyway",
+                    proceedFirst: false,
+                    releasesToShow: [targetRelease]))
             {
                 return 0;
             }
@@ -147,17 +183,23 @@ internal static class UpdateCommand
 
             if (settings.UpdateMode is not UpdateMode.Always &&
                 !settings.AutoConfirm &&
-                !AnsiConsole.Confirm("Downgrade anyway?", defaultValue: false))
+                !PromptWithReleaseNotes(
+                    "What would you like to do?",
+                    proceedLabel: "Downgrade anyway",
+                    proceedFirst: false,
+                    releasesToShow: [targetRelease]))
             {
                 return 0;
             }
         }
         else if (!settings.AutoConfirm)
         {
-            var proceed = AnsiConsole.Confirm(
-                $"Update Solace from [cyan]{Markup.Escape(currentVersion)}[/] to [bold green]{Markup.Escape(targetRelease.TagName)}[/]?",
-                defaultValue: true);
-            if (!proceed)
+            var proceedLabel = hasBreakingChanges
+                ? "Proceed with update (includes breaking changes)"
+                : "Proceed with update";
+
+            var promptTitle = $"Update Solace from [cyan]{Markup.Escape(currentVersion)}[/] to [bold green]{Markup.Escape(targetRelease.TagName)}[/]?";
+            if (!PromptWithReleaseNotes(promptTitle, proceedLabel, proceedFirst: true, releasesToShow: releasesInRange))
             {
                 return 0;
             }
@@ -254,6 +296,35 @@ internal static class UpdateCommand
                 updateMode = null;
                 AnsiConsole.MarkupLine($"[bold red]Error:[/] Invalid --update-mode value: [yellow]{Markup.Escape(rawValue)}[/]. Expected: check, only-if-newer, or always.");
                 return false;
+        }
+    }
+
+    private static bool PromptWithReleaseNotes(string title, string proceedLabel, bool proceedFirst, IReadOnlyList<GitHubRelease> releasesToShow)
+    {
+        const string ViewNotesChoice = "View full release notes";
+        const string CancelChoice = "Cancel";
+
+        List<string> choices = proceedFirst
+            ? [proceedLabel, ViewNotesChoice, CancelChoice]
+            : [CancelChoice, ViewNotesChoice, proceedLabel];
+
+        while (true)
+        {
+            var choice = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title(title)
+                    .AddChoices(choices)
+                    .WrapAround());
+
+            if (string.Equals(choice, ViewNotesChoice, StringComparison.Ordinal))
+            {
+                AnsiConsole.WriteLine();
+                ReleaseNotesRenderer.RenderFullReleaseNotes(AnsiConsole.Console, releasesToShow);
+                AnsiConsole.WriteLine();
+                continue;
+            }
+
+            return string.Equals(choice, proceedLabel, StringComparison.Ordinal);
         }
     }
 }

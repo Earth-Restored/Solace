@@ -1,3 +1,4 @@
+using Solace.Cli.Models;
 using Solace.Cli.Services;
 
 namespace Solace.Cli.Tests;

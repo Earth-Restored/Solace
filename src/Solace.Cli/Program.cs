@@ -259,8 +259,8 @@ internal static class Program
 
     private static async Task<string?> ShowUpdateBannerIfUpdateAvailableAsync(string workingDirectory)
     {
-        var newerTag = await UpdateService.GetAvailableUpdateNoticeAsync(workingDirectory);
-        if (newerTag is null)
+        var notice = await UpdateService.GetAvailableUpdateNoticeAsync(workingDirectory);
+        if (notice is null)
         {
             return null;
         }
@@ -270,10 +270,17 @@ internal static class Program
 
         var updateInstruction = IsInteractiveMenu
             ? "Select [bold green]Update Server[/] to update."
-            : "Run [bold green]solace update[/] to update.";
+            : "Run [bold green]solace update[/] to update (or [bold]solace update --notes[/] to view release notes).";
+
+        var noticeLine = notice.HasBreakingChanges
+            ? "\n[bold red]Includes breaking changes[/] — review before updating."
+            : notice.HasUpgradeNotes
+                ? "\n[bold yellow]Includes upgrade notes[/] — review before updating."
+                : string.Empty;
 
         AnsiConsole.Write(new Panel(
-            $"A new version of Solace is available: [cyan]{Markup.Escape(current)}[/] -> [bold green]{Markup.Escape(newerTag)}[/]\n" +
+            $"A new version of Solace is available: [cyan]{Markup.Escape(current)}[/] -> [bold green]{Markup.Escape(notice.LatestTag)}[/]" +
+            noticeLine + "\n" +
             updateInstruction)
         {
             Header = new PanelHeader("[bold yellow] Update Available [/]"),
@@ -281,6 +288,6 @@ internal static class Program
         });
         AnsiConsole.WriteLine();
 
-        return newerTag;
+        return notice.LatestTag;
     }
 }

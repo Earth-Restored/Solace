@@ -1,4 +1,4 @@
-namespace Solace.Cli.Services;
+namespace Solace.Cli.Models;
 
 internal sealed record SystemdUnitStatus(
     SystemdUnitInfo Unit,
