@@ -81,7 +81,18 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
 
                     nextTime += SPAWN_INTERVAL;
 
-                    await DoSpawnCycleAsync(cancellationToken);
+                    try
+                    {
+                        await DoSpawnCycleAsync(cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception)
+                    {
+                        LogSpawnCycleError(exception);
+                    }
                 }
             }
             finally
@@ -316,6 +327,9 @@ internal sealed partial class Spawner : IHostedService, IAsyncDisposable
             LogEventBusServerRejectedEncounterSpawnEvent();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled error in tappable spawn cycle")]
+    private partial void LogSpawnCycleError(Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Event bus server rejected tappable spawn event")]
     private partial void LogEventBusServerRejectedTappableSpawnEvent();

@@ -24,16 +24,28 @@ internal static class InventoryUtils
         return rowsAffected > 0;
     }
 
-    public static async Task<IEnumerable<NonStackableItemInstanceEF>> TakeInstanceItemsAsync(EarthDbContext earthDb, ResultsEF.Builder results, Guid accountId, Guid itemId, IEnumerable<Guid> instanceIds, CancellationToken cancellationToken = default)
+    public static async Task<IEnumerable<NonStackableItemInstanceEF>?> TakeInstanceItemsAsync(EarthDbContext earthDb, ResultsEF.Builder results, Guid accountId, Guid itemId, IEnumerable<Guid> instanceIds, CancellationToken cancellationToken = default)
     {
-        if (instanceIds.TryGetNonEnumeratedCount(out var count) && count is 0)
+        var requestedIds = instanceIds as ICollection<Guid> ?? [.. instanceIds];
+        if (requestedIds.Count is 0)
         {
             return [];
         }
 
+        var uniqueIds = requestedIds.ToHashSet();
+        if (uniqueIds.Count != requestedIds.Count)
+        {
+            return null;
+        }
+
         var itemsToRemove = await earthDb.NonStackableItems
-            .Where(x => x.ProfileId == accountId && x.ItemId == itemId && instanceIds.Contains(x.InstanceId))
+            .Where(x => x.ProfileId == accountId && x.ItemId == itemId && uniqueIds.Contains(x.InstanceId))
             .ToListAsync(cancellationToken);
+
+        if (itemsToRemove.Count != uniqueIds.Count)
+        {
+            return null;
+        }
 
         earthDb.NonStackableItems.RemoveRange(itemsToRemove);
         await earthDb.SaveChangesAsync(cancellationToken);

@@ -92,14 +92,21 @@ internal static class CraftingCalculator
             throw new ArgumentException($"{nameof(remainingTime)} is negative.", nameof(remainingTime));
         }
 
-        var periods = (int)remainingTime.TotalSeconds / 10;
-        if ((int)remainingTime.TotalSeconds % 10 > 0)
+        if (remainingTime == TimeSpan.Zero)
         {
-            periods = periods + 1;
+            return new FinishPrice(0, TimeSpan.Zero);
         }
 
-        var price = periods * 5;
-        var changesAt = TimeSpan.FromMilliseconds((periods - 1) * 10000);
+        var wholeSeconds = (long)remainingTime.TotalSeconds;
+        var periods = wholeSeconds / 10;
+        if (wholeSeconds % 10 > 0)
+        {
+            periods += 1;
+        }
+
+        var priceLong = periods * 5L;
+        var price = priceLong > int.MaxValue ? int.MaxValue : (int)priceLong;
+        var changesAt = periods > 0 ? TimeSpan.FromSeconds((periods - 1) * 10.0) : TimeSpan.Zero;
         var validFor = remainingTime - changesAt;
 
         return new FinishPrice(price, validFor);

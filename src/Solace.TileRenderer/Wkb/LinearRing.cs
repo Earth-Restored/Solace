@@ -13,7 +13,7 @@ internal sealed class LinearRing
 
     public static LinearRing Load(BinaryReader reader)
     {
-        var numPoints = reader.ReadInt32();
+        var numPoints = Constants.ReadBoundedCount(reader, minBytesPerElement: 16, "LinearRing points");
         var points = new Point[numPoints];
 
         for (var i = 0; i < numPoints; i++)

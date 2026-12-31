@@ -12,8 +12,7 @@ public sealed partial class SolaceIntegrationTests
         using var client = new HttpClient(handler) { BaseAddress = _fixture.AuthServerClient.BaseAddress };
 
         using var logoutResp = await client.GetAsync("/logout", cancellationToken);
-        var isOkOrRedirect = logoutResp.StatusCode is HttpStatusCode.OK or HttpStatusCode.Found or HttpStatusCode.Redirect;
-        await Assert.That(isOkOrRedirect).IsTrue();
+        await Assert.That(logoutResp.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
 
         // Trigger PlayfabDataReloader via EventBus (exercises CatalogService.ClearCache under real SemaphoreSlim)
         var published = await _fixture.EventBus.PublishAsync("playfab", "shop_data_updated", "reload", cancellationToken);

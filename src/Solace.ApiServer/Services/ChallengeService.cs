@@ -189,59 +189,77 @@ internal sealed partial class ChallengeService : IDisposable
 
     private async Task TrackObjectiveProgressCoreAsync(EarthDbContext earthDb, Guid profileId, ObjectiveTypeEF objectiveType, IReadOnlyCollection<Guid> targetIds, int amountPerTarget, string? contextMetadata, ResultsEF.Builder results, CancellationToken cancellationToken = default)
     {
-        var now = _timeProvider.GetUtcNow();
-        var seasonUpdated = false;
-        List<Guid> unlockedJournalItems = [];
+        var ownTransaction = earthDb.Database.CurrentTransaction is null;
+        await using var transaction = ownTransaction
+            ? await earthDb.Database.BeginTransactionAsync(cancellationToken)
+            : null;
 
-        if (targetIds.Count is 0)
+        try
         {
-            var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, null, amountPerTarget, contextMetadata, results, now, cancellationToken);
+            var now = _timeProvider.GetUtcNow();
+            var seasonUpdated = false;
+            List<Guid> unlockedJournalItems = [];
 
-            seasonUpdated = updated;
-            unlockedJournalItems.AddRange(rewardUnlocks);
-        }
-        else
-        {
-            foreach (var targetId in targetIds)
+            if (targetIds.Count is 0)
             {
-                var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amountPerTarget, contextMetadata, results, now, cancellationToken);
+                var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, null, amountPerTarget, contextMetadata, results, now, cancellationToken);
 
-                if (updated)
-                {
-                    seasonUpdated = true;
-                }
-
+                seasonUpdated = updated;
                 unlockedJournalItems.AddRange(rewardUnlocks);
             }
-        }
-
-        var assignmentsUpdated = await TrackAssignmentObjectiveProgressAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget, contextMetadata, now, cancellationToken);
-
-        var oobeUpdated = await TrackOobeObjectiveProgressAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget, contextMetadata, results, now, unlockedJournalItems, cancellationToken);
-
-        if (objectiveType is ObjectiveTypeEF.JournalItemUnlocked && targetIds.Count > 0)
-        {
-            unlockedJournalItems.AddRange(targetIds);
-        }
-
-        var journalUpdated = false;
-        if (unlockedJournalItems.Count > 0)
-        {
-            journalUpdated = await ProcessJournalItemUnlocksAsync(earthDb, profileId, unlockedJournalItems, results, now, cancellationToken);
-
-            // If rewards unlocked new journal items (and we weren't already tracking JournalItemUnlocked), also update Daily/Tappable JournalItemUnlocked challenges
-            if (objectiveType is not ObjectiveTypeEF.JournalItemUnlocked
-                && await TrackAssignmentObjectiveProgressAsync(earthDb, profileId, ObjectiveTypeEF.JournalItemUnlocked, unlockedJournalItems, amountPerTarget: 1, contextMetadata: null, now, cancellationToken))
+            else
             {
-                assignmentsUpdated = true;
+                foreach (var targetId in targetIds)
+                {
+                    var (updated, rewardUnlocks) = await _seasonService.TrackSeasonObjectiveProgressAsync(earthDb, profileId, objectiveType, targetId, amountPerTarget, contextMetadata, results, now, cancellationToken);
+
+                    if (updated)
+                    {
+                        seasonUpdated = true;
+                    }
+
+                    unlockedJournalItems.AddRange(rewardUnlocks);
+                }
+            }
+
+            var assignmentsUpdated = await TrackAssignmentObjectiveProgressAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget, contextMetadata, now, cancellationToken);
+
+            var oobeUpdated = await TrackOobeObjectiveProgressAsync(earthDb, profileId, objectiveType, targetIds, amountPerTarget, contextMetadata, results, now, unlockedJournalItems, cancellationToken);
+
+            if (objectiveType is ObjectiveTypeEF.JournalItemUnlocked && targetIds.Count > 0)
+            {
+                unlockedJournalItems.AddRange(targetIds);
+            }
+
+            var journalUpdated = false;
+            if (unlockedJournalItems.Count > 0)
+            {
+                journalUpdated = await ProcessJournalItemUnlocksAsync(earthDb, profileId, unlockedJournalItems, results, now, cancellationToken);
+
+                // If rewards unlocked new journal items (and we weren't already tracking JournalItemUnlocked), also update Daily/Tappable JournalItemUnlocked challenges
+                if (objectiveType is not ObjectiveTypeEF.JournalItemUnlocked
+                    && await TrackAssignmentObjectiveProgressAsync(earthDb, profileId, ObjectiveTypeEF.JournalItemUnlocked, unlockedJournalItems, amountPerTarget: 1, contextMetadata: null, now, cancellationToken))
+                {
+                    assignmentsUpdated = true;
+                }
+            }
+
+            if (seasonUpdated || journalUpdated || assignmentsUpdated || oobeUpdated)
+            {
+                results.Challenges();
+                results.Tokens();
+                await earthDb.SaveChangesAsync(cancellationToken);
+            }
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
             }
         }
-
-        if (seasonUpdated || journalUpdated || assignmentsUpdated || oobeUpdated)
+        catch (DbUpdateConcurrencyException) when (transaction is not null)
         {
-            results.Challenges();
-            results.Tokens();
-            await earthDb.SaveChangesAsync(cancellationToken);
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
         }
     }
 

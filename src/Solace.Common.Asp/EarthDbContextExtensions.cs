@@ -38,6 +38,7 @@ public static class EarthDbContextExtensions
                 new() { Id = CryptoSecrets.PlayfabEntityTokenName, Value = GenerateSecureSecret(64) },
                 new() { Id = CryptoSecrets.PlayfabSessionTicketName, Value = GenerateSecureSecret(64) },
                 new() { Id = CryptoSecrets.GenoaAuthTokenName, Value = GenerateSecureSecret(64) },
+                new() { Id = CryptoSecrets.BedrockAuthPrivateKeyName, Value = Convert.ToBase64String(CryptoSecrets.GenerateBedrockAuthPrivateKeyBytes().AsSpan()) },
             ];
 
             var insertSql = """

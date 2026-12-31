@@ -36,7 +36,7 @@ internal sealed class WKBMultiPolygon : IWKBObject
             srid = reader.ReadUInt32();
         }
 
-        var numWKBPolygons = reader.ReadInt32();
+        var numWKBPolygons = Constants.ReadBoundedCount(reader, minBytesPerElement: 9, "MultiPolygon geometries");
         var wkbPolygons = new WKBPolygon[numWKBPolygons];
         for (var i = 0; i < numWKBPolygons; i++)
         {

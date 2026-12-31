@@ -34,15 +34,41 @@ internal static partial class StartCrafting
 
         var requestStartedOn = command.HttpContext.GetTimestamp();
 
+        const int MaxMultiplier = 64;
+
         var startRequest = await command.HttpContext.Request.Body.AsJsonAsync(AppJsonContext.Default.StartRequestCrafting, cancellationToken);
-        if (startRequest is null || startRequest.Multiplier < 1)
+        if (startRequest is null || startRequest.Multiplier is < 1 or > MaxMultiplier || startRequest.Ingredients is null or [])
         {
             return TypedResults.BadRequest();
         }
 
-        if (startRequest.Ingredients.Any(item => item is null || item.Quantity < 1 || item.ItemInstanceIds is not null && item.ItemInstanceIds.Length > 0 && item.ItemInstanceIds.Length != item.Quantity))
+        foreach (var item in startRequest.Ingredients)
         {
-            return TypedResults.BadRequest();
+            if (item is null || item.Quantity < 1)
+            {
+                return TypedResults.BadRequest();
+            }
+
+            var catalogItem = staticData.Catalog.ItemsCatalog.GetItem(item.ItemId);
+            if (catalogItem is null)
+            {
+                return TypedResults.BadRequest();
+            }
+
+            if (catalogItem.Stackable)
+            {
+                if (item.ItemInstanceIds is { Length: > 0 })
+                {
+                    return TypedResults.BadRequest();
+                }
+            }
+            else
+            {
+                if (item.ItemInstanceIds is null || item.ItemInstanceIds.Length != item.Quantity || item.ItemInstanceIds.Distinct().Count() != item.Quantity)
+                {
+                    return TypedResults.BadRequest();
+                }
+            }
         }
 
         var recipe = staticData.Catalog.RecipesCatalog.GetCraftingRecipe(startRequest.RecipeId);
@@ -55,6 +81,8 @@ internal static partial class StartCrafting
         {
             throw new UnsupportedOperationException();
         }
+
+        await using var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken);
 
         var craftingSlots = await earthDb.CraftingSlots
             .AsTracking()
@@ -104,7 +132,7 @@ internal static partial class StartCrafting
         foreach (var ingredient in recipe.Ingredients)
         {
             var ingredientItems = new List<InputItem>(providedItems.Length);
-            var requiredCount = ingredient.Count * startRequest.Multiplier;
+            var requiredCount = checked(ingredient.Count * startRequest.Multiplier);
             for (var index = 0; index < providedItems.Length; index++)
             {
                 var providedItem = providedItems[index];
@@ -176,6 +204,7 @@ internal static partial class StartCrafting
         craftingSlot.ActiveJob = new CraftingSlot.ActiveCraftingJob(startRequest.SessionId, recipe.Id, requestStartedOn, [.. inputItems.Select(inputItems1 => new CraftingSlot.InputRow([.. inputItems1]))], startRequest.Multiplier, 0, false);
 
         await earthDb.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         results
             .Crafting()

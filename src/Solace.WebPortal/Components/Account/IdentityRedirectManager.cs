@@ -8,15 +8,79 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 
     public void RedirectTo(string? uri)
     {
-        uri ??= "";
+        var safeUri = SanitizeLocalRedirectUri(uri, navigationManager.ToBaseRelativePath);
+        navigationManager.NavigateTo(safeUri);
+    }
 
-        // Prevent open redirects.
-        if (!Uri.IsWellFormedUriString(uri, UriKind.Relative))
+    internal static string SanitizeLocalRedirectUri(string? uri, Func<string, string> toBaseRelativePath)
+    {
+        if (string.IsNullOrWhiteSpace(uri))
         {
-            uri = navigationManager.ToBaseRelativePath(uri);
+            return "/";
         }
 
-        navigationManager.NavigateTo(uri);
+        if (char.IsWhiteSpace(uri[0]) || ContainsUnsafeCharacters(uri))
+        {
+            return "/";
+        }
+
+        if (uri.StartsWith("//", StringComparison.Ordinal))
+        {
+            return "/";
+        }
+
+        if (!uri.StartsWith('/') && Uri.TryCreate(uri, UriKind.Absolute, out var absoluteUri))
+        {
+            if (absoluteUri.Scheme != Uri.UriSchemeHttp && absoluteUri.Scheme != Uri.UriSchemeHttps)
+            {
+                return "/";
+            }
+
+            try
+            {
+                var baseRelative = toBaseRelativePath(uri);
+                if (string.IsNullOrEmpty(baseRelative)
+                    || baseRelative.StartsWith("//", StringComparison.Ordinal)
+                    || ContainsUnsafeCharacters(baseRelative))
+                {
+                    return "/";
+                }
+
+                return baseRelative;
+            }
+            catch (ArgumentException)
+            {
+                return "/";
+            }
+        }
+
+        if (!Uri.IsWellFormedUriString(uri, UriKind.Relative))
+        {
+            return "/";
+        }
+
+        // Reject scheme-like prefixes before the first path/query/fragment separator (e.g. "javascript:...")
+        var firstDelimiter = uri.IndexOfAny(['/', '?', '#']);
+        var colonIndex = uri.IndexOf(':', StringComparison.Ordinal);
+        if (colonIndex >= 0 && (firstDelimiter < 0 || colonIndex < firstDelimiter))
+        {
+            return "/";
+        }
+
+        return uri;
+    }
+
+    private static bool ContainsUnsafeCharacters(string value)
+    {
+        foreach (var @char in value)
+        {
+            if (@char is '\\' || char.IsControl(@char))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)
@@ -28,5 +92,6 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 
     private string CurrentPath => navigationManager.ToAbsoluteUri(navigationManager.Uri).GetLeftPart(UriPartial.Path);
 
-    public void RedirectToCurrentPage() => RedirectTo(CurrentPath);
+    public void RedirectToCurrentPage()
+        => RedirectTo(CurrentPath);
 }

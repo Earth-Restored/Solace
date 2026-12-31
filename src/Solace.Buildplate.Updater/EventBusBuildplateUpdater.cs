@@ -13,14 +13,17 @@ internal sealed partial class EventBusBuildplateUpdater : IHostedService, IAsync
 
     private readonly BuildplateUpdater _updater;
 
+    private readonly IHostApplicationLifetime _lifetime;
+
     private readonly ILogger<EventBusBuildplateUpdater> _logger;
 
     private RequestHandler? _handler;
 
-    public EventBusBuildplateUpdater(EventBusClient eventBus, BuildplateUpdater updater, ILogger<EventBusBuildplateUpdater> logger)
+    public EventBusBuildplateUpdater(EventBusClient eventBus, BuildplateUpdater updater, IHostApplicationLifetime lifetime, ILogger<EventBusBuildplateUpdater> logger)
     {
         _eventBus = eventBus;
         _updater = updater;
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -79,10 +82,8 @@ internal sealed partial class EventBusBuildplateUpdater : IHostedService, IAsync
         }, async exception =>
         {
             LogEventBusSubscriberError(exception);
-            Console.Error.WriteLine(exception);
-            Console.Error.Flush();
             await DisposeAsync();
-            Environment.Exit(1);
+            _lifetime.StopApplication();
         });
 
         LogStarted();

@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using BitcoderCZ.Utils;
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Solace.BuildplateImporter;
 using Solace.Db.Earth;
@@ -19,6 +20,7 @@ namespace Solace.WebPortal.Features.Buildplates;
 [Handler]
 [MapGet("{buildplateId}/preview")]
 [MapGroup<BuildplatesGroup>]
+[Authorize]
 public sealed partial class GetPreview(
     ApplicationDbContext appDb,
     EarthDbContext earthDb,
@@ -53,17 +55,50 @@ public sealed partial class GetPreview(
         }
 
         var httpUser = httpContextAccessor.HttpContext?.User;
-        if (httpUser is null)
+        if (httpUser is null || httpUser.Identity?.IsAuthenticated != true)
         {
             yield break;
-            // return TypedResults.Unauthorized();
         }
 
-        if (!httpUser.HasPermission(Permissions.CreateProfile) && !httpUser.HasPermission(Permissions.ViewBuildplates) && !httpUser.HasPermission(Permissions.ViewPlayers) && !httpUser.HasPermission(Permissions.ViewStore))
+        bool canForceRefresh;
+        if (query.Type is BuildplatePreviewType.Template or BuildplatePreviewType.Adventure)
         {
-            yield break;
-            // return TypedResults.Forbid();
+            if (!httpUser.HasPermission(Permissions.ViewBuildplates) && !httpUser.HasPermission(Permissions.ViewStore))
+            {
+                yield break;
+            }
+
+            canForceRefresh = httpUser.HasPermission(Permissions.ManageBuildplates);
         }
+        else
+        {
+            if (query.PlayerId is null)
+            {
+                yield break;
+            }
+
+            if (!httpUser.HasPermission(Permissions.ViewPlayers))
+            {
+                if (!httpUser.HasPermission(Permissions.CreateProfile))
+                {
+                    yield break;
+                }
+
+                var profile = await earthDb.Profiles
+                    .AsNoTracking()
+                    .Select(profile => new { profile.Id, profile.WebPortalAccountId })
+                    .FirstOrDefaultAsync(profile => profile.Id == query.PlayerId.Value, cancellationToken);
+
+                if (profile is null || profile.WebPortalAccountId != httpUser.GetIdLong())
+                {
+                    yield break;
+                }
+            }
+
+            canForceRefresh = httpUser.HasPermission(Permissions.ManageBuildplates) || httpUser.HasPermission(Permissions.ManagePlayers);
+        }
+
+        var forceRefresh = query.ForceRefresh && canForceRefresh;
 
         var httpContext = httpContextAccessor.HttpContext;
         if (httpContext is not null)
@@ -90,7 +125,7 @@ public sealed partial class GetPreview(
                         .AsNoTracking()
                         .FirstOrDefaultAsync(preview => preview.PlayerId == Guid.Empty && preview.BuildplateId == query.BuildplateId, cancellationToken: cancellationToken);
 
-                    if (dbBuildplatePreview is null || query.ForceRefresh)
+                    if (dbBuildplatePreview is null || forceRefresh)
                     {
                         if (dbBuildplatePreview is not null)
                         {
@@ -131,7 +166,7 @@ public sealed partial class GetPreview(
                         .AsNoTracking()
                         .FirstOrDefaultAsync(preview => preview.PlayerId == query.PlayerId && preview.BuildplateId == query.BuildplateId, cancellationToken: cancellationToken);
 
-                    if (dbBuildplatePreview is null || query.ForceRefresh)
+                    if (dbBuildplatePreview is null || forceRefresh)
                     {
                         if (dbBuildplatePreview is not null)
                         {

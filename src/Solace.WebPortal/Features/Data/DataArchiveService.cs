@@ -22,7 +22,30 @@ public sealed partial class DataArchiveService(
     ILogger<DataArchiveService> logger)
 {
     private const string FormatVersion = "1";
+    private const long DefaultMaxExtractedBytes = 4L * 1024 * 1024 * 1024;
+    private const int DefaultMaxEntryCount = 100_000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private static readonly HashSet<string> ExcludedTables = [with(StringComparer.OrdinalIgnoreCase), "DataProtectionKeys"];
+    private static readonly HashSet<string> AllowedPgRestoreEntryTypes =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+        "ENCODING",
+        "STDSTRINGS",
+        "SEARCHPATH",
+        "DATABASE",
+        "SCHEMA",
+        "TABLE",
+        "TABLE DATA",
+        "SEQUENCE",
+        "SEQUENCE OWNED BY",
+        "SEQUENCE SET",
+        "DEFAULT",
+        "CONSTRAINT",
+        "FK CONSTRAINT",
+        "INDEX",
+        "COMMENT",
+        "TYPE",
+    ];
 
     public async Task<Stream> ExportAsync(CancellationToken cancellationToken)
     {
@@ -44,7 +67,20 @@ public sealed partial class DataArchiveService(
 
             foreach (var (key, database) in databases)
             {
-                await RunPostgresToolAsync("pg_dump", database.Context.Database.GetConnectionString()!, ["--format=custom", "--file", Path.Combine(temporaryDirectory.FullName, $"{key.ToLowerInvariant()}.dump")], cancellationToken);
+                var dumpArguments = new List<string>
+                {
+                    "--format=custom",
+                    "--no-owner",
+                    "--no-privileges",
+                    "--file",
+                    Path.Combine(temporaryDirectory.FullName, $"{key.ToLowerInvariant()}.dump"),
+                };
+                if (string.Equals(key, "Earth", StringComparison.Ordinal))
+                {
+                    dumpArguments.Add("--exclude-table-data=public.\"DataProtectionKeys\"");
+                }
+
+                await RunPostgresToolAsync("pg_dump", database.Context.Database.GetConnectionString()!, dumpArguments, cancellationToken);
             }
 
             var manifest = new DataArchiveManifest(
@@ -54,35 +90,44 @@ public sealed partial class DataArchiveService(
                 [.. objectIds.Select(id => id.ToString("D"))],
                 databases.ToDictionary(pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal));
 
-            var archive = new MemoryStream();
-            using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
+            var exportFilePath = Path.Combine(Path.GetTempPath(), $"solace-export-{Guid.NewGuid():N}.zip");
+            var archive = new FileStream(exportFilePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, bufferSize: 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+            try
             {
-                var manifestEntry = zip.CreateEntry("manifest.json", CompressionLevel.Fastest);
-                await using (var manifestStream = manifestEntry.Open())
+                using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                    await JsonSerializer.SerializeAsync(manifestStream, manifest, JsonOptions, cancellationToken);
+                    var manifestEntry = zip.CreateEntry("manifest.json", CompressionLevel.Fastest);
+                    await using (var manifestStream = manifestEntry.Open())
+                    {
+                        await JsonSerializer.SerializeAsync(manifestStream, manifest, JsonOptions, cancellationToken);
+                    }
+
+                    foreach (var key in databases.Keys)
+                    {
+                        var entry = zip.CreateEntry($"{key.ToLowerInvariant()}.dump", CompressionLevel.Fastest);
+                        await using var destination = entry.Open();
+                        await using var source = File.OpenRead(Path.Combine(temporaryDirectory.FullName, $"{key.ToLowerInvariant()}.dump"));
+                        await source.CopyToAsync(destination, cancellationToken);
+                    }
+
+                    foreach (var objectId in objectIds)
+                    {
+                        await using var source = await objectStore.GetStreamAsync(objectId, cancellationToken)
+                            ?? throw new InvalidOperationException($"Object store object '{objectId}' disappeared during export.");
+                        var entry = zip.CreateEntry($"objects/{objectId:D}", CompressionLevel.Fastest);
+                        await using var destination = entry.Open();
+                        await source.CopyToAsync(destination, cancellationToken);
+                    }
                 }
 
-                foreach (var key in databases.Keys)
-                {
-                    var entry = zip.CreateEntry($"{key.ToLowerInvariant()}.dump", CompressionLevel.Fastest);
-                    await using var destination = entry.Open();
-                    await using var source = File.OpenRead(Path.Combine(temporaryDirectory.FullName, $"{key.ToLowerInvariant()}.dump"));
-                    await source.CopyToAsync(destination, cancellationToken);
-                }
-
-                foreach (var objectId in objectIds)
-                {
-                    await using var source = await objectStore.GetStreamAsync(objectId, cancellationToken)
-                        ?? throw new InvalidOperationException($"Object store object '{objectId}' disappeared during export.");
-                    var entry = zip.CreateEntry($"objects/{objectId:D}", CompressionLevel.Fastest);
-                    await using var destination = entry.Open();
-                    await source.CopyToAsync(destination, cancellationToken);
-                }
+                archive.Position = 0;
+                return archive;
             }
-
-            archive.Position = 0;
-            return archive;
+            catch
+            {
+                await archive.DisposeAsync();
+                throw;
+            }
         }
         finally
         {
@@ -103,7 +148,7 @@ public sealed partial class DataArchiveService(
                 await archiveStream.CopyToAsync(archiveFile, cancellationToken);
             }
 
-            ZipFile.ExtractToDirectory(archivePath, temporaryDirectory.FullName);
+            await ExtractArchiveSafelyAsync(archivePath, temporaryDirectory.FullName, DefaultMaxExtractedBytes, DefaultMaxEntryCount, cancellationToken);
             var manifest = await ReadManifestAsync(Path.Combine(temporaryDirectory.FullName, "manifest.json"), cancellationToken);
             ValidateManifest(manifest, temporaryDirectory.FullName);
 
@@ -116,10 +161,14 @@ public sealed partial class DataArchiveService(
 
             foreach (var (key, live, createStaging) in contexts)
             {
+                var dumpPath = Path.Combine(temporaryDirectory.FullName, $"{key.ToLowerInvariant()}.dump");
+                var tocOutput = await RunPostgresToolAndCaptureAsync("pg_restore", ["--list", dumpPath], cancellationToken);
+                ValidatePgRestoreToc(tocOutput);
+
                 var stagingName = $"solace_import_{Guid.NewGuid():N}";
                 stagingDatabases.Add(stagingName);
                 var stagingConnection = await CreateStagingDatabaseAsync(live.Database.GetDbConnection().ConnectionString, stagingName, cancellationToken);
-                await RunPostgresToolAsync("pg_restore", stagingConnection, ["--exit-on-error", Path.Combine(temporaryDirectory.FullName, $"{key.ToLowerInvariant()}.dump")], cancellationToken);
+                await RunPostgresToolAsync("pg_restore", stagingConnection, ["--exit-on-error", "--no-owner", "--no-privileges", dumpPath], cancellationToken);
 
                 await using var staging = createStaging(stagingConnection);
                 await staging.Database.MigrateAsync(cancellationToken);
@@ -215,6 +264,11 @@ public sealed partial class DataArchiveService(
         var tables = await GetTablesAsync(sourceConnection, cancellationToken);
         foreach (var table in tables)
         {
+            if (ExcludedTables.Contains(table))
+            {
+                continue;
+            }
+
             var columns = await GetColumnsAsync(sourceConnection, table, cancellationToken);
             if (columns.Count is 0)
             {
@@ -385,6 +439,164 @@ public sealed partial class DataArchiveService(
         }
 
         return primaryKeys;
+    }
+
+    internal static async Task ExtractArchiveSafelyAsync(string archivePath, string destinationDirectory, long maxTotalBytes, int maxEntryCount, CancellationToken cancellationToken)
+    {
+        var fullDestination = Path.GetFullPath(destinationDirectory);
+        var fullDestinationWithSep = fullDestination.EndsWith(Path.DirectorySeparatorChar)
+            ? fullDestination
+            : fullDestination + Path.DirectorySeparatorChar;
+
+        long totalBytes = 0;
+        var entryCount = 0;
+        var buffer = new byte[81920];
+
+        using var zip = ZipFile.OpenRead(archivePath);
+        foreach (var entry in zip.Entries)
+        {
+            entryCount++;
+            if (entryCount > maxEntryCount)
+            {
+                throw new InvalidDataException("Archive exceeds the maximum allowed entry count.");
+            }
+
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                continue;
+            }
+
+            var normalizedName = entry.FullName.Replace('\\', '/');
+            if (!IsAllowedArchiveEntryPath(normalizedName))
+            {
+                throw new InvalidDataException($"Archive contains an unexpected entry '{entry.FullName}'.");
+            }
+
+            var targetPath = Path.GetFullPath(Path.Combine(fullDestination, normalizedName));
+            if (!targetPath.StartsWith(fullDestinationWithSep, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Archive entry '{entry.FullName}' resolves outside the target directory.");
+            }
+
+            var parentDirectory = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(parentDirectory))
+            {
+                Directory.CreateDirectory(parentDirectory);
+            }
+
+            await using var entryStream = entry.Open();
+            await using var outputStream = File.Create(targetPath);
+            int bytesRead;
+            while ((bytesRead = await entryStream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                totalBytes += bytesRead;
+                if (totalBytes > maxTotalBytes)
+                {
+                    throw new InvalidDataException("Archive exceeds the maximum allowed uncompressed size.");
+                }
+
+                await outputStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+            }
+        }
+    }
+
+    internal static bool IsAllowedArchiveEntryPath(string normalizedPath)
+    {
+        if (normalizedPath is "manifest.json" or "earth.dump" or "playfab.dump" or "webportal.dump")
+        {
+            return true;
+        }
+
+        if (normalizedPath.StartsWith("objects/", StringComparison.Ordinal))
+        {
+            var objectIdPart = normalizedPath["objects/".Length..];
+            return !objectIdPart.Contains('/') && Guid.TryParse(objectIdPart, out _);
+        }
+
+        return false;
+    }
+
+    internal static void ValidatePgRestoreToc(string tocOutput)
+    {
+        foreach (var rawLine in tocOutput.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.Length is 0 || line.StartsWith(';'))
+            {
+                continue;
+            }
+
+            // Format: "<archiveId>; <classOid> <objOid> <ENTRY TYPE> <schema> <name> ..."
+            var semicolonIndex = line.IndexOf(';');
+            if (semicolonIndex < 0)
+            {
+                continue;
+            }
+
+            var rest = line[(semicolonIndex + 1)..].TrimStart();
+            var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 3)
+            {
+                continue;
+            }
+
+            var matched = false;
+            var candidateThree = parts.Length >= 5 ? $"{parts[2]} {parts[3]} {parts[4]}" : null;
+            var candidateTwo = parts.Length >= 4 ? $"{parts[2]} {parts[3]}" : null;
+            var candidateOne = parts[2];
+
+            if ((candidateThree is not null && AllowedPgRestoreEntryTypes.Contains(candidateThree))
+                || (candidateTwo is not null && AllowedPgRestoreEntryTypes.Contains(candidateTwo))
+                || AllowedPgRestoreEntryTypes.Contains(candidateOne))
+            {
+                matched = true;
+            }
+
+            if (!matched)
+            {
+                throw new InvalidDataException($"Database dump contains disallowed pg_restore object type: '{line}'.");
+            }
+        }
+    }
+
+    private async Task<string> RunPostgresToolAndCaptureAsync(string tool, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var toolPath = tool switch
+        {
+            "pg_dump" => configuration["Postgres:PgDumpPath"],
+            "pg_restore" => configuration["Postgres:PgRestorePath"],
+            _ => null,
+        };
+
+        var executable = string.IsNullOrWhiteSpace(toolPath) ? tool : toolPath;
+        var startInfo = new ProcessStartInfo(executable, arguments)
+        {
+            FileName = executable,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        var libraryPath = configuration["Postgres:LibraryPath"];
+        if (!string.IsNullOrWhiteSpace(libraryPath))
+        {
+            startInfo.Environment["LD_LIBRARY_PATH"] = libraryPath;
+        }
+
+        var preload = configuration["Postgres:LdPreload"];
+        if (!string.IsNullOrWhiteSpace(preload))
+        {
+            startInfo.Environment["LD_PRELOAD"] = preload;
+        }
+
+        var output = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken);
+        if (output.ExitStatus.ExitCode is not 0)
+        {
+            throw new InvalidDataException($"{tool} failed: {output.StandardError}");
+        }
+
+        return output.StandardOutput;
     }
 
     private static string QuoteIdentifier(string identifier)

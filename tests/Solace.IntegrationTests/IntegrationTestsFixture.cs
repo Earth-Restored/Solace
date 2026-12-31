@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Solace.Db.Earth;
 using Solace.EventBus.Client;
+using Solace.WebPortal.Common;
 using Solace.WebPortal.Common.Features.Roles;
 using Solace.WebPortal.Data;
 using TUnit.Core.Interfaces;
@@ -50,6 +51,7 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
 
         AuthServerClient = App.CreateHttpClient("auth-server", "http");
         WebPortalClient = App.CreateHttpClient("web-portal", "http");
+        WebPortalClient.DefaultRequestHeaders.Add(CsrfConstants.HeaderName, CsrfConstants.HeaderValue);
         ApiClient = App.CreateHttpClient("api-server", "http");
         LocatorClient = App.CreateHttpClient("locator", "http");
         CdnClient = App.CreateHttpClient("cdn", "http");
@@ -117,8 +119,7 @@ public sealed class IntegrationTestsFixture : IAsyncInitializer, IAsyncDisposabl
 
         await using var earthDb = EarthDbContext.CreateFromConnection(earthConnectionString);
 
-        var profile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), null);
-        profile.Username = ProfileUsername;
+        var profile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), null, ProfileUsername);
         profile.TutorialCompleted = true;
         profile.Tokens.Clear();
         await earthDb.SaveChangesAsync();

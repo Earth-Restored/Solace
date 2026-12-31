@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using BitcoderCZ.IO;
 using Cyotek.Data.Nbt;
@@ -322,16 +323,41 @@ internal sealed partial class SetupService : IDisposable
 
         LogModFoundVersion(name, latestVersion.VersionNumber);
 
-        var destinationFile = _modsDirectory / new RelativeFile(primaryFile.FileName);
+        var safeFileName = Path.GetFileName(primaryFile.FileName);
+        if (string.IsNullOrWhiteSpace(safeFileName)
+            || !string.Equals(safeFileName, primaryFile.FileName, StringComparison.Ordinal)
+            || !safeFileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Invalid mod filename '{primaryFile.FileName}' returned by Modrinth for '{name}'.");
+        }
 
-        await DownloadFileAsync(primaryFile.Url, destinationFile, cancellationToken);
+        if (!Uri.TryCreate(primaryFile.Url, UriKind.Absolute, out var downloadUri)
+            || !string.Equals(downloadUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(downloadUri.Host, "cdn.modrinth.com", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Unexpected mod download URL '{primaryFile.Url}' for '{name}'.");
+        }
+
+        string? expectedSha512 = null;
+        if (primaryFile.Hashes is not null && primaryFile.Hashes.TryGetValue("sha512", out var sha512Value) && !string.IsNullOrWhiteSpace(sha512Value))
+        {
+            expectedSha512 = sha512Value;
+        }
+        else
+        {
+            throw new InvalidOperationException($"Modrinth response for '{name}' did not include a sha512 hash.");
+        }
+
+        var destinationFile = _modsDirectory / new RelativeFile(safeFileName);
+
+        await DownloadFileAsync(primaryFile.Url, destinationFile, cancellationToken, expectedSha512);
 
         LogModDownloadDone(name, destinationFile.Value);
 
         return true;
     }
 
-    private async Task DownloadFileAsync(string requestUri, AbsoluteFile destinationFile, CancellationToken cancellationToken)
+    private async Task DownloadFileAsync(string requestUri, AbsoluteFile destinationFile, CancellationToken cancellationToken, string? expectedSha512 = null)
     {
         const int BufferSize = 1024 * 8; // 8 kb
 
@@ -340,9 +366,10 @@ internal sealed partial class SetupService : IDisposable
         response.EnsureSuccessStatusCode();
 
         var totalBytes = response.Content.Headers.ContentLength;
+        var tempPath = $"{destinationFile.Value}.{Guid.NewGuid():N}.tmp";
 
         using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var fileStream = new FileStream(destinationFile.Value, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: BufferSize, useAsync: true);
+        using var hasher = expectedSha512 is not null ? IncrementalHash.CreateHash(HashAlgorithmName.SHA512) : null;
 
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         long totalBytesRead = 0;
@@ -351,27 +378,59 @@ internal sealed partial class SetupService : IDisposable
 
         try
         {
-            while ((bytesRead = await contentStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
+            await using (var fileStream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: BufferSize, useAsync: true))
             {
-                await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-                totalBytesRead += bytesRead;
-
-                if (totalBytes.HasValue && totalBytes.Value > 0)
+                while ((bytesRead = await contentStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
                 {
-                    var currentPercentage = (int)((double)totalBytesRead / totalBytes.Value * 10); // update every 10 percent
+                    await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                    hasher?.AppendData(buffer, 0, bytesRead);
+                    totalBytesRead += bytesRead;
 
-                    if (currentPercentage != lastLoggedPercentage)
+                    if (totalBytes.HasValue && totalBytes.Value > 0)
                     {
-                        LogDownloadProgressWithTotal(totalBytesRead, totalBytes.Value, currentPercentage * 10);
+                        var currentPercentage = (int)((double)totalBytesRead / totalBytes.Value * 10); // update every 10 percent
 
-                        lastLoggedPercentage = currentPercentage;
+                        if (currentPercentage != lastLoggedPercentage)
+                        {
+                            LogDownloadProgressWithTotal(totalBytesRead, totalBytes.Value, currentPercentage * 10);
+
+                            lastLoggedPercentage = currentPercentage;
+                        }
+                    }
+                    else
+                    {
+                        LogDownloadProgressWithoutTotal(totalBytesRead);
                     }
                 }
-                else
+            }
+
+            if (hasher is not null && expectedSha512 is not null)
+            {
+                var actualSha512 = Convert.ToHexStringLower(hasher.GetHashAndReset());
+                if (!CryptographicOperations.FixedTimeEquals(
+                        System.Text.Encoding.ASCII.GetBytes(actualSha512),
+                        System.Text.Encoding.ASCII.GetBytes(expectedSha512.Trim().ToLowerInvariant())))
                 {
-                    LogDownloadProgressWithoutTotal(totalBytesRead);
+                    throw new InvalidOperationException($"SHA-512 hash mismatch for downloaded file '{destinationFile.Value}'.");
                 }
             }
+
+            System.IO.File.Move(tempPath, destinationFile.Value, overwrite: true);
+        }
+        catch
+        {
+            if (System.IO.File.Exists(tempPath))
+            {
+                try
+                {
+                    System.IO.File.Delete(tempPath);
+                }
+                catch
+                {
+                }
+            }
+
+            throw;
         }
         finally
         {
@@ -400,6 +459,8 @@ internal sealed partial class SetupService : IDisposable
         public required string FileName { get; init; }
 
         public required bool Primary { get; init; }
+
+        public Dictionary<string, string>? Hashes { get; init; }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Found fabric server: {Path} (Fabric Loader {LoaderVersion})")]

@@ -40,8 +40,8 @@ internal static partial class Program
 {
     internal static AbsoluteDirectory StaticDataPath = new RelativeDirectory("staticdata").ToAbsolute();
 
-    public static readonly Version MinimumFountainBridgeVersion = new(0, 7, 0);
-    public static readonly Version MinimumBuildplateConnectorPluginVersion = new(1, 2, 0);
+    public static readonly Version MinimumFountainBridgeVersion = new(0, 8, 0);
+    public static readonly Version MinimumBuildplateConnectorPluginVersion = new(1, 2, 2);
 
     private static async Task<int> Main(string[] args)
     {
@@ -232,11 +232,16 @@ internal static partial class Program
             fabricJavaOptions,
             bridgeJavaOptions);
 
+        starter.RequireBedrockChainAuth = builder.Configuration.GetValue<bool>("RequireBedrockChainAuth", true);
+        starter.BedrockAuthPublicKey = builder.Configuration["BedrockAuthPublicKey"];
+        starter.MaxPlayers = Math.Max(1, builder.Configuration.GetValue("MaxPlayers", 100));
+
         startupDeps.EventBus = eventBusClient;
         startupDeps.Starter = starter;
 
         // init stuff that needs async initialization
         var instanceManager = app.Services.GetRequiredService<InstanceManager>();
+        instanceManager.MaxActiveInstances = Math.Max(1, builder.Configuration.GetValue("MaxActiveInstances", 64));
         await instanceManager.InitializeAsync(eventBusClient);
 
         LogStarted(programLogger, publicEndPoint, baseInstancePublicPort);

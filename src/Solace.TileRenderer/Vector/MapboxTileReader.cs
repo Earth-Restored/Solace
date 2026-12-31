@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Google.Protobuf.Collections;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
@@ -202,8 +201,17 @@ internal sealed class MapboxTileReader
 
     private CoordinateSequence[] ReadCoordinateSequences(TileGeometryTransform tgs, RepeatedField<uint> geometry, ref int currentIndex, ref int currentX, ref int currentY, int buffer = 0, bool forPoint = false)
     {
+        if (currentIndex >= geometry.Count)
+        {
+            return [];
+        }
+
         var (command, count) = ParseCommandInteger(geometry[currentIndex]);
-        Debug.Assert(command is MapboxCommandType.MoveTo);
+        if (command is not MapboxCommandType.MoveTo || count < 1)
+        {
+            throw new InvalidDataException($"Expected MoveTo command with positive count, got {command} ({count}).");
+        }
+
         if (count > 1)
         {
             currentIndex++;
@@ -215,17 +223,31 @@ internal sealed class MapboxTileReader
         while (currentIndex < geometry.Count)
         {
             (command, count) = ParseCommandInteger(geometry[currentIndex++]);
-            Debug.Assert(command is MapboxCommandType.MoveTo);
-            Debug.Assert(count is 1);
+            if (command is not MapboxCommandType.MoveTo || count is not 1)
+            {
+                throw new InvalidDataException($"Expected MoveTo(1) command, got {command}({count}).");
+            }
+
+            if (geometry.Count - currentIndex < 2)
+            {
+                throw new InvalidDataException("Unexpected end of MVT geometry while reading MoveTo coordinates.");
+            }
 
             // Read the current position
             currentPosition = ParseOffset(currentPosition, geometry, ref currentIndex);
 
             if (!forPoint)
             {
-                // Read the next command (should be LineTo)
-                (command, count) = ParseCommandInteger(geometry[currentIndex++]);
-                if (command != MapboxCommandType.LineTo)
+                if (currentIndex < geometry.Count)
+                {
+                    // Read the next command (should be LineTo)
+                    (command, count) = ParseCommandInteger(geometry[currentIndex++]);
+                    if (command is not MapboxCommandType.LineTo)
+                    {
+                        count = 0;
+                    }
+                }
+                else
                 {
                     count = 0;
                 }
@@ -235,8 +257,13 @@ internal sealed class MapboxTileReader
                 count = 0;
             }
 
+            if (count < 0 || (long)count * 2 > geometry.Count - currentIndex)
+            {
+                throw new InvalidDataException($"MVT LineTo count {count} exceeds remaining geometry integers ({geometry.Count - currentIndex}).");
+            }
+
             // Create sequence, add starting point
-            var sequence = _factory.CoordinateSequenceFactory.Create(1 + count + buffer, 2);
+            var sequence = _factory.CoordinateSequenceFactory.Create(checked(1 + count + buffer), 2);
             var sequenceIndex = 0;
             TransformOffsetAndAddToSequence(tgs, currentPosition, sequence, sequenceIndex++);
 
@@ -253,7 +280,11 @@ internal sealed class MapboxTileReader
                 (command, _) = ParseCommandInteger(geometry[currentIndex]);
                 if (command is MapboxCommandType.ClosePath)
                 {
-                    Debug.Assert(buffer > 0);
+                    if (buffer <= 0)
+                    {
+                        throw new InvalidDataException("Unexpected ClosePath command in non-polygon MVT geometry.");
+                    }
+
                     sequence.SetOrdinate(sequenceIndex, Ordinate.X, sequence.GetOrdinate(0, Ordinate.X));
                     sequence.SetOrdinate(sequenceIndex, Ordinate.Y, sequence.GetOrdinate(0, Ordinate.Y));
 
@@ -262,7 +293,10 @@ internal sealed class MapboxTileReader
                 }
             }
 
-            Debug.Assert(sequenceIndex == sequence.Count);
+            if (sequenceIndex != sequence.Count)
+            {
+                throw new InvalidDataException($"Incomplete MVT coordinate sequence: expected {sequence.Count} coordinates, read {sequenceIndex}.");
+            }
 
             sequences.Add(sequence);
         }
@@ -277,6 +311,11 @@ internal sealed class MapboxTileReader
     private CoordinateSequence[] ReadSinglePointSequences(TileGeometryTransform tgs, RepeatedField<uint> geometry,
         int numSequences, ref int currentIndex, ref int currentX, ref int currentY)
     {
+        if (numSequences < 0 || (long)numSequences * 2 > geometry.Count - currentIndex)
+        {
+            throw new InvalidDataException($"MVT MoveTo count {numSequences} exceeds remaining geometry integers ({geometry.Count - currentIndex}).");
+        }
+
         var res = new CoordinateSequence[numSequences];
         var currentPosition = (currentX, currentY);
         for (var i = 0; i < numSequences; i++)
@@ -313,10 +352,22 @@ internal sealed class MapboxTileReader
     {
         var att = new AttributesTable(StringComparer.Ordinal);
 
+        if (mbTileFeature.Tags.Count % 2 != 0)
+        {
+            throw new InvalidDataException($"MVT feature has odd tag count ({mbTileFeature.Tags.Count}).");
+        }
+
         for (var i = 0; i < mbTileFeature.Tags.Count; i += 2)
         {
-            var key = keys[(int)mbTileFeature.Tags[i]];
-            var value = values[(int)mbTileFeature.Tags[i + 1]];
+            var keyIndex = mbTileFeature.Tags[i];
+            var valueIndex = mbTileFeature.Tags[i + 1];
+            if (keyIndex >= (uint)keys.Count || valueIndex >= (uint)values.Count)
+            {
+                throw new InvalidDataException($"MVT feature tag index out of bounds (key={keyIndex}/{keys.Count}, value={valueIndex}/{values.Count}).");
+            }
+
+            var key = keys[(int)keyIndex];
+            var value = values[(int)valueIndex];
 
             if (value.HasBoolValue)
             {

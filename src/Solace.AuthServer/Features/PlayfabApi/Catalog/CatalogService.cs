@@ -98,7 +98,7 @@ public sealed class CatalogService : IDisposable
             .OData(settings =>
             {
                 settings.EnableCaseInsensitive = true;
-                settings.ValidationSettings.MaxNodeCount = 10000;
+                settings.ValidationSettings.MaxNodeCount = 256;
             }, _edmModel);
     }
 

@@ -61,7 +61,7 @@ internal static class CaddyConfigGenerator
         return builder.ToString();
     }
 
-    public static string GenerateSolaceComposeOverride(List<EndpointConfig> endpoints, HttpsMode httpsMode, bool useSubdomains, int baseBuildplatePort, int buildplatePortCount)
+    public static string GenerateSolaceComposeOverride(List<EndpointConfig> endpoints, HttpsMode httpsMode, bool useSubdomains, int baseBuildplatePort)
     {
         var caddyPorts = new List<string>();
         if (useSubdomains)
@@ -74,7 +74,7 @@ internal static class CaddyConfigGenerator
         }
         else
         {
-            foreach (var endpoint in endpoints.Where(e => !string.Equals(e.Name, "buildplate-launcher", StringComparison.Ordinal)))
+            foreach (var endpoint in endpoints.Where(endpoint => !string.Equals(endpoint.Name, "buildplate-launcher", StringComparison.Ordinal)))
             {
                 var mapping = string.Create(CultureInfo.InvariantCulture, $"{endpoint.Port}:{endpoint.Port}");
                 if (!caddyPorts.Contains(mapping, StringComparer.Ordinal))
@@ -96,16 +96,8 @@ internal static class CaddyConfigGenerator
         }
 
         sb.AppendLine("  buildplate-launcher:");
-        if (buildplatePortCount > 0)
-        {
-            var endPort = baseBuildplatePort + buildplatePortCount - 1;
-            var udpMapping = buildplatePortCount is 1
-                ? string.Create(CultureInfo.InvariantCulture, $"{baseBuildplatePort}:{baseBuildplatePort}/udp")
-                : string.Create(CultureInfo.InvariantCulture, $"{baseBuildplatePort}-{endPort}:{baseBuildplatePort}-{endPort}/udp");
-
-            sb.AppendLine("    ports:");
-            sb.AppendLine($"      - \"{udpMapping}\"");
-        }
+        sb.AppendLine("    ports:");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"      - \"{baseBuildplatePort}:{baseBuildplatePort}/udp\"");
 
         sb.AppendLine("    environment:");
         sb.AppendLine(CultureInfo.InvariantCulture, $"      BaseInstancePublicPort: \"{baseBuildplatePort}\"");

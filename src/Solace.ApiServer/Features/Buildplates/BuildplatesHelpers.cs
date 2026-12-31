@@ -107,7 +107,11 @@ internal static class BuildplatesHelpers
         Guid profileId,
         Guid encounterId,
         string tileIdStr,
+        DateTimeOffset requestTime,
+        float? playerLatitude,
+        float? playerLongitude,
         TappablesManager tappablesManager,
+        StaticData.StaticDataProvider staticData,
         CancellationToken cancellationToken)
     {
         if (!TappablesManager.TryParseTileId(tileIdStr, out var tileId))
@@ -119,6 +123,30 @@ internal static class BuildplatesHelpers
         if (encounter is null)
         {
             return TypedResults.NotFound();
+        }
+
+        var extraRadiusMeters = 0;
+        if (playerLatitude.HasValue && playerLongitude.HasValue)
+        {
+            var boosts = await earthDb.Boosts
+                .AsNoTracking()
+                .FirstOrDefaultAsync(boosts => boosts.Id == profileId, cancellationToken);
+
+            if (boosts is not null)
+            {
+                foreach (var effect in Common.Utils.BoostUtils.GetActiveEffects(boosts, requestTime, staticData.Catalog))
+                {
+                    if (effect.Type is StaticData.Catalog.ItemsCatalogR.Item.BoostEffectType.TAPPABLE_RADIUS)
+                    {
+                        extraRadiusMeters += effect.Value;
+                    }
+                }
+            }
+        }
+
+        if (!TappablesManager.IsEncounterValidFor(encounter, requestTime, playerLatitude, playerLongitude, extraRadiusMeters))
+        {
+            return TypedResults.BadRequest();
         }
 
         var encounterBuildplate = await earthDb.EncounterBuildplates

@@ -463,7 +463,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(tagARecord).IsNotNull();
         var lastActivated = DateTimeOffset.Parse(GetStringProperty(tagARecord!, "lastActivated", "LastActivated")!, CultureInfo.InvariantCulture);
         var nextActivation = DateTimeOffset.Parse(GetStringProperty(tagARecord!, "nextActivation", "NextActivation")!, CultureInfo.InvariantCulture);
-        await Assert.That(nextActivation - lastActivated).IsEqualTo(TimeSpan.FromHours(18));
+        await Assert.That(nextActivation - lastActivated).IsEqualTo(TimeSpan.FromHours(24));
 
         // 2. Re-scan same instance tagA immediately -> blocked by 18h cooldown (expiration unchanged)
         using (var resp = await client.PostAsync($"/1/api/v1.1/boosts/minifigs/{SeekingDolphinMiniFigProductId}/{tagA}/activate", null, cancellationToken))
@@ -490,11 +490,11 @@ public sealed partial class SolaceIntegrationTests
         var expiration3 = DateTimeOffset.Parse(GetStringProperty(activeMinis3[0], "expiration", "Expiration")!, CultureInfo.InvariantCulture);
         await Assert.That(expiration3 - expiration1).IsEqualTo(TimeSpan.FromMinutes(10));
 
-        // 4. Simulate 19h passing -> old boost expired and tagA cooldown expired, so tagA can be scanned again
+        // 4. Simulate 25h passing -> old boost expired and tagA 24h cooldown expired, so tagA can be scanned again
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
         {
             var boosts = await earthDb.Boosts.FirstAsync(b => b.Id == _fixture.ProfileId, cancellationToken);
-            var shift = TimeSpan.FromHours(19);
+            var shift = TimeSpan.FromHours(25);
             for (var i = 0; i < boosts.ActiveMiniFigs.Length; i++)
             {
                 if (boosts.ActiveMiniFigs[i] is { } active)

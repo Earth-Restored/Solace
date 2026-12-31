@@ -15,6 +15,9 @@ namespace Solace.ApiServer.Features.Tappables;
 [MapGroup<ApiV1Group>]
 internal static partial class GetTappables
 {
+    internal static bool IsValidCoordinate(double lat, double lon)
+        => double.IsFinite(lat) && double.IsFinite(lon) && lat is >= -85.05112878 and <= 85.05112878 && lon is >= -180.0 and <= 180.0;
+
     internal readonly record struct Query(double Lat, double Lon, HttpContext HttpContext);
 
     private static async ValueTask<Results<Ok<EarthApiResponse<TappablesResponse>>, BadRequest>> HandleAsync(
@@ -24,6 +27,11 @@ internal static partial class GetTappables
         CancellationToken cancellationToken)
     {
         if (!query.HttpContext.TryGetProfileId(out var accountId))
+        {
+            return TypedResults.BadRequest();
+        }
+
+        if (!IsValidCoordinate(query.Lat, query.Lon))
         {
             return TypedResults.BadRequest();
         }

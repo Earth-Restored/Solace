@@ -188,6 +188,8 @@ var buildplateServerSetup = builder.AddDotnetProject("buildplate-server-setup", 
     });
 
 var buildplateLauncherPublicEndpoint = builder.AddConfigParameter("BuildplateLauncher:PublicEndpoint");
+var buildplateLauncherMaxPlayers = builder.AddConfigParameter("BuildplateLauncher:MaxPlayers", defaultValue: "100");
+var buildplateLauncherMaxActiveInstances = builder.AddConfigParameter("BuildplateLauncher:MaxActiveInstances", defaultValue: "64");
 
 var buildplateLauncher = builder.AddDotnetProject("buildplate-launcher", "../Solace.Buildplate.Launcher")
     .WithHttpEndpoint(name: "http")
@@ -199,7 +201,7 @@ var buildplateLauncher = builder.AddDotnetProject("buildplate-launcher", "../Sol
     .WithEnvironmentSection(builder.Configuration,
         "BuildplateLauncher",
         prefixToRemove: "BuildplateLauncher:",
-        parameterOverrides: buildplateLauncherPublicEndpoint)
+        parameterOverrides: [buildplateLauncherPublicEndpoint, buildplateLauncherMaxPlayers, buildplateLauncherMaxActiveInstances])
     .WithEnvironmentParameter(acceptMinecraftEula, prefixToRemove: "Shared:")
     .WithEnvironment("StaticDataPath", staticDataPath)
     .PublishAsDockerComposeService((resource, service) =>

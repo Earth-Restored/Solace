@@ -56,12 +56,11 @@ public static partial class CreateProfile
             return TypedResults.BadRequest("Username is already taken. Please choose another.");
         }
 
-        var newProfile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), userId);
-        newProfile.Username = username;
-
+        Guid newProfileId;
         try
         {
-            await earthDb.SaveChangesAsync(cancellationToken);
+            var newProfile = await earthDb.GetOrCreateAccount(Guid.CreateVersion7(), userId, username);
+            newProfileId = newProfile.Id;
             await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (exception.IsUniqueConstraintViolation)
@@ -69,6 +68,6 @@ public static partial class CreateProfile
             return TypedResults.BadRequest("Username is already taken or profile creation failed.");
         }
 
-        return TypedResults.Ok(new CreateProfileResponse(newProfile.Id));
+        return TypedResults.Ok(new CreateProfileResponse(newProfileId));
     }
 }

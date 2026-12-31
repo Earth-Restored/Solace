@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using BitcoderCZ.Utils;
 
 namespace Solace.Common.Asp.Auth;
@@ -18,6 +19,7 @@ public sealed class CryptoSecrets
     public const string PlayfabEntityTokenName = "PlayfabEntityTokenSecret";
     public const string PlayfabSessionTicketName = "PlayfabSessionTicketSecret";
     public const string GenoaAuthTokenName = "GenoaAuthTokenSecret";
+    public const string BedrockAuthPrivateKeyName = "BedrockAuthPrivateKey";
 
     public static readonly ImmutableArray<string> AllNames =
     [
@@ -31,9 +33,21 @@ public sealed class CryptoSecrets
         PlayfabEntityTokenName,
         PlayfabSessionTicketName,
         GenoaAuthTokenName,
+        BedrockAuthPrivateKeyName,
     ];
 
-    public CryptoSecrets(ImmutableArray<byte> loginUserTokenSecret, ImmutableArray<byte> loginDeviceTokenSecret, ImmutableArray<byte> loginXboxTokenSecret, ImmutableArray<byte> loginUserTokenSessionKey, ImmutableArray<byte> liveAuthTokenSecret, ImmutableArray<byte> liveXapiTokenSecret, ImmutableArray<byte> livePlayfabTokenSecret, ImmutableArray<byte> playfabEntityTokenSecret, ImmutableArray<byte> playfabSessionTicketSecret, ImmutableArray<byte> genoaAuthTokenSecret)
+    public CryptoSecrets(
+        ImmutableArray<byte> loginUserTokenSecret,
+        ImmutableArray<byte> loginDeviceTokenSecret,
+        ImmutableArray<byte> loginXboxTokenSecret,
+        ImmutableArray<byte> loginUserTokenSessionKey,
+        ImmutableArray<byte> liveAuthTokenSecret,
+        ImmutableArray<byte> liveXapiTokenSecret,
+        ImmutableArray<byte> livePlayfabTokenSecret,
+        ImmutableArray<byte> playfabEntityTokenSecret,
+        ImmutableArray<byte> playfabSessionTicketSecret,
+        ImmutableArray<byte> genoaAuthTokenSecret,
+        ImmutableArray<byte> bedrockAuthPrivateKey = default)
     {
         ThrowHelper.ThrowIfNullOrEmpty(loginUserTokenSecret);
         ThrowHelper.ThrowIfNullOrEmpty(loginDeviceTokenSecret);
@@ -61,6 +75,9 @@ public sealed class CryptoSecrets
         PlayfabEntityTokenSecret = playfabEntityTokenSecret;
         PlayfabSessionTicketSecret = playfabSessionTicketSecret;
         GenoaAuthTokenSecret = genoaAuthTokenSecret;
+        BedrockAuthPrivateKey = bedrockAuthPrivateKey.IsDefaultOrEmpty
+            ? GenerateBedrockAuthPrivateKeyBytes()
+            : bedrockAuthPrivateKey;
     }
 
     public CryptoSecrets(IReadOnlyDictionary<string, string> secrets)
@@ -78,6 +95,7 @@ public sealed class CryptoSecrets
         PlayfabEntityTokenSecret = GetSecret(PlayfabEntityTokenName);
         PlayfabSessionTicketSecret = GetSecret(PlayfabSessionTicketName);
         GenoaAuthTokenSecret = GetSecret(GenoaAuthTokenName);
+        BedrockAuthPrivateKey = GetSecret(BedrockAuthPrivateKeyName);
 
         ImmutableArray<byte> GetSecret(string name)
         {
@@ -117,4 +135,25 @@ public sealed class CryptoSecrets
     public ImmutableArray<byte> PlayfabSessionTicketSecret { get; }
 
     public ImmutableArray<byte> GenoaAuthTokenSecret { get; }
+
+    public ImmutableArray<byte> BedrockAuthPrivateKey { get; }
+
+    public ECDsa CreateBedrockAuthECDsa()
+    {
+        var ecdsa = ECDsa.Create();
+        ecdsa.ImportPkcs8PrivateKey(BedrockAuthPrivateKey.AsSpan(), out _);
+        return ecdsa;
+    }
+
+    public string ExportBedrockAuthPublicKeyBase64()
+    {
+        using var ecdsa = CreateBedrockAuthECDsa();
+        return Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo());
+    }
+
+    public static ImmutableArray<byte> GenerateBedrockAuthPrivateKeyBytes()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        return ImmutableCollectionsMarshal.AsImmutableArray(ecdsa.ExportPkcs8PrivateKey());
+    }
 }

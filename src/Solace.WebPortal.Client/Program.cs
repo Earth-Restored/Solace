@@ -15,9 +15,14 @@ builder.Services.AddAuthenticationStateDeserialization();
 builder.Services.AddFluentUIComponents();
 builder.Services.AddMcePatcher();
 
-builder.Services.AddScoped(sp => new HttpClient
+builder.Services.AddScoped(services =>
 {
-    BaseAddress = new Uri(builder.HostEnvironment.BaseAddress)
+    var httpClient = new HttpClient
+    {
+        BaseAddress = new Uri(builder.HostEnvironment.BaseAddress)
+    };
+    httpClient.DefaultRequestHeaders.Add(CsrfConstants.HeaderName, CsrfConstants.HeaderValue);
+    return httpClient;
 });
 
 builder.Services.AddSingleton(TimeProvider.System);

@@ -4,6 +4,7 @@ using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 using Solace.AuthServer.Features.Common;
+using Solace.AuthServer.Features.Multiplayer;
 using Solace.Common.Asp.Auth;
 
 namespace Solace.AuthServer.Features.XboxLive.Auth;
@@ -136,6 +137,29 @@ public sealed partial class AuthorizeXsts(
                    ));
                 }
 
+            case "https://multiplayer.minecraft.net/":
+                {
+                    var tokenValidity = ValidityDatePair.Create(authSettings.TokenValidityMinutes, timeProvider);
+                    var token = new MultiplayerXstsToken(userToken.UserId, userToken.Username, userToken.Xid);
+
+                    return TypedResults.Ok(new Response(
+                        tokenValidity.IssuedStr,
+                        tokenValidity.ExpiresStr,
+                        JwtUtils.Sign(token, cryptoSecrets.LiveXapiTokenSecret, tokenValidity),
+                        new(StringComparer.Ordinal)
+                        {
+                            ["xui"] = [
+                                new(StringComparer.Ordinal)
+                                {
+                                    ["xid"] = XuidUtils.ToNumericString(userToken.Xid),
+                                    ["uhs"] = userToken.Uhs.ToString(),
+                                    ["gtg"] = userToken.Username,
+                                },
+                            ]
+                        }
+                    ));
+                }
+
             default:
                 LogUnknownRelyingParty(command.RelyingParty);
                 return TypedResults.BadRequest();
@@ -160,9 +184,17 @@ public sealed partial class AuthorizeXsts(
         }
 
         var redirected = rest[(slash + 1)..];
-        return redirected.EndsWith("xboxlive.com", StringComparison.Ordinal)
-            ? $"http://{redirected}"
-            : relyingParty;
+        if (redirected.EndsWith("xboxlive.com", StringComparison.Ordinal))
+        {
+            return $"http://{redirected}";
+        }
+
+        if (redirected.EndsWith("multiplayer.minecraft.net/", StringComparison.Ordinal) || redirected.EndsWith("multiplayer.minecraft.net", StringComparison.Ordinal))
+        {
+            return "https://multiplayer.minecraft.net/";
+        }
+
+        return relyingParty;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Unknown XSTS relying party: {RelyingParty}")]

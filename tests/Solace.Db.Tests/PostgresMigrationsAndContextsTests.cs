@@ -177,4 +177,46 @@ public sealed class PostgresMigrationsAndContextsTests
         await ctx.SaveChangesAsync();
         await Assert.That(await ctx.ItemData.CountAsync()).IsEqualTo(0);
     }
+
+    [Test]
+    public async Task EarthDbContext_XminConcurrencyTokens_PreventConcurrentRubyDoubleSpendAndSlotRace()
+    {
+        var pg = await PostgresTestContainer.GetSharedAsync();
+        var earthDb = await pg.CreateDatabaseAsync("earth_concurrency");
+
+        var earthOpts = new DbContextOptionsBuilder<EarthDbContext>();
+        EarthDbContext.ConfigureBuilder(earthOpts, pg.GetConnectionString(earthDb));
+
+        var accountId = Guid.NewGuid();
+        await using (var setupCtx = new EarthDbContext(earthOpts.Options))
+        {
+            await setupCtx.Database.MigrateAsyncWithLock();
+            var profile = await setupCtx.GetOrCreateAccount(accountId, null);
+            profile.Rubies.Earned = 100;
+            await setupCtx.SaveChangesAsync();
+        }
+
+        // Two concurrent contexts load the same ProfileEF and attempt to spend 100 rubies each
+        await using var ctx1 = new EarthDbContext(earthOpts.Options);
+        await using var ctx2 = new EarthDbContext(earthOpts.Options);
+
+        var p1 = await ctx1.Profiles.AsTracking().FirstAsync(p => p.Id == accountId);
+        var p2 = await ctx2.Profiles.AsTracking().FirstAsync(p => p.Id == accountId);
+
+        await Assert.That(p1.Rubies.Spend(100)).IsTrue();
+        await Assert.That(p2.Rubies.Spend(100)).IsTrue();
+
+        await ctx1.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => ctx2.SaveChangesAsync());
+
+        // Two concurrent contexts load the same CraftingSlotsEF and attempt to mutate slot 0
+        var c1 = await ctx1.CraftingSlots.AsTracking().FirstAsync(c => c.Id == accountId);
+        var c2 = await ctx2.CraftingSlots.AsTracking().FirstAsync(c => c.Id == accountId);
+
+        c1.Slots[0].Locked = false;
+        c2.Slots[0].Locked = false;
+
+        await ctx1.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => ctx2.SaveChangesAsync());
+    }
 }

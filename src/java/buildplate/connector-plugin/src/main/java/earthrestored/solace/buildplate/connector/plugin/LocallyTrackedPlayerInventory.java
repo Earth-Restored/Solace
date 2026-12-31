@@ -59,21 +59,30 @@ abstract class LocallyTrackedPlayerInventory implements PlayerInventory {
 
 	@Override
 	public final void addItem(@NotNull String itemId, int count) throws ConnectorPlugin.ConnectorPluginException {
-		this.stackableItems.put(itemId, this.stackableItems.getOrDefault(itemId, 0) + count);
+		if (count <= 0) {
+			return;
+		}
+		int current = this.stackableItems.getOrDefault(itemId, 0);
+		int updated = (int) Math.min((long) current + (long) count, Integer.MAX_VALUE);
+		this.stackableItems.put(itemId, updated);
 	}
 
 	@Override
 	public final void addItem(@NotNull String itemId, @NotNull String instanceId, int wear)
 			throws ConnectorPlugin.ConnectorPluginException {
-		this.nonStackableItems.computeIfAbsent(itemId, itemId1 -> new HashMap<>()).put(instanceId, wear);
+		this.nonStackableItems.computeIfAbsent(itemId, itemId1 -> new HashMap<>()).put(instanceId, Math.max(0, wear));
 	}
 
 	@Override
 	public final int removeItem(@NotNull String itemId, int count) throws ConnectorPlugin.ConnectorPluginException {
-		count = Math.min(count, this.stackableItems.getOrDefault(itemId, 0));
-		this.stackableItems.put(itemId, this.stackableItems.getOrDefault(itemId, 0) - count);
+		if (count <= 0) {
+			return 0;
+		}
+		int current = this.stackableItems.getOrDefault(itemId, 0);
+		int removed = Math.min(count, current);
+		this.stackableItems.put(itemId, current - removed);
 		this.limitHotbarToInventory();
-		return count;
+		return removed;
 	}
 
 	@Override
@@ -98,7 +107,7 @@ abstract class LocallyTrackedPlayerInventory implements PlayerInventory {
 		if (!instances.containsKey(instanceId)) {
 			return;
 		}
-		instances.put(instanceId, wear);
+		instances.put(instanceId, Math.max(0, wear));
 	}
 
 	@Override

@@ -144,16 +144,26 @@ public sealed partial class SolaceIntegrationTests
         var authorizeHtml = await authorizePageResp.Content.ReadAsStringAsync(cancellationToken);
         await Assert.That(authorizeHtml).Contains("/login?returnUrl=");
 
-        // 4. oauth20_token.srf exchanges Live UserToken (code) for XboxTicketToken (access_token) and refresh_token
+        // 4. oauth20_token.srf rejects reusing a Live UserToken JWT as an authorization_code (codes must be single-use)
         var liveUserToken = JwtUtils.Sign(
             new AuthServer.Features.Live.Login.UserToken(_fixture.ProfileId, IntegrationTestsFixture.ProfileUsername),
             cryptoSecrets.LoginUserTokenSecret,
             ValidityDatePair.Create(5, TimeProvider.System));
 
-        using var tokenResponse = await _fixture.AuthServerClient.PostAsync("/login.live.com/oauth20_token.srf", new FormUrlEncodedContent(
+        using (var rejectedCodeResp = await _fixture.AuthServerClient.PostAsync("/login.live.com/oauth20_token.srf", new FormUrlEncodedContent(
         [
             new KeyValuePair<string, string>("grant_type", "authorization_code"),
             new KeyValuePair<string, string>("code", liveUserToken),
+        ]), cancellationToken))
+        {
+            await Assert.That(rejectedCodeResp.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        }
+
+        // 5. oauth20_token.srf exchanges Live UserToken via refresh_token grant for XboxTicketToken (access_token) and refresh_token
+        using var tokenResponse = await _fixture.AuthServerClient.PostAsync("/login.live.com/oauth20_token.srf", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "refresh_token"),
+            new KeyValuePair<string, string>("refresh_token", liveUserToken),
         ]), cancellationToken);
 
         await Assert.That(tokenResponse).IsOk();

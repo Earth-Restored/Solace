@@ -5,6 +5,7 @@ using Solace.ApiServer.Types.Buildplates;
 using Solace.ApiServer.Utils;
 using Solace.Common.Utils;
 using Solace.Db.Earth;
+using Solace.StaticData;
 
 namespace Solace.ApiServer.Features.Buildplates;
 
@@ -20,6 +21,7 @@ internal static partial class CreateEncounterInstance
         EarthDbContext earthDb,
         BuildplateInstancesManager buildplateInstancesManager,
         TappablesManager tappablesManager,
+        StaticDataProvider staticData,
         CancellationToken cancellationToken)
     {
         if (!command.HttpContext.TryGetProfileId(out var profileId))
@@ -28,9 +30,24 @@ internal static partial class CreateEncounterInstance
         }
 
         var encounterInstanceRequest = await command.HttpContext.Request.Body.AsJsonAsync(AppJsonContext.Default.EncounterInstanceRequest, cancellationToken);
+        if (encounterInstanceRequest is null)
+        {
+            return TypedResults.BadRequest();
+        }
 
-        return encounterInstanceRequest is null
-            ? TypedResults.BadRequest()
-            : await BuildplatesHelpers.GetNewEncounterBuildplateInstanceResponseAsync(earthDb, buildplateInstancesManager, profileId, command.EncounterId, encounterInstanceRequest.TileId, tappablesManager, cancellationToken);
+        var playerCoordinate = encounterInstanceRequest.Coordinate ?? encounterInstanceRequest.PlayerCoordinate;
+
+        return await BuildplatesHelpers.GetNewEncounterBuildplateInstanceResponseAsync(
+            earthDb,
+            buildplateInstancesManager,
+            profileId,
+            command.EncounterId,
+            encounterInstanceRequest.TileId,
+            command.HttpContext.GetTimestamp(),
+            playerCoordinate?.Latitude,
+            playerCoordinate?.Longitude,
+            tappablesManager,
+            staticData,
+            cancellationToken);
     }
 }

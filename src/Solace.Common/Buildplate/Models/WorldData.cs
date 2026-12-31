@@ -24,17 +24,21 @@ public sealed partial record class WorldData(
 {
     public const string MetadataFileName = "buildplate_metadata.json";
     public const string AdventureLogicFileName = "adventure_logic.json";
+    private const long MaxZipEntryBytes = 16L * 1024 * 1024;
+    private const long MaxZipTotalBytes = 32L * 1024 * 1024;
 
     public static async Task<WorldData?> LoadFromZipAsync(Stream stream, ILogger logger, CancellationToken cancellationToken = default)
     {
         Dictionary<string, byte[]> worldFileContents = [with(StringComparer.Ordinal)];
 
         var parts = new Range[3];
+        long totalDecompressedBytes = 0;
 
         try
         {
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read, true))
             {
+                var buffer = new byte[8192];
                 foreach (var entry in zip.Entries)
                 {
                     if (entry.IsDirectory)
@@ -67,11 +71,28 @@ public sealed partial record class WorldData(
 
                     var normalizedPath = entryPath.ToString();
                     using (var entryStream = await entry.OpenAsync(cancellationToken))
-                    using (var ms = new MemoryStream())
+                    using (var memoryStream = new MemoryStream())
                     {
-                        await entryStream.CopyToAsync(ms, cancellationToken);
+                        long entryBytes = 0;
+                        while (true)
+                        {
+                            var bytesRead = await entryStream.ReadAsync(buffer, cancellationToken);
+                            if (bytesRead == 0)
+                            {
+                                break;
+                            }
 
-                        worldFileContents[normalizedPath] = ms.ToArray();
+                            entryBytes += bytesRead;
+                            totalDecompressedBytes += bytesRead;
+                            if (entryBytes > MaxZipEntryBytes || totalDecompressedBytes > MaxZipTotalBytes)
+                            {
+                                return null;
+                            }
+
+                            memoryStream.Write(buffer, 0, bytesRead);
+                        }
+
+                        worldFileContents[normalizedPath] = memoryStream.ToArray();
                     }
                 }
             }

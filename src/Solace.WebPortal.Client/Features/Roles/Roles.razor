@@ -56,10 +56,11 @@
                         @foreach (var role in _roles.OrderBy(role => role.Position))
                         {
                             var canManage = role.Position > _userMinPosition && (!role.IsBuiltIn || role.Name == RoleConstants.Default);
-                            <tr style="border-left: 5px solid @role.Color;">
+                            var roleColor = RoleConstants.SanitizeHexColor(role.Color);
+                            <tr style="border-left: 5px solid @roleColor;">
                                 <td>@role.Position</td>
                                 <td>
-                                    <div style="width: 20px; height: 20px; background: @role.Color; border-radius: 4px; border: 1px solid var(--colorNeutralStroke1);"></div>
+                                    <div style="width: 20px; height: 20px; background: @roleColor; border-radius: 4px; border: 1px solid var(--colorNeutralStroke1);"></div>
                                 </td>
                                 <td>
                                     <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
@@ -88,8 +89,9 @@
                 @foreach (var role in _roles.OrderBy(role => role.Position))
                 {
                     var canManage = role.Position > _userMinPosition && (!role.IsBuiltIn || role.Name == RoleConstants.Default);
+                    var roleColor = RoleConstants.SanitizeHexColor(role.Color);
 
-                    <FluentCard Style="@($"width: 100%; padding: 16px; border-left: 5px solid {role.Color};")">
+                    <FluentCard Style="@($"width: 100%; padding: 16px; border-left: 5px solid {roleColor};")">
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px" Width="100%" HorizontalAlignment="HorizontalAlignment.Stretch">
                             <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.SpaceBetween" Width="100%">
                                 <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
@@ -107,8 +109,8 @@
                             </FluentStack>
 
                             <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8px">
-                                <div style="width: 16px; height: 16px; background: @role.Color; border-radius: 3px; border: 1px solid var(--colorNeutralStroke1);"></div>
-                                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3); font-family: monospace;">@role.Color</FluentText>
+                                <div style="width: 16px; height: 16px; background: @roleColor; border-radius: 3px; border: 1px solid var(--colorNeutralStroke1);"></div>
+                                <FluentText Size="TextSize.Size200" Style="color: var(--colorNeutralForeground3); font-family: monospace;">@roleColor</FluentText>
                             </FluentStack>
 
                             <div>@RenderPermissions(role)</div>
@@ -186,7 +188,7 @@
             options.Size = DialogSize.Large;
             options.Parameters.Add(nameof(EditRoleDialog.RoleId), role.Id);
             options.Parameters.Add(nameof(EditRoleDialog.InitialName), role.Name);
-            options.Parameters.Add(nameof(EditRoleDialog.InitialColor), role.Color);
+            options.Parameters.Add(nameof(EditRoleDialog.InitialColor), RoleConstants.SanitizeHexColor(role.Color));
             options.Parameters.Add(nameof(EditRoleDialog.InitialPermissions), role.Permissions);
             options.Parameters.Add(nameof(EditRoleDialog.IsReadOnly), !canEditPermissions);
             options.Parameters.Add(nameof(EditRoleDialog.CanEditMetadata), canEditMetadata);

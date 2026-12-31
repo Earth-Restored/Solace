@@ -91,12 +91,17 @@ public static partial class ProcessExtensions
         [SupportedOSPlatform("windows")]
         private async Task<bool> WindowsTrySendCtrlCAsync(TimeSpan timeout, ILogger logger, CancellationToken cancellationToken)
         {
-            var exePath = Path.GetFullPath("Solace.KillHelper.exe");
+            var exePath = Path.Combine(AppContext.BaseDirectory, "Solace.KillHelper.exe");
+            if (!File.Exists(exePath))
+            {
+                LogKillerProcessStartFail(logger);
+                return false;
+            }
 
             var startInfo = new ProcessStartInfo(exePath, [process.Id.ToString(CultureInfo.InvariantCulture)])
             {
-                UseShellExecute = true,
-                CreateNoWindow = false
+                UseShellExecute = false,
+                CreateNoWindow = true,
             };
 
             using (var killProcess = Process.Start(startInfo))
@@ -128,9 +133,18 @@ public static partial class ProcessExtensions
             {
                 var signal = await process.UnixGetSignalAsync(cancellationToken);
 
-                var killProc = Process.Start("kill", $"-s {signal} {process.Id}");
-                await killProc.WaitForExitAsync(TimeSpan.FromSeconds(1), cancellationToken);
-                Debug.Assert(killProc.HasExited);
+                var killStartInfo = new ProcessStartInfo("kill", ["-s", signal, process.Id.ToString(CultureInfo.InvariantCulture)])
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+
+                using var killProc = Process.Start(killStartInfo);
+                if (killProc is not null)
+                {
+                    await killProc.WaitForExitAsync(TimeSpan.FromSeconds(1), cancellationToken);
+                    Debug.Assert(killProc.HasExited);
+                }
 
                 await process.WaitForExitAsync(timeout, cancellationToken);
             }
@@ -160,10 +174,8 @@ public static partial class ProcessExtensions
             }
             else if (OperatingSystem.IsMacOS())
             {
-                var psi = new ProcessStartInfo
+                var psi = new ProcessStartInfo("ps", ["-o", "tty=", "-p", process.Id.ToString(CultureInfo.InvariantCulture)])
                 {
-                    FileName = "ps",
-                    Arguments = $"-o tty= -p {process.Id}",
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
                     CreateNoWindow = true

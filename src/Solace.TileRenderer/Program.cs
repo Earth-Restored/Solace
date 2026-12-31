@@ -120,15 +120,23 @@ internal static partial class Program
             var infoUrl = builder.Configuration["TileSource:TileJsonUrl"];
             Debug.Assert(infoUrl is not null);
 
+            if (!TileSourceValidation.TryValidateTileJsonUrl(infoUrl, out var infoUri, out var infoUrlError) || infoUri is null)
+            {
+                LogInvalidTileSourceUrl(programLogger, infoUrlError ?? "Invalid TileJsonUrl.");
+                await app.DisposeAsync();
+                return (null, null, 3);
+            }
+
             var httpClient = new HttpClient();
             HttpResponseMessage response;
             try
             {
-                response = await httpClient.GetAsync(infoUrl, cancellationToken);
+                response = await httpClient.GetAsync(infoUri, cancellationToken);
             }
             catch (HttpRequestException exception)
             {
                 LogCouldNotConnectToTileSource(programLogger, exception);
+                httpClient.Dispose();
                 await app.DisposeAsync();
                 return (null, null, 3);
             }
@@ -136,6 +144,7 @@ internal static partial class Program
             if (!response.IsSuccessStatusCode)
             {
                 LogCouldNotGetTileSourceInfo(programLogger, response.StatusCode);
+                httpClient.Dispose();
                 await app.DisposeAsync();
                 return (null, null, 4);
             }
@@ -156,13 +165,20 @@ internal static partial class Program
             if (tilesResponse is null or { TileUrls.IsDefaultOrEmpty: true, })
             {
                 LogNoTileUrl(programLogger);
+                httpClient.Dispose();
                 await app.DisposeAsync();
                 return (null, null, 5);
             }
 
             var tileSourceUrl = tilesResponse.TileUrls.First();
 
-            var tileSourceUrlFormat = CompositeFormat.Parse(tileSourceUrl.Replace("{z}", "{0}").Replace("{x}", "{1}").Replace("{y}", "{2}"));
+            if (!TileSourceValidation.TryValidateTileTemplateUrl(tileSourceUrl, infoUri, out var tileSourceUrlFormat, out var tileUrlError) || tileSourceUrlFormat is null)
+            {
+                LogInvalidTileSourceUrl(programLogger, tileUrlError ?? "Invalid tile URL.");
+                httpClient.Dispose();
+                await app.DisposeAsync();
+                return (null, null, 5);
+            }
 
             tileDataSource = new OpenMapTilesDataSource(tileSourceUrlFormat, maxZoom, httpClient);
 
@@ -184,9 +200,10 @@ internal static partial class Program
             {
                 LogCouldNotConnectToTileDatabase(programLogger, exception);
 
-                if (exception is ArgumentException)
+                if (exception is ArgumentException && programLogger.IsEnabled(LogLevel.Information))
                 {
-                    LogTileDatabaseConnectionStringFormatInvalid(programLogger, tileDatabaseConnectionString);
+                    var redactedConnectionString = TileSourceValidation.RedactConnectionString(tileDatabaseConnectionString);
+                    LogTileDatabaseConnectionStringFormatInvalid(programLogger, redactedConnectionString);
                 }
 
                 await app.DisposeAsync();
@@ -256,6 +273,9 @@ internal static partial class Program
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Getting tile source info")]
     private static partial void LogGettingTileSourceInfo(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Invalid tile source URL: {Reason}")]
+    private static partial void LogInvalidTileSourceUrl(ILogger logger, string Reason);
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Could not connect to tile source")]
     private static partial void LogCouldNotConnectToTileSource(ILogger logger, Exception exception);

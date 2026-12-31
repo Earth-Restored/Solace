@@ -98,11 +98,25 @@ public sealed class CryptoSecretsTests
     }
 
     [Test]
-    public async Task AllNames_ContainsTenSecrets()
+    public async Task AllNames_ContainsElevenSecrets()
     {
-        await Assert.That(CryptoSecrets.AllNames.Length).IsEqualTo(10);
+        await Assert.That(CryptoSecrets.AllNames.Length).IsEqualTo(11);
         await Assert.That(CryptoSecrets.AllNames.Contains(CryptoSecrets.LoginUserTokenName)).IsTrue();
         await Assert.That(CryptoSecrets.AllNames.Contains(CryptoSecrets.PlayfabSessionTicketName)).IsTrue();
         await Assert.That(CryptoSecrets.AllNames.Contains(CryptoSecrets.GenoaAuthTokenName)).IsTrue();
+        await Assert.That(CryptoSecrets.AllNames.Contains(CryptoSecrets.BedrockAuthPrivateKeyName)).IsTrue();
+    }
+
+    [Test]
+    public async Task BedrockAuthPrivateKey_GeneratesValidP384KeyPair()
+    {
+        var secret = CreateSecret(1);
+        var secrets = new CryptoSecrets(secret, secret, secret, secret, secret, secret, secret, secret, secret, secret);
+
+        using var ecdsa = secrets.CreateBedrockAuthECDsa();
+        await Assert.That(ecdsa.KeySize).IsEqualTo(384);
+
+        var publicKeyBase64 = secrets.ExportBedrockAuthPublicKeyBase64();
+        await Assert.That(string.IsNullOrWhiteSpace(publicKeyBase64)).IsFalse();
     }
 }

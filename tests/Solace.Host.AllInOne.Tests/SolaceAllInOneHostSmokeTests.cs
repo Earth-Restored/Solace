@@ -7,11 +7,52 @@ namespace Solace.Host.AllInOne.Tests;
 
 public sealed class SolaceAllInOneHostSmokeTests
 {
-    private static int GetFreeTcpPort()
+    private static int[] GetDistinctFreeTcpPorts(int count)
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        // Pick ports outside the OS ephemeral port range (Linux default 32768-60999,
+        // Windows/macOS 49152-65535) so outbound TCP connections or other parallel
+        // test processes using bind(0) cannot steal them while services start up.
+        const int minPort = 20000;
+        const int maxPort = 32000;
+
+        var listeners = new List<TcpListener>(count);
+        var ports = new int[count];
+        try
+        {
+            var attempts = 0;
+            while (listeners.Count < count && attempts++ < 500)
+            {
+                var candidate = Random.Shared.Next(minPort, maxPort);
+                var listener = new TcpListener(IPAddress.Loopback, candidate);
+                try
+                {
+                    listener.Start();
+                    ports[listeners.Count] = ((IPEndPoint)listener.LocalEndpoint).Port;
+                    listeners.Add(listener);
+                }
+                catch (SocketException)
+                {
+                    listener.Dispose();
+                }
+            }
+
+            while (listeners.Count < count)
+            {
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                ports[listeners.Count] = ((IPEndPoint)listener.LocalEndpoint).Port;
+                listeners.Add(listener);
+            }
+
+            return ports;
+        }
+        finally
+        {
+            foreach (var listener in listeners)
+            {
+                listener.Dispose();
+            }
+        }
     }
 
     private static string FindRepoStaticDataDir()
@@ -42,6 +83,7 @@ public sealed class SolaceAllInOneHostSmokeTests
         var dataDir = Path.Combine(Path.GetTempPath(), $"solace-aio-smoke-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dataDir);
 
+        var ports = GetDistinctFreeTcpPorts(7);
         var options = new SolaceAllInOneOptions
         {
             EnvironmentName = "Production",
@@ -56,13 +98,13 @@ public sealed class SolaceAllInOneHostSmokeTests
             DataDirectory = dataDir,
             BindAddress = "127.0.0.1",
             PublicHost = "127.0.0.1",
-            EventBusPort = GetFreeTcpPort(),
-            ObjectStorePort = GetFreeTcpPort(),
-            WebPortalPort = GetFreeTcpPort(),
-            LocatorPort = GetFreeTcpPort(),
-            AuthServerPort = GetFreeTcpPort(),
-            ApiServerPort = GetFreeTcpPort(),
-            CdnPort = GetFreeTcpPort(),
+            EventBusPort = ports[0],
+            ObjectStorePort = ports[1],
+            WebPortalPort = ports[2],
+            LocatorPort = ports[3],
+            AuthServerPort = ports[4],
+            ApiServerPort = ports[5],
+            CdnPort = ports[6],
             EnableBuildplates = false,
             EnableBuildplateUpdater = false,
             DisableOpenTelemetry = true,

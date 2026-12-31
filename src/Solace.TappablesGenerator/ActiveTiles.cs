@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Solace.Common.Utils;
 using Solace.EventBus.Client;
@@ -14,14 +15,16 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
     private readonly ConcurrentDictionary<int, ActiveTile> _activeTiles = [];
     private readonly Spawner _spawner;
     private readonly TimeProvider _timeProvider;
+    private readonly IHostApplicationLifetime _lifetime;
     private RequestHandler? _requestHandler;
 
     private readonly ILogger<ActiveTiles> _logger;
 
-    public ActiveTiles(Spawner spawner, TimeProvider timeProvider, ILogger<ActiveTiles> logger)
+    public ActiveTiles(Spawner spawner, TimeProvider timeProvider, IHostApplicationLifetime lifetime, ILogger<ActiveTiles> logger)
     {
         _spawner = spawner;
         _timeProvider = timeProvider;
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -49,9 +52,15 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
                 var newActiveTiles = new List<ActiveTile>(sideLength * sideLength);
                 var allRequestedTiles = new List<(int X, int Y)>(sideLength * sideLength);
 
-                for (var tileX = activeTileNotification.X - ACTIVE_TILE_RADIUS; tileX <= activeTileNotification.X + ACTIVE_TILE_RADIUS; tileX++)
+                const int MaxTileCoord = 65535;
+                var minTileX = Math.Clamp(activeTileNotification.X - ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+                var maxTileX = Math.Clamp(activeTileNotification.X + ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+                var minTileY = Math.Clamp(activeTileNotification.Y - ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+                var maxTileY = Math.Clamp(activeTileNotification.Y + ACTIVE_TILE_RADIUS, 0, MaxTileCoord);
+
+                for (var tileX = minTileX; tileX <= maxTileX; tileX++)
                 {
-                    for (var tileY = activeTileNotification.Y - ACTIVE_TILE_RADIUS; tileY <= activeTileNotification.Y + ACTIVE_TILE_RADIUS; tileY++)
+                    for (var tileY = minTileY; tileY <= maxTileY; tileY++)
                     {
                         var activeTile = MarkTileActive(tileX, tileY, currentTime);
                         allRequestedTiles.Add((tileX, tileY));
@@ -76,12 +85,11 @@ internal sealed partial class ActiveTiles : IAsyncDisposable
                 return null;
             }
         },
-        async exception =>
+        exception =>
         {
             LogEventBusSubscriberError(exception);
-            Console.Error.WriteLine(exception);
-            Console.Error.Flush();
-            Environment.Exit(333);
+            _lifetime.StopApplication();
+            return Task.CompletedTask;
         });
 
     public IEnumerable<ActiveTile> GetActiveTiles(DateTimeOffset currentTime)

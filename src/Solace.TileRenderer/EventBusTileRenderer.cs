@@ -11,15 +11,17 @@ internal sealed partial class EventBusTileRenderer : IHostedService, IAsyncDispo
     private readonly ITileDataSource _dataSource;
     private readonly EventBusClient _eventBus;
     private readonly VectorTileRenderer _renderer;
+    private readonly IHostApplicationLifetime _lifetime;
     private RequestHandler? _handler;
 
     private readonly ILogger<EventBusTileRenderer> _logger;
 
-    public EventBusTileRenderer(ITileDataSource dataSource, EventBusClient eventBus, StaticData.StaticDataProvider staticData, ILogger<EventBusTileRenderer> logger)
+    public EventBusTileRenderer(ITileDataSource dataSource, EventBusClient eventBus, StaticData.StaticDataProvider staticData, IHostApplicationLifetime lifetime, ILogger<EventBusTileRenderer> logger)
     {
         _dataSource = dataSource;
         _eventBus = eventBus;
         _renderer = VectorTileRenderer.Create(dataSource.GetTagMapJson(staticData.TileRenderer), logger);
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -68,10 +70,8 @@ internal sealed partial class EventBusTileRenderer : IHostedService, IAsyncDispo
         }, async exception =>
         {
             LogEventBusSubscriberError(exception);
-            Console.Error.WriteLine(exception);
-            Console.Error.Flush();
             await DisposeAsync();
-            Environment.Exit(1);
+            _lifetime.StopApplication();
         });
 
         LogStarted();

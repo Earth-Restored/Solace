@@ -18,7 +18,7 @@ namespace Solace.WebPortal.Features.Store.Items;
 [Handler]
 [MapPut("items/{ItemId}")]
 [MapGroup<StoreGroup>]
-[Authorize(Policy = Permissions.EditRoles)]
+[Authorize(Policy = Permissions.EditStore)]
 public static partial class UpdateItem
 {
     public sealed record Command([property: FromRoute] Guid ItemId, [property: FromBody] ItemDto Item);

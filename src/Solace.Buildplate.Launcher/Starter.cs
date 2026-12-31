@@ -14,9 +14,7 @@ namespace Solace.Buildplate.Launcher;
 internal sealed partial class Starter : IAsyncDisposable
 {
     private readonly EventBusClient _eventBusClient;
-    private readonly string _publicAddress;
     public readonly ushort PublicPort;
-    private readonly string _javaCmd;
     private readonly string _eventBusConnectionString;
 
     private readonly AbsoluteFile _fountainBridgeJar;
@@ -35,6 +33,7 @@ internal sealed partial class Starter : IAsyncDisposable
     private readonly IReadOnlyList<string> _bridgeJavaOptions;
 
     private readonly AbsoluteDirectory _baseDir;
+    private readonly bool _ownsTempBaseDir;
     private AbsoluteDirectory _serverWorkDir = null!;
     private AbsoluteDirectory _bridgeWorkDir = null!;
 
@@ -46,17 +45,22 @@ internal sealed partial class Starter : IAsyncDisposable
 
     private Subscriber? _fabricSubscriber;
 
-    public string PublicAddress => _publicAddress;
-    public string JavaCmd => _javaCmd;
-    public string FountainBridgeJarPath => _fountainBridgeJar.Value;
+    public string PublicAddress { get; }
+    public string JavaCmd { get; }
+    public string FountainBridgeJarPath
+        => _fountainBridgeJar.Value;
+    public string? BedrockAuthPublicKey { get; set; }
+    public bool RequireBedrockChainAuth { get; set; }
+    public int MaxPlayers { get; set; } = 100;
+    public Func<Task>? OnServerUnexpectedExit { get; set; }
 
     public Starter(EventBusClient eventBusClient, string eventBusConnectionString, string publicAddress, ushort publicPort, string javaCmd, string bridgeJar, AbsoluteDirectory serverTemplateDir, string fabricJarName, string connectorPluginJar, ILoggerFactory loggerFactory, ILogger<Starter> logger, string? runtimeDirectory = null, IReadOnlyList<string>? fabricJavaOptions = null, IReadOnlyList<string>? bridgeJavaOptions = null)
     {
         _eventBusClient = eventBusClient;
         _eventBusConnectionString = eventBusConnectionString;
-        _publicAddress = publicAddress;
+        PublicAddress = publicAddress;
         PublicPort = publicPort;
-        _javaCmd = javaCmd;
+        JavaCmd = javaCmd;
 
         _fountainBridgeJar = new AbsoluteFile(Path.GetFullPath(bridgeJar));
         _serverTemplateDir = serverTemplateDir;
@@ -68,9 +72,16 @@ internal sealed partial class Starter : IAsyncDisposable
         _fabricJavaOptions = fabricJavaOptions ?? [];
         _bridgeJavaOptions = bridgeJavaOptions ?? [];
 
-        _baseDir = new AbsoluteDirectory(string.IsNullOrWhiteSpace(runtimeDirectory)
-            ? Path.Combine(Path.GetTempPath(), "solace-server-runtime")
-            : Path.GetFullPath(runtimeDirectory));
+        if (string.IsNullOrWhiteSpace(runtimeDirectory))
+        {
+            _baseDir = new AbsoluteDirectory(Directory.CreateTempSubdirectory("solace-server-runtime-").FullName);
+            _ownsTempBaseDir = true;
+        }
+        else
+        {
+            _baseDir = new AbsoluteDirectory(Path.GetFullPath(runtimeDirectory));
+            _ownsTempBaseDir = false;
+        }
     }
 
     [SupportedOSPlatform("android")]
@@ -94,9 +105,9 @@ internal sealed partial class Starter : IAsyncDisposable
 
         _fabricSubscriber = await _eventBusClient.AddSubscriberAsync(FABRIC_QUEUE_NAME,
             HandleFabricServerEvent,
-            async ex =>
+            async exception =>
             {
-                LogFabricServerSubscriberError(ex);
+                LogFabricServerSubscriberError(exception);
             });
 
         await StartServerProcessAsync(fabricJarFileName);
@@ -133,12 +144,12 @@ internal sealed partial class Starter : IAsyncDisposable
 
             try
             {
-                _serverProcess = new ConsoleProcess(_javaCmd, _logger, useShellExecute: false, redirect: true, openInNewWindow: false);
+                _serverProcess = new ConsoleProcess(JavaCmd, useShellExecute: false, redirect: true);
                 _serverProcess.StandartTextReceived += (_, e) => _serverLogger.Forward(e.Data, isErrorStream: false);
                 _serverProcess.ErrorTextReceived += (_, e) => _serverLogger.Forward(e.Data, isErrorStream: true);
 
                 var serverLogLevel = GetEffectiveLogLevel(_serverLogger).ToLowerInvariant();
-                List<string> serverArgs =
+                string[] serverArgs =
                 [
                     .. _fabricJavaOptions,
                     $"-Dfabric.log.level={serverLogLevel}",
@@ -146,7 +157,7 @@ internal sealed partial class Starter : IAsyncDisposable
                     "-nogui"
                 ];
 
-                await _serverProcess.ExecuteAsync(_serverWorkDir.Value, [.. serverArgs]);
+                _serverProcess.Execute(_serverWorkDir.Value, serverArgs);
                 LogServerProcessStarted(_serverProcess.Id);
 
                 _ = Task.Run(async () =>
@@ -161,6 +172,18 @@ internal sealed partial class Starter : IAsyncDisposable
                         if (!_shuttingDown)
                         {
                             LogServerProcessUnexpectedExit(exitCode);
+                            if (OnServerUnexpectedExit is { } onUnexpectedExit)
+                            {
+                                try
+                                {
+                                    await onUnexpectedExit();
+                                }
+                                catch (Exception exception)
+                                {
+                                    LogServerUnexpectedExitHandlerError(exception);
+                                }
+                            }
+
                             await Task.Delay(2000);
                             if (!_shuttingDown)
                             {
@@ -202,7 +225,7 @@ internal sealed partial class Starter : IAsyncDisposable
                     BUILDPLATES_QUEUE_NAME
                 ), AppJsonContext.Default.ConnectorPluginArg);
 
-                _bridgeProcess = new ConsoleProcess(_javaCmd, _logger, useShellExecute: false, redirect: true, openInNewWindow: false);
+                _bridgeProcess = new ConsoleProcess(JavaCmd, useShellExecute: false, redirect: true);
                 _bridgeProcess.StandartTextReceived += (_, e) => _bridgeLogger.Forward(e.Data, isErrorStream: false);
                 _bridgeProcess.ErrorTextReceived += (_, e) => _bridgeLogger.Forward(e.Data, isErrorStream: true);
 
@@ -222,7 +245,17 @@ internal sealed partial class Starter : IAsyncDisposable
                     "-logLevel", bridgeLogLevel,
                 ];
 
-                await _bridgeProcess.ExecuteAsync(_bridgeWorkDir.Value, [.. bridgeArgs]);
+                if (!string.IsNullOrWhiteSpace(BedrockAuthPublicKey))
+                {
+                    bridgeArgs.Add("-authPublicKey");
+                    bridgeArgs.Add(BedrockAuthPublicKey);
+                }
+                else if (RequireBedrockChainAuth)
+                {
+                    bridgeArgs.Add("-requireChainAuth");
+                }
+
+                _bridgeProcess.Execute(_bridgeWorkDir.Value, [.. bridgeArgs]);
 
                 LogBridgeProcessStarted(_bridgeProcess.Id);
 
@@ -274,9 +307,12 @@ internal sealed partial class Starter : IAsyncDisposable
             .Append("enforce-secure-profile=false\n")
             .Append("sync-chunk-writes=false\n")
             .Append("spawn-protection=0\n")
-            .Append("enable-command-block=true\n")
+            .Append("enable-command-block=false\n")
+            .Append("allow-nether=false\n")
+            .Append("server-ip=127.0.0.1\n")
             .Append(CultureInfo.InvariantCulture, $"server-port={SERVER_INTERNAL_PORT}\n")
-            .Append("gamemode=creative\n")
+            .Append(CultureInfo.InvariantCulture, $"max-players={Math.Max(1, MaxPlayers)}\n")
+            .Append("gamemode=survival\n")
             .Append(CultureInfo.InvariantCulture, $"solace-event-bus-address={_eventBusConnectionString}\n")
             .Append(CultureInfo.InvariantCulture, $"solace-event-bus-queue-name={FABRIC_QUEUE_NAME}\n")
             .ToString();
@@ -334,6 +370,17 @@ internal sealed partial class Starter : IAsyncDisposable
                 _serverProcess.Dispose();
                 _serverProcess = null;
             }
+
+            if (_ownsTempBaseDir && Directory.Exists(_baseDir.Value))
+            {
+                try
+                {
+                    Directory.Delete(_baseDir.Value, recursive: true);
+                }
+                catch
+                {
+                }
+            }
         }
     }
 
@@ -354,6 +401,9 @@ internal sealed partial class Starter : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Persistent Fabric server unexpectedly terminated with exit code {ExitCode}")]
     private partial void LogServerProcessUnexpectedExit(string ExitCode);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Error while invalidating instances after unexpected Fabric server exit")]
+    private partial void LogServerUnexpectedExitHandlerError(Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Persistent Fabric server has finished with exit code {ExitCode}")]
     private partial void LogServerProcessFinished(string ExitCode);

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Solace.Common;
 using Solace.Common.Utils;
@@ -11,6 +12,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private Subscriber? _subscriber;
     private RequestSender? _requestSender;
 
+    private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<BuildplateInstancesManager> _logger;
 
     private readonly Dictionary<Guid, TaskCompletionSource<bool>?> _pendingInstances = [];
@@ -20,8 +22,9 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private readonly Dictionary<string, Guid> _joinCodeToInstance = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly HashSet<Guid> _dirtyEncounters = [];
 
-    public BuildplateInstancesManager(ILogger<BuildplateInstancesManager> logger)
+    public BuildplateInstancesManager(IHostApplicationLifetime lifetime, ILogger<BuildplateInstancesManager> logger)
     {
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -29,12 +32,11 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     {
         _subscriber = await eventBusClient.AddSubscriberAsync("buildplates",
             HandleEvent,
-            async exception =>
+            exception =>
             {
                 LogBuildplatesEventBusSubscriberError(exception);
-                Console.Error.WriteLine(exception);
-                Console.Error.Flush();
-                Environment.Exit(1);
+                _lifetime.StopApplication();
+                return Task.CompletedTask;
             }
         );
 
@@ -128,7 +130,23 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
             }
         }
 
-        if (!await completableFuture.Task)
+        bool started;
+        try
+        {
+            started = await completableFuture.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            lock (_pendingInstances)
+            {
+                _pendingInstances.Remove(instanceId);
+            }
+
+            LogCouldNotStartBuildplateInstance(instanceId);
+            return null;
+        }
+
+        if (!started)
         {
             LogCouldNotStartBuildplateInstance(instanceId);
             return null;
@@ -520,13 +538,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
     private static string GenerateJoinCode()
     {
         const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        Span<char> chars = stackalloc char[8];
-        for (var i = 0; i < chars.Length; i++)
-        {
-            chars[i] = alphabet[Random.Shared.Next(alphabet.Length)];
-        }
-
-        return new string(chars);
+        return RandomNumberGenerator.GetString(alphabet, 8);
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Buildplates event bus subscriber error")]

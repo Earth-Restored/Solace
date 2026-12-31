@@ -26,6 +26,8 @@ using Solace.WebPortal.Data;
 using Solace.WebPortal.Features.Data;
 using Solace.WebPortal.Features.Email;
 using Solace.WebPortal.Features.Oidc;
+using Solace.WebPortal.RateLimiting;
+using Solace.WebPortal.SecurityHeaders;
 
 namespace Solace.WebPortal;
 
@@ -198,12 +200,22 @@ internal static partial class Program
         builder.Services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.SignIn.RequireConfirmedAccount = emailRegistration.IsEnabled;
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
                 options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
             })
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddSignInManager()
             .AddDefaultTokenProviders();
+
+        builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+        {
+            options.ValidationInterval = TimeSpan.FromMinutes(1);
+        });
+
+        builder.Services.AddRateLimiter(AuthRateLimiting.Configure);
 
         builder.Services.AddAuthorization(options =>
         {
@@ -368,13 +380,23 @@ internal static partial class Program
 
         var forwardedHeadersOptions = new ForwardedHeadersOptions
         {
-            ForwardedHeaders = ForwardedHeaders.All,
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
         };
 
         forwardedHeadersOptions.KnownIPNetworks.Clear();
         forwardedHeadersOptions.KnownProxies.Clear();
 
         app.UseForwardedHeaders(forwardedHeadersOptions);
+
+        var authServerEndpoint = builder.Configuration["PublicEndpoints:AuthServer"];
+        if (string.IsNullOrEmpty(authServerEndpoint))
+        {
+            authServerEndpoint = builder.Configuration["services:auth-server:http:0"];
+        }
+
+        app.UseSecurityHeaders(authServerEndpoint, app.Environment.IsDevelopment());
+
+        app.UseRateLimiter();
 
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment())
@@ -394,6 +416,7 @@ internal static partial class Program
         );
 
         app.UseAntiforgery();
+        app.UseApiCsrfProtection();
 
         app.MapStaticAssets();
         app.MapRazorComponents<App>()

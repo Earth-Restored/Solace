@@ -115,7 +115,12 @@ internal static partial class RedeemTappable
             rewards.AddRubies(1);
         }
 
-        earthDb.RedeemedTappables.Add(new RedeemedTappableEF { ProfileId = accountId, TappableId = tappable.Id, ExpiresAt = tappable.SpawnTime + tappable.ValidFor, });
+        earthDb.RedeemedTappables.Add(new RedeemedTappableEF
+        {
+            ProfileId = accountId,
+            TappableId = tappable.Id,
+            ExpiresAt = tappable.SpawnTime + tappable.ValidFor + TappablesManager.GRACE_PERIOD,
+        });
         var results = new ResultsEF.Builder();
 
         var awardedTappableChallenge = await challengeService.TryAwardTappableChallengeAsync(earthDb, accountId, tappable.Rarity, requestStartedOn, results, cancellationToken);

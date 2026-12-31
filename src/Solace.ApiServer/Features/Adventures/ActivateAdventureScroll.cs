@@ -58,46 +58,6 @@ internal static partial class ActivateAdventureScroll
 
         var now = command.HttpContext.GetTimestamp();
 
-        await earthDb.PlayerActiveAdventures
-            .Where(activeAdventure => activeAdventure.ProfileId == profileId && activeAdventure.ExpirationTime <= now)
-            .ExecuteDeleteAsync(cancellationToken);
-
-        if (request.ScrollsToDeactivate is { Length: > 0, } toDeactivate)
-        {
-            var deactivateSet = toDeactivate.ToHashSet();
-            var matching = await earthDb.PlayerActiveAdventures
-                .AsTracking()
-                .Where(activeAdventure => activeAdventure.ProfileId == profileId && deactivateSet.Contains(activeAdventure.Id))
-                .ToListAsync(cancellationToken);
-
-            foreach (var scroll in matching)
-            {
-                var runningInstance = buildplateInstancesManager.FindInstanceByEncounterId(scroll.Id);
-                if (runningInstance is not null)
-                {
-                    _ = buildplateInstancesManager.StopInstanceAsync(runningInstance.InstanceId, CancellationToken.None);
-                }
-            }
-
-            if (matching.Count > 0)
-            {
-                earthDb.PlayerActiveAdventures.RemoveRange(matching);
-                await earthDb.SaveChangesAsync(cancellationToken);
-            }
-        }
-
-        var activeCount = await earthDb.PlayerActiveAdventures
-            .AsNoTracking()
-            .CountAsync(activeAdventure => activeAdventure.ProfileId == profileId && activeAdventure.ExpirationTime > now, cancellationToken);
-
-        if (activeCount >= EnvironmentSettingsDefaults.DefaultCrystalSlotCap)
-        {
-            return TypedResults.Conflict(new ScrollLimitErrorResponse(
-                "ActiveScrollLimitReached",
-                $"Maximum active adventure crystal limit ({EnvironmentSettingsDefaults.DefaultCrystalSlotCap}) reached."
-            ));
-        }
-
         var candidates = await earthDb.EncounterBuildplates
             .AsNoTracking()
             .Where(encounter => encounter.Rarity == rarity)
@@ -117,39 +77,98 @@ internal static partial class ActivateAdventureScroll
 
         var chosen = AdventureHelpers.PickWeighted(candidates);
         var results = new ResultsEF.Builder();
+        List<Guid> instancesToStop = [];
+        PlayerActiveAdventureEF activeAdventure;
 
-        if (!await InventoryUtils.TakeStackableItemsAsync(earthDb, results, profileId, command.ItemId, 1, cancellationToken))
+        await using (var transaction = await earthDb.Database.BeginTransactionAsync(cancellationToken))
         {
-            return TypedResults.BadRequest();
+            // Serialize concurrent scroll activations for the same player to enforce the 3-crystal cap
+            await earthDb.Database.ExecuteSqlRawAsync(
+                """SELECT 1 FROM "Profiles" WHERE "Id" = {0} FOR UPDATE""",
+                [profileId],
+                cancellationToken);
+
+            await earthDb.PlayerActiveAdventures
+                .Where(active => active.ProfileId == profileId && active.ExpirationTime <= now)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            if (request.ScrollsToDeactivate is { Length: > 0, } toDeactivate)
+            {
+                var deactivateSet = toDeactivate.ToHashSet();
+                var matching = await earthDb.PlayerActiveAdventures
+                    .AsTracking()
+                    .Where(active => active.ProfileId == profileId && deactivateSet.Contains(active.Id))
+                    .ToListAsync(cancellationToken);
+
+                foreach (var scroll in matching)
+                {
+                    var runningInstance = buildplateInstancesManager.FindInstanceByEncounterId(scroll.Id);
+                    if (runningInstance is not null)
+                    {
+                        instancesToStop.Add(runningInstance.InstanceId);
+                    }
+                }
+
+                if (matching.Count > 0)
+                {
+                    earthDb.PlayerActiveAdventures.RemoveRange(matching);
+                    await earthDb.SaveChangesAsync(cancellationToken);
+                }
+            }
+
+            var activeCount = await earthDb.PlayerActiveAdventures
+                .AsNoTracking()
+                .CountAsync(active => active.ProfileId == profileId && active.ExpirationTime > now, cancellationToken);
+
+            if (activeCount >= EnvironmentSettingsDefaults.DefaultCrystalSlotCap)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return TypedResults.Conflict(new ScrollLimitErrorResponse(
+                    "ActiveScrollLimitReached",
+                    $"Maximum active adventure crystal limit ({EnvironmentSettingsDefaults.DefaultCrystalSlotCap}) reached."
+                ));
+            }
+
+            if (!await InventoryUtils.TakeStackableItemsAsync(earthDb, results, profileId, command.ItemId, 1, cancellationToken))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return TypedResults.BadRequest();
+            }
+
+            var hotbar = await earthDb.Hotbars
+                .AsTracking()
+                .FirstAsync(hotbar => hotbar.Id == profileId, cancellationToken);
+            await HotbarUtils.LimitToInventoryAsync(earthDb, profileId, hotbar, cancellationToken);
+
+            var durationMinutes = EnvironmentSettingsDefaults.GetCrystalDurationMinutes(rarity);
+            var expirationTime = now + TimeSpan.FromMinutes(durationMinutes);
+            var tileId = TappablesManager.LocationToTileIdString(request.Coordinate.Latitude, request.Coordinate.Longitude);
+
+            activeAdventure = new PlayerActiveAdventureEF
+            {
+                Id = Guid.CreateVersion7(),
+                ProfileId = profileId,
+                AdventureBuildplateId = chosen.Id,
+                CrystalItemId = command.ItemId,
+                Rarity = rarity,
+                Lat = request.Coordinate.Latitude,
+                Lon = request.Coordinate.Longitude,
+                TileId = tileId,
+                SpawnTime = now,
+                ExpirationTime = expirationTime,
+            };
+
+            earthDb.PlayerActiveAdventures.Add(activeAdventure);
+            await earthDb.SaveChangesAsync(cancellationToken);
+
+            await ActivityLogUtils.AddEntryAsync(earthDb, results, profileId, new AdventureCrystalActivatedEntryEF(profileId, now), cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
-        var hotbar = await earthDb.Hotbars
-            .AsTracking()
-            .FirstAsync(hotbar => hotbar.Id == profileId, cancellationToken);
-        await HotbarUtils.LimitToInventoryAsync(earthDb, profileId, hotbar, cancellationToken);
-
-        var durationMinutes = EnvironmentSettingsDefaults.GetCrystalDurationMinutes(rarity);
-        var expirationTime = now + TimeSpan.FromMinutes(durationMinutes);
-        var tileId = TappablesManager.LocationToTileIdString(request.Coordinate.Latitude, request.Coordinate.Longitude);
-
-        var activeAdventure = new PlayerActiveAdventureEF
+        foreach (var instanceId in instancesToStop)
         {
-            Id = Guid.CreateVersion7(),
-            ProfileId = profileId,
-            AdventureBuildplateId = chosen.Id,
-            CrystalItemId = command.ItemId,
-            Rarity = rarity,
-            Lat = request.Coordinate.Latitude,
-            Lon = request.Coordinate.Longitude,
-            TileId = tileId,
-            SpawnTime = now,
-            ExpirationTime = expirationTime,
-        };
-
-        earthDb.PlayerActiveAdventures.Add(activeAdventure);
-        await earthDb.SaveChangesAsync(cancellationToken);
-
-        await ActivityLogUtils.AddEntryAsync(earthDb, results, profileId, new AdventureCrystalActivatedEntryEF(profileId, now), cancellationToken);
+            _ = buildplateInstancesManager.StopInstanceAsync(instanceId, CancellationToken.None);
+        }
 
         var location = new ActiveLocation(
             activeAdventure.Id,

@@ -21,6 +21,7 @@ public static partial class UpdateRole
     private static async ValueTask<Results<Ok, NotFound<string>, BadRequest<string>, BadRequest<IEnumerable<IdentityError>>>> HandleAsync(
         UpdateRoleCommand command,
         RoleManager<ApplicationRole> roleManager,
+        ApplicationDbContext webPortalDb,
         IHttpContextAccessor httpContextAccessor,
         CancellationToken cancellationToken)
     {
@@ -46,6 +47,32 @@ public static partial class UpdateRole
             }
         }
 
+        var currentClaims = await roleManager.GetClaimsAsync(role);
+        var currentPermissionClaims = currentClaims.Where(c => c.Type == "Permission").ToList();
+
+        if (!UserUtils.CanManageRolePermissions(
+            httpContextAccessor.HttpContext?.User,
+            command.Permissions,
+            currentPermissionClaims.Select(claim => claim.Value),
+            role.IsBuiltIn,
+            out var permissionError))
+        {
+            return TypedResults.BadRequest(permissionError);
+        }
+
+        if (!role.IsBuiltIn && !RoleConstants.IsValidHexColor(command.Color))
+        {
+            return TypedResults.BadRequest("Role color must be a valid 6-digit hex color (e.g. #99AAB5).");
+        }
+
+        var originalRoleName = role.Name;
+        var requestedPermissions = command.Permissions.Distinct(StringComparer.Ordinal).ToList();
+        var permissionsChanged = !currentPermissionClaims
+            .Select(claim => claim.Value)
+            .ToHashSet(StringComparer.Ordinal)
+            .SetEquals(requestedPermissions);
+        var nameChanged = !role.IsBuiltIn && !string.Equals(originalRoleName, command.Name, StringComparison.Ordinal);
+
         if (!role.IsBuiltIn)
         {
             role.Name = command.Name;
@@ -58,15 +85,22 @@ public static partial class UpdateRole
             }
         }
 
-        var currentClaims = await roleManager.GetClaimsAsync(role);
-        foreach (var claim in currentClaims.Where(c => c.Type == "Permission"))
+        if (permissionsChanged)
         {
-            await roleManager.RemoveClaimAsync(role, claim);
+            foreach (var claim in currentPermissionClaims)
+            {
+                await roleManager.RemoveClaimAsync(role, claim);
+            }
+
+            foreach (var perm in requestedPermissions)
+            {
+                await roleManager.AddClaimAsync(role, new Claim("Permission", perm));
+            }
         }
 
-        foreach (var perm in command.Permissions)
+        if (permissionsChanged || nameChanged)
         {
-            await roleManager.AddClaimAsync(role, new Claim("Permission", perm));
+            await UserUtils.RotateSecurityStampForRoleUsersAsync(webPortalDb, role.Id, cancellationToken);
         }
 
         return TypedResults.Ok();

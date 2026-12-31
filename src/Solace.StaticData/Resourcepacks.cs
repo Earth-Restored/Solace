@@ -36,10 +36,31 @@ public sealed class Resourcepacks
             return null;
         }
 
-        var cachedPath = Path.Combine(GenoaCacheDirectory, name);
-        if (File.Exists(cachedPath))
+        if (name.Contains('/') || name.Contains('\\') || name.Contains("..", StringComparison.Ordinal) || name.Contains('\0'))
         {
-            return cachedPath;
+            return null;
+        }
+
+        if (Guid.TryParse(name, out var cachedId))
+        {
+            var cachedPath = GetCachedResourcepackPath(cachedId);
+            if (File.Exists(cachedPath))
+            {
+                return cachedPath;
+            }
+        }
+        else
+        {
+            var cacheRoot = Path.GetFullPath(GenoaCacheDirectory);
+            var cacheRootWithSep = cacheRoot.EndsWith(Path.DirectorySeparatorChar)
+                ? cacheRoot
+                : cacheRoot + Path.DirectorySeparatorChar;
+            var candidatePath = Path.GetFullPath(Path.Combine(cacheRoot, name));
+
+            if (candidatePath.StartsWith(cacheRootWithSep, StringComparison.Ordinal) && File.Exists(candidatePath))
+            {
+                return candidatePath;
+            }
         }
 
         if (string.Equals(GenoaResourcepackName, name, StringComparison.OrdinalIgnoreCase))

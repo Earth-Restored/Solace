@@ -119,6 +119,7 @@ internal static partial class Program
         builder.Services.AddSingleton<Features.PlayfabApi.Catalog.CatalogService>();
         builder.Services.AddSingleton<Features.PlayfabApi.Inventory.PlayfabReceiptService>();
         builder.Services.AddSingleton<Features.PlayfabApi.Skins.SkinPackService>();
+        builder.Services.AddSingleton<Features.Live.Login.OAuthAuthorizationCodeStore>();
 
         builder.Services.Configure<Features.Live.Login.AuthSettings>(builder.Configuration.GetSection("Authentication:Login"));
         builder.Services.Configure<Features.XboxLive.AuthSettings>(builder.Configuration.GetSection("Authentication:XboxLive"));
@@ -172,10 +173,10 @@ internal static partial class Program
                 {
                     OnTicketReceived = context =>
                     {
-                        if (string.IsNullOrEmpty(context.ReturnUri) || context.ReturnUri is "/")
-                        {
-                            context.ReturnUri = "/login.live.com/ppsecure/InlineConnect.srf";
-                        }
+                        var safeReturnUri = AuthRedirectValidation.SanitizeLocalReturnUrl(context.ReturnUri);
+                        context.ReturnUri = safeReturnUri is "/"
+                            ? AuthRedirectValidation.DefaultReturnUrl
+                            : safeReturnUri;
 
                         return Task.CompletedTask;
                     }
@@ -267,7 +268,7 @@ internal static partial class Program
 
         var forwardedHeadersOptions = new ForwardedHeadersOptions
         {
-            ForwardedHeaders = ForwardedHeaders.All,
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
         };
 
         forwardedHeadersOptions.KnownIPNetworks.Clear();
@@ -352,10 +353,13 @@ internal static partial class Program
         app.MapRazorComponents<App>();
 
         app.MapGet("/login", (string? returnUrl) =>
-            Results.Challenge(new AuthenticationProperties { RedirectUri = returnUrl ?? "/" }, [OpenIdConnectDefaults.AuthenticationScheme]));
+            Results.Challenge(
+                new AuthenticationProperties { RedirectUri = AuthRedirectValidation.SanitizeLocalReturnUrl(returnUrl) },
+                [OpenIdConnectDefaults.AuthenticationScheme]));
 
-        app.MapGet("/logout", (string? returnUrl) =>
-            Results.SignOut(new AuthenticationProperties { RedirectUri = returnUrl },
+        app.MapPost("/logout", ([Microsoft.AspNetCore.Mvc.FromForm] string? returnUrl) =>
+            Results.SignOut(
+                new AuthenticationProperties { RedirectUri = AuthRedirectValidation.SanitizeLocalReturnUrl(returnUrl) },
                 [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
 
         app.MapDefaultEndpoints();

@@ -13,7 +13,7 @@ namespace Solace.WebPortal.Features.Store.Items;
 [Handler]
 [MapDelete("items/{ItemId}")]
 [MapGroup<StoreGroup>]
-[Authorize(Policy = Permissions.EditRoles)]
+[Authorize(Policy = Permissions.EditStore)]
 public static partial class DeleteItem
 {
     public sealed record Command([property: FromRoute] Guid ItemId);

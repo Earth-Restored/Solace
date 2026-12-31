@@ -98,8 +98,8 @@ public static partial class UpdateUser
 
             if (!string.IsNullOrWhiteSpace(command.Request.NewPassword))
             {
-                await userManager.RemovePasswordAsync(targetUser);
-                var result = await userManager.AddPasswordAsync(targetUser, command.Request.NewPassword);
+                var resetToken = await userManager.GeneratePasswordResetTokenAsync(targetUser);
+                var result = await userManager.ResetPasswordAsync(targetUser, resetToken, command.Request.NewPassword);
                 if (!result.Succeeded)
                 {
                     return TypedResults.BadRequest(string.Join(", ", result.Errors.Select(e => e.Description)));
@@ -120,14 +120,29 @@ public static partial class UpdateUser
             rolesToRemove = [.. rolesToRemove.Where(roleName =>
                 allRoles.Any(role => role.Name == roleName && role.Position > userMinPosition && !role.IsBuiltIn))];
 
+            var rolesChanged = false;
+
             if (rolesToAdd.Count is not 0)
             {
-                await userManager.AddToRolesAsync(targetUser, rolesToAdd);
+                var addResult = await userManager.AddToRolesAsync(targetUser, rolesToAdd);
+                if (addResult.Succeeded)
+                {
+                    rolesChanged = true;
+                }
             }
 
             if (rolesToRemove.Count is not 0)
             {
-                await userManager.RemoveFromRolesAsync(targetUser, rolesToRemove);
+                var removeResult = await userManager.RemoveFromRolesAsync(targetUser, rolesToRemove);
+                if (removeResult.Succeeded)
+                {
+                    rolesChanged = true;
+                }
+            }
+
+            if (rolesChanged)
+            {
+                await userManager.UpdateSecurityStampAsync(targetUser);
             }
         }
 

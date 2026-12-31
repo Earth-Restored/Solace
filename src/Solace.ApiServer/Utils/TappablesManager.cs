@@ -14,7 +14,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 {
     public const int BASE_TAPPABLE_INTERACTION_RADIUS_METERS = 70;
     public const double TAPPABLE_INTERACTION_RADIUS_MARGIN_METERS = 5.0;
-    private static readonly TimeSpan GRACE_PERIOD = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan GRACE_PERIOD = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TILE_NOTIFICATION_THROTTLE = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan TILE_NOTIFICATION_RETENTION = TimeSpan.FromMinutes(2);
 
@@ -23,28 +23,29 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
     private readonly ILogger _logger;
     private readonly TimeProvider _timeProvider;
+    private readonly IHostApplicationLifetime _lifetime;
 
     private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Tappable Item, double MapX, double MapY)>> _tappables = [];
     private readonly ConcurrentDictionary<(int X, int Y), ConcurrentDictionary<Guid, (Encounter Item, double MapX, double MapY)>> _encounters = [];
     private readonly ConcurrentDictionary<(Guid AccountId, int TileX, int TileY), DateTimeOffset> _lastTileNotification = [];
     private int _pruneCounter;
 
-    public TappablesManager(ILogger<TappablesManager> logger, TimeProvider timeProvider)
+    public TappablesManager(ILogger<TappablesManager> logger, TimeProvider timeProvider, IHostApplicationLifetime lifetime)
     {
         _logger = logger;
         _timeProvider = timeProvider;
+        _lifetime = lifetime;
     }
 
     internal async Task InitializeAsync(EventBusClient eventBusClient)
     {
         _subscriber = await eventBusClient.AddSubscriberAsync("tappables",
             HandleEvent,
-            async exception =>
+            exception =>
             {
                 LogTappablesEventBusSubscriberError(exception);
-                Console.Error.WriteLine(exception);
-                Console.Error.Flush();
-                Environment.Exit(1);
+                _lifetime.StopApplication();
+                return Task.CompletedTask;
             });
         _requestSender = await eventBusClient.AddRequestSenderAsync();
     }
@@ -171,19 +172,23 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         return earthRadiusMeters * c;
     }
 
-    // TODO: actually use this
-#pragma warning disable IDE0060 // Remove unused parameter
-#pragma warning disable CA1822 // Mark members as static
-    public bool IsEncounterValidFor(Encounter encounter, DateTimeOffset requestTime, float lat, float lon)
-#pragma warning restore CA1822 // Mark members as static
-#pragma warning restore IDE0060 // Remove unused parameter
+    public static bool IsEncounterValidFor(Encounter encounter, DateTimeOffset requestTime, float? latitude, float? longitude, int extraRadiusMeters = 0)
     {
         if (encounter.SpawnTime - GRACE_PERIOD > requestTime || encounter.SpawnTime + encounter.ValidFor <= requestTime) // no grace period when checking end time because the buildplate instance shutdown does not include the grace period anyway
         {
             return false;
         }
 
-        // TODO: check player location is in radius, account for boosts
+        if (latitude is { } playerLatitude && longitude is { } playerLongitude)
+        {
+            if (!float.IsFinite(playerLatitude) || !float.IsFinite(playerLongitude) || playerLatitude < -90f || playerLatitude > 90f || playerLongitude < -180f || playerLongitude > 180f)
+            {
+                return false;
+            }
+
+            var maxDistanceMeters = BASE_TAPPABLE_INTERACTION_RADIUS_METERS + int.Max(0, extraRadiusMeters) + TAPPABLE_INTERACTION_RADIUS_MARGIN_METERS;
+            return CalculateDistanceMeters(encounter.Lat, encounter.Lon, playerLatitude, playerLongitude) <= maxDistanceMeters;
+        }
 
         return true;
     }

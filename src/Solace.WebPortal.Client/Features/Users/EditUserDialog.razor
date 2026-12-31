@@ -1,5 +1,6 @@
 @using Solace.WebPortal.Client.Features.Common
 @using Solace.WebPortal.Common.Features.Common
+@using Solace.WebPortal.Common.Features.Roles
 @using Solace.WebPortal.Common.Features.Users
 @inherits FluentDialogInstance
 @inject HttpClient Http
@@ -48,7 +49,9 @@
                         var canTouchRole = role.Position > UserMinPosition && !role.IsBuiltIn;
                         var isDisabled = IsReadOnly || _isSubmitting || !canTouchRole || !CanAssignRoles;
 
-                        <div style="@($"display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: var(--borderRadiusMedium); border: 1px solid var(--colorNeutralStroke1); border-left: 4px solid {role.Color}; background: {(isAssigned ? "var(--colorNeutralBackground2)" : "var(--colorNeutralBackground1)")}; opacity: {(isDisabled ? "0.7" : "1")};")">
+                        var roleColor = RoleConstants.SanitizeHexColor(role.Color);
+
+                        <div style="@($"display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: var(--borderRadiusMedium); border: 1px solid var(--colorNeutralStroke1); border-left: 4px solid {roleColor}; background: {(isAssigned ? "var(--colorNeutralBackground2)" : "var(--colorNeutralBackground1)")}; opacity: {(isDisabled ? "0.7" : "1")};")">
                             <FluentCheckbox Value="@isAssigned" ValueChanged="@(v => ToggleRole(role.Name, v))" Disabled="@isDisabled" Label="@role.Name" />
                             @if (role.IsBuiltIn)
                             {

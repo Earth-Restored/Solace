@@ -9,7 +9,6 @@ internal sealed class SetupSettings
     public string? KeyPath { get; init; }
     public bool? UseSubdomains { get; init; }
     public int? BaseBuildplatePort { get; init; }
-    public int? BuildplatePortCount { get; init; }
     public string? McJarPath { get; init; }
     public bool? AcceptEula { get; init; }
     public string? AdminPassword { get; init; }

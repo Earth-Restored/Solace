@@ -18,25 +18,44 @@ internal sealed partial class LevelUtils
             .Select(profile => new { profile.Level, profile.Experience, })
             .FirstAsync(cancellationToken);
 
-        var profileLevel = profile.Level;
+        var originalLevel = profile.Level;
+        var profileLevel = originalLevel;
 
-        var changed = false;
         while (profileLevel - 1 < staticData.Levels.Levels.Length && profile.Experience >= staticData.Levels.Levels[profileLevel - 1].ExperienceRequired)
         {
-            changed = true;
             profileLevel++;
-            var rewards = MakeLevelRewards(staticData.Levels.Levels[profileLevel - 2]);
-            await TokenUtils.AddTokenAsync(earthDb, results, new LevelUpTokenEF(accountId, profileLevel, rewards.ToDBRewardsModel()), cancellationToken);
         }
 
-        if (changed)
+        if (profileLevel <= originalLevel)
         {
-            await earthDb.Profiles
-                .Where(profile => profile.Id == accountId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(profile => profile.Level, profileLevel), cancellationToken);
-
-            results.Profile();
+            return;
         }
+
+        // Atomically claim the level transition so concurrent XP gains cannot emit duplicate LevelUpTokens
+        var updatedRows = await earthDb.Profiles
+            .Where(profile => profile.Id == accountId && profile.Level == originalLevel)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(profile => profile.Level, profileLevel), cancellationToken);
+
+        if (updatedRows is 0)
+        {
+            return;
+        }
+
+        // Keep any already-tracked ProfileEF in sync with the new Level and PostgreSQL xmin so subsequent SaveChangesAsync calls on the same DbContext do not self-conflict.
+        var trackedProfile = earthDb.ChangeTracker.Entries<Db.Earth.Models.ProfileEF>()
+            .FirstOrDefault(entry => entry.Entity.Id == accountId);
+        if (trackedProfile is not null)
+        {
+            await trackedProfile.ReloadAsync(cancellationToken);
+        }
+
+        for (var level = originalLevel + 1; level <= profileLevel; level++)
+        {
+            var rewards = MakeLevelRewards(staticData.Levels.Levels[level - 2]);
+            await TokenUtils.AddTokenAsync(earthDb, results, new LevelUpTokenEF(accountId, level, rewards.ToDBRewardsModel()), cancellationToken);
+        }
+
+        results.Profile();
     }
 
     public static Rewards MakeLevelRewards(PlayerLevels.Level level)

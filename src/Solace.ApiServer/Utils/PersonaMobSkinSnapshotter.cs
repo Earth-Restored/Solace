@@ -11,6 +11,8 @@ internal static class PersonaMobSkinSnapshotter
     private const int HeaderLength = 0x2000;
     private const int SectorSize = 0x1000;
     private const int ChunkCount = 1024;
+    private const int MaxRegionEntryBytes = 16 * 1024 * 1024;
+    private const long MaxTotalRegionBytes = 32L * 1024 * 1024;
     private const byte CompressionGzip = 1;
     private const byte CompressionZlib = 2;
     private const byte CompressionNone = 3;
@@ -23,7 +25,7 @@ internal static class PersonaMobSkinSnapshotter
         var entityEntries = inputZip.Entries
             .Where(entry => entry.FullName.StartsWith("entities/", StringComparison.OrdinalIgnoreCase)
                 && entry.FullName.EndsWith(".mca", StringComparison.OrdinalIgnoreCase)
-                && entry.Length >= HeaderLength)
+                && entry.Length is >= HeaderLength and <= MaxRegionEntryBytes)
             .ToList();
 
         if (entityEntries.Count is 0)
@@ -33,15 +35,23 @@ internal static class PersonaMobSkinSnapshotter
 
         var skinCache = new Dictionary<Guid, (byte[]? SkinPng, bool IsSlim)>();
         var updatedRegions = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        long totalRegionBytes = 0;
 
         foreach (var entry in entityEntries)
         {
+            if (totalRegionBytes + entry.Length > MaxTotalRegionBytes)
+            {
+                return serverDataZipBytes;
+            }
+
             byte[] regionBytes;
             using (var entryStream = entry.Open())
             {
                 regionBytes = new byte[entry.Length];
                 await entryStream.ReadExactlyAsync(regionBytes, cancellationToken);
             }
+
+            totalRegionBytes += regionBytes.Length;
 
             var updated = await ProcessRegionAsync(regionBytes, fallbackAccountId, earthDb, skinCache, cancellationToken);
             if (updated is not null)

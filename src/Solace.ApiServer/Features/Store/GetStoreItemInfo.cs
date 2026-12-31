@@ -21,6 +21,11 @@ internal sealed partial class GetStoreItemInfo(
 {
     internal readonly record struct Command(HttpContext HttpContext);
 
+    internal const int MaxBatchSize = 64;
+
+    internal static StoreItemInfoRequest[] ClampRequest(StoreItemInfoRequest[] request)
+        => request.Length > MaxBatchSize ? request[..MaxBatchSize] : request;
+
     private async ValueTask<EarthApiResponse<List<StoreItemInfo>>> HandleAsync(
         [AsParameters] Command command,
         CancellationToken cancellationToken)
@@ -32,15 +37,21 @@ internal sealed partial class GetStoreItemInfo(
             return new([]);
         }
 
-        List<StoreItemInfo> result = [with(request.Length)];
+        var clampedRequest = ClampRequest(request);
 
-        foreach (var item in request)
+        List<StoreItemInfo> result = [with(clampedRequest.Length)];
+        HashSet<(string StoreItemType, Guid Id)> seenItems = [];
+
+        foreach (var item in clampedRequest)
         {
             switch (item.StoreItemType)
             {
                 case "Buildplates":
                     {
-                        var itemId = Guid.Parse(item.Id);
+                        if (!Guid.TryParse(item.Id, out var itemId) || !seenItems.Add((item.StoreItemType, itemId)))
+                        {
+                            break;
+                        }
 
                         var buildplate = await earthDb.TemplateBuildplates
                             .AsNoTracking()

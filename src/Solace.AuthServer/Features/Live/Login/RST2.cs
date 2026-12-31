@@ -9,8 +9,10 @@ using System.Xml;
 using System.Xml.Serialization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Solace.Common.Asp.Auth;
+using Solace.Db.Earth;
 
 namespace Solace.AuthServer.Features.Live.Login;
 
@@ -49,6 +51,7 @@ public sealed partial class RST2
     // todo: strongly typed response, same as request
     private static async Task<Results<ContentHttpResult, BadRequest>> HandleAsync(
         HttpContext httpContext,
+        [FromServices] EarthDbContext earthDb,
         [FromServices] IOptions<AuthSettings> authSettingsOption,
         [FromServices] CryptoSecrets cryptoSecrets,
         [FromServices] TimeProvider timeProvider,
@@ -220,9 +223,9 @@ public sealed partial class RST2
             // user token request (user token + device token -> next user token + next session key + xbox token)
 
             Debug.Assert(request.Header.Security?.EncryptedData?.Id is "BinaryDAToken0");
-            var userTokenString = request.Header.Security?.EncryptedData.CipherData?.CipherValue;
+            var userTokenString = request.Header.Security?.EncryptedData?.CipherData?.CipherValue;
             Debug.Assert(request.Header.Security?.BinarySecurityToken?.Id is "DeviceDAToken");
-            var deviceDATokenString = request.Header.Security?.BinarySecurityToken.Value;
+            var deviceDATokenString = request.Header.Security?.BinarySecurityToken?.Value;
 
             string? deviceDATokenXMLStringEncoded = null;
             if (!string.IsNullOrEmpty(deviceDATokenString))
@@ -239,9 +242,19 @@ public sealed partial class RST2
             var deviceTokenString = string.Empty;
             if (deviceDATokenXMLString is not null)
             {
-                var deviceTokenXml = new XmlDocument();
-                deviceTokenXml.LoadXml(deviceDATokenXMLString);
-                deviceTokenString = deviceTokenXml.SelectSingleNode("/EncryptedData/CipherData/CipherValue")?.InnerText;
+                try
+                {
+                    var deviceTokenXml = new XmlDocument { XmlResolver = null };
+                    var readerSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+                    using var stringReader = new StringReader(deviceDATokenXMLString);
+                    using var xmlReader = XmlReader.Create(stringReader, readerSettings);
+                    deviceTokenXml.Load(xmlReader);
+                    deviceTokenString = deviceTokenXml.SelectSingleNode("/EncryptedData/CipherData/CipherValue")?.InnerText;
+                }
+                catch (XmlException)
+                {
+                    return TypedResults.BadRequest();
+                }
             }
 
             if (requestMultipleSecurityTokens.SecurityTokenRequests is null)
@@ -299,8 +312,28 @@ public sealed partial class RST2
                 ppEle.AppendChild(inlineauthurlEle);
                 reauthenticateURLDocument.AppendChild(ppEle);
 
+                byte[] reauthSessionKey;
+                if (userToken is not null && !string.IsNullOrEmpty(userToken.Data.SealedSessionKey))
+                {
+                    if (!SessionKeySealer.TryUnseal(userToken.Data.SealedSessionKey, cryptoSecrets.LoginUserTokenSecret, out var unsealedKey))
+                    {
+                        return TypedResults.BadRequest();
+                    }
+
+                    reauthSessionKey = unsealedKey;
+                }
+                else if (userToken is not null)
+                {
+                    // Legacy pre-upgrade token without a per-session key
+                    reauthSessionKey = ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!;
+                }
+                else
+                {
+                    reauthSessionKey = SessionKeySealer.GenerateSessionKey();
+                }
+
                 var reauthenticateURLDocumentCipherText = DoAESEncryption(
-                    ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!,
+                    reauthSessionKey,
                     nonce,
                     reauthenticateURLDocument.OuterXml
                 );
@@ -420,18 +453,49 @@ public sealed partial class RST2
             }
             else
             {
+                var profileStatus = await earthDb.Profiles
+                    .AsNoTracking()
+                    .Where(profile => profile.Id == userToken.Data.ProfileId)
+                    .Select(profile => new { profile.IsBanned, profile.TokensRevokedBefore })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (profileStatus is null
+                    || profileStatus.IsBanned
+                    || (profileStatus.TokensRevokedBefore is { } revokedBefore && userToken.Issued < revokedBefore))
+                {
+                    return TypedResults.BadRequest();
+                }
+
                 var headerValidity = ValidityDatePair.Create(authSettings.SoapHeaderValidityMinutes, timeProvider);
                 var nonce = GenerateNonce();
 
+                byte[] currentSessionKey;
+                if (!string.IsNullOrEmpty(userToken.Data.SealedSessionKey))
+                {
+                    if (!SessionKeySealer.TryUnseal(userToken.Data.SealedSessionKey, cryptoSecrets.LoginUserTokenSecret, out var unsealedKey))
+                    {
+                        return TypedResults.BadRequest();
+                    }
+
+                    currentSessionKey = unsealedKey;
+                }
+                else
+                {
+                    // Legacy pre-upgrade token without a per-session key; rotated to a per-session key below
+                    currentSessionKey = ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!;
+                }
+
+                var nextSessionKeyBytes = SessionKeySealer.GenerateSessionKey();
+                var nextSessionKey = Convert.ToBase64String(nextSessionKeyBytes);
+                var nextSealedSessionKey = SessionKeySealer.Seal(nextSessionKeyBytes, cryptoSecrets.LoginUserTokenSecret);
+
                 var nextUserTokenValidity = ValidityDatePair.Create(authSettings.UserTokenValidityMinutes, timeProvider);
-                var nextUserToken = userToken.Data;
+                var nextUserToken = userToken.Data with { SealedSessionKey = nextSealedSessionKey };
                 var nextUserTokenString = JwtUtils.Sign(nextUserToken, cryptoSecrets.LoginUserTokenSecret, nextUserTokenValidity);
 
                 var xboxTokenValidity = ValidityDatePair.Create(authSettings.XboxTokenValidityMinutes, timeProvider);
                 var xboxToken = new Common.XboxTicketToken(userToken.Data.ProfileId, userToken.Data.Username);
                 var xboxTokenString = JwtUtils.Sign(xboxToken, cryptoSecrets.LoginXboxTokenSecret, xboxTokenValidity);
-
-                var nextSessionKey = cryptoSecrets.LoginUserTokenSessionKeyBase64; // todo: random?
 
                 var tokenDocument = new XmlDocument();
 
@@ -520,7 +584,7 @@ public sealed partial class RST2
                 tokenDocument.AppendChild(requestSecurityTokenResponseCollection);
                 var tokenDocumentString = tokenDocument.OuterXml;
 
-                var tokenDocumentCipherText = DoAESEncryption(ImmutableCollectionsMarshal.AsArray(cryptoSecrets.LoginUserTokenSessionKey)!, nonce, tokenDocumentString);
+                var tokenDocumentCipherText = DoAESEncryption(currentSessionKey, nonce, tokenDocumentString);
 
                 var response = new XmlDocument();
                 var envelope = CreateElement(response, "S", "Envelope");

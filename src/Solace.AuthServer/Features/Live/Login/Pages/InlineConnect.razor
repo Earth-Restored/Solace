@@ -16,6 +16,7 @@
 @inject IDbContextFactory<EarthDbContext> EarthDbFactory
 @inject IOptions<AuthSettings> AuthSettings
 @inject CryptoSecrets CryptoSecrets
+@inject OAuthAuthorizationCodeStore OAuthCodeStore
 @inject StaticDataProvider StaticData
 @inject TimeProvider TimeProvider
 
@@ -61,9 +62,13 @@
                     This account does not have permission to create profiles.
                 </p>
                 <div style="margin-top: 20px; text-align: center;">
-                    <a href="/logout?returnUrl=@(Uri.EscapeDataString(CurrentUrl))" style="color: #fff; text-decoration: underline;">
-                        Sign out
-                    </a>
+                    <form method="post" action="/logout" style="display: inline;">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="@CurrentUrl" />
+                        <button type="submit" style="background: none; border: none; padding: 0; color: #fff; text-decoration: underline; cursor: pointer; font: inherit;">
+                            Sign out
+                        </button>
+                    </form>
                 </div>
             }
             else if (SelectedProfile is not null)
@@ -97,7 +102,7 @@
                                     external.Property('DAToken', `<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#" Id="BinaryDAToken0"><CipherData><CipherValue>@HandoffToken</CipherValue></CipherData></EncryptedData>`);
                                     external.Property('DAStartTime', '@(HandoffTokenValidity!.Value.IssuedStr)');
                                     external.Property('DAExpires', '@(HandoffTokenValidity!.Value.ExpiresStr)');
-                                    external.Property('DASessionKey', '@CryptoSecrets.LoginUserTokenSessionKeyBase64');
+                                    external.Property('DASessionKey', '@HandoffSessionKeyBase64');
                                     external.Property('FirstName', '@SelectedProfile.Username');
                                     external.Property('LastName', '@SelectedProfile.Username');
                                     external.Property('SigninName', '@SelectedProfile.Username');
@@ -188,7 +193,11 @@
                 }
 
                 <div class="logout-wrapper">
-                    <a class="logout-link" href="/logout?returnUrl=@(Uri.EscapeDataString(CurrentUrl))">Sign out</a>
+                    <form method="post" action="/logout" style="display: inline;">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="@CurrentUrl" />
+                        <button type="submit" class="logout-link" style="background: none; border: none; padding: 0; cursor: pointer; font: inherit;">Sign out</button>
+                    </form>
                 </div>
             }
         </Authorized>
@@ -199,6 +208,7 @@
     private List<ProfileDto>? Profiles;
     private ProfileDto? SelectedProfile;
     private string? HandoffToken;
+    private string? HandoffSessionKeyBase64;
     private ValidityDatePair? HandoffTokenValidity;
 
     [SupplyParameterFromForm]
@@ -221,6 +231,9 @@
 
     private string? OAuthRedirectUri => HttpContextAccessor.HttpContext?.Request.Query["redirect_uri"].FirstOrDefault();
     private string? OAuthState => HttpContextAccessor.HttpContext?.Request.Query["state"].FirstOrDefault();
+    private string? OAuthClientId => HttpContextAccessor.HttpContext?.Request.Query["client_id"].FirstOrDefault();
+    private string? OAuthCodeChallenge => HttpContextAccessor.HttpContext?.Request.Query["code_challenge"].FirstOrDefault();
+    private string? OAuthCodeChallengeMethod => HttpContextAccessor.HttpContext?.Request.Query["code_challenge_method"].FirstOrDefault();
 
     protected override async Task OnInitializedAsync()
     {
@@ -241,9 +254,9 @@
         Profiles = await earthDb.Profiles
             .AsNoTracking()
             .Where(profile => profile.WebPortalAccountId == AccountId.Value)
-            .Select(profile => new { profile.Id, profile.Username, profile.Level, profile.Experience, PurchasedRubies = profile.Rubies.Purchased, EarnedRubies = profile.Rubies.Earned })
+            .Select(profile => new { profile.Id, profile.Username, profile.Level, profile.Experience, PurchasedRubies = profile.Rubies.Purchased, EarnedRubies = profile.Rubies.Earned, profile.IsBanned })
             .AsAsyncEnumerable()
-            .Select(profile => new ProfileDto(profile.Id, profile.Username!, profile.Level, GetLevelProgressPercentage(profile.Level, profile.Experience, StaticData.Levels), profile.PurchasedRubies + profile.EarnedRubies))
+            .Select(profile => new ProfileDto(profile.Id, profile.Username!, profile.Level, GetLevelProgressPercentage(profile.Level, profile.Experience, StaticData.Levels), profile.PurchasedRubies + profile.EarnedRubies, profile.IsBanned))
             .ToListAsync();
     }
 
@@ -258,6 +271,12 @@
         var profile = Profiles?.FirstOrDefault(profile => profile.Id == profileId);
         if (profile is null)
         {
+            return;
+        }
+
+        if (profile.IsBanned)
+        {
+            ErrorMessage = "This profile is banned and cannot sign in.";
             return;
         }
 
@@ -332,7 +351,7 @@
             return;
         }
 
-        SelectedProfile = new ProfileDto(newProfile.Id, newProfile.Username, newProfile.Level, GetLevelProgressPercentage(newProfile.Level, newProfile.Experience, StaticData.Levels), newProfile.Rubies.Total);
+        SelectedProfile = new ProfileDto(newProfile.Id, newProfile.Username, newProfile.Level, GetLevelProgressPercentage(newProfile.Level, newProfile.Experience, StaticData.Levels), newProfile.Rubies.Total, newProfile.IsBanned);
         CreateToken();
     }
 
@@ -343,10 +362,26 @@
             return;
         }
 
+        if (!string.IsNullOrEmpty(OAuthRedirectUri))
+        {
+            HandoffToken = OAuthCodeStore.IssueCode(
+                SelectedProfile.Id,
+                SelectedProfile.Username,
+                OAuthClientId,
+                OAuthRedirectUri,
+                OAuthCodeChallenge,
+                OAuthCodeChallengeMethod);
+            return;
+        }
+
         HandoffTokenValidity = ValidityDatePair.Create(AuthSettings.Value.UserTokenValidityMinutes, TimeProvider);
+        var sessionKey = SessionKeySealer.GenerateSessionKey();
+        HandoffSessionKeyBase64 = Convert.ToBase64String(sessionKey);
+        var sealedSessionKey = SessionKeySealer.Seal(sessionKey, CryptoSecrets.LoginUserTokenSecret);
         var token = new UserToken(
             SelectedProfile.Id,
-            SelectedProfile.Username
+            SelectedProfile.Username,
+            sealedSessionKey
         );
         HandoffToken = JwtUtils.Sign(token, CryptoSecrets.LoginUserTokenSecret, HandoffTokenValidity.Value);
     }
@@ -376,13 +411,14 @@
     private sealed class ProfileDto
     {
         [SetsRequiredMembers]
-        public ProfileDto(Guid id, string username, int level, float? levelProgressPercentage, int rubies)
+        public ProfileDto(Guid id, string username, int level, float? levelProgressPercentage, int rubies, bool isBanned)
         {
             Id = id;
             Username = username;
             Level = level;
             LevelProgressPercentage = levelProgressPercentage;
             Rubies = rubies;
+            IsBanned = isBanned;
         }
 
         public required Guid Id { get; set; }
@@ -394,5 +430,7 @@
         public required float? LevelProgressPercentage { get; set; }
 
         public required int Rubies { get; set; }
+
+        public required bool IsBanned { get; set; }
     }
 }

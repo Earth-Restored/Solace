@@ -43,6 +43,8 @@ public sealed partial class SolaceIntegrationTests
         var prod = ((json!["result"] ?? json["Result"])!["serviceEnvironments"] ?? (json["result"] ?? json["Result"])!["ServiceEnvironments"])!["production"];
         var serviceUri = (prod!["serviceUri"] ?? prod["ServiceUri"])?.GetValue<string>();
         await Assert.That(serviceUri).IsNotNull();
-        await Assert.That(serviceUri!).StartsWith("https://play.solace.example");
+        // X-Forwarded-Proto is honored while X-Forwarded-Host is intentionally ignored (INF-M1)
+        await Assert.That(serviceUri!).StartsWith("https://");
+        await Assert.That(serviceUri!).DoesNotContain("play.solace.example");
     }
 }

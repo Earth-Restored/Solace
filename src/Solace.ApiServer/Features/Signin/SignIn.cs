@@ -1,6 +1,7 @@
 using Immediate.Apis.Shared;
 using Immediate.Handlers.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using Solace.ApiServer.Authentication;
 using Solace.ApiServer.Utils;
 using Solace.Common.Asp.Auth;
@@ -48,9 +49,9 @@ internal sealed partial class SignIn(
             return TypedResults.BadRequest();
         }
 
-        if (signinRequest.SessionTicket.Length < 37)
+        if (string.IsNullOrEmpty(signinRequest.SessionTicket) || signinRequest.SessionTicket.Length < 37)
         {
-            LogBadSignInRequestWarning(logger, $"Bad request parts ({signinRequest.SessionTicket.Length})");
+            LogBadSignInRequestWarning(logger, $"Bad request parts ({signinRequest.SessionTicket?.Length ?? 0})");
             return TypedResults.BadRequest();
         }
 
@@ -59,6 +60,7 @@ internal sealed partial class SignIn(
         var userIdString = signinRequest.SessionTicket.AsSpan(0, GuidLength);
         var jwt = signinRequest.SessionTicket.AsSpan(GuidLength + 1);
 
+        DateTimeOffset? ticketIssuedAt = null;
         if (Guid.TryParse(userIdString, out var userId))
         {
             var token = JwtUtils.Verify<PlayfabSessionTicket>(jwt.ToString(), cryptoSecrets.PlayfabSessionTicketSecret, logger, timeProvider);
@@ -80,10 +82,12 @@ internal sealed partial class SignIn(
                 LogBadSignInRequestWarning(logger, "Invalid user id does not match token user id");
                 return TypedResults.BadRequest();
             }
+
+            ticketIssuedAt = token.Issued;
         }
         else
         {
-            var localLoginOnly = configuration.GetValue<bool>("Authentication:LocalLoginOnly");
+            var localLoginOnly = configuration.GetValue("Authentication:LocalLoginOnly", defaultValue: true);
             if (localLoginOnly)
             {
                 LogMicrosoftLoginDisabled(logger);
@@ -108,6 +112,20 @@ internal sealed partial class SignIn(
             userId = ProfileIdTranslator.ToGuid(userIdString);
 
             await earthDb.EnsureAccountExists(userId);
+        }
+
+        var profileStatus = await earthDb.Profiles
+            .AsNoTracking()
+            .Where(profile => profile.Id == userId)
+            .Select(profile => new { profile.IsBanned, profile.TokensRevokedBefore })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (profileStatus is null
+            || profileStatus.IsBanned
+            || (ticketIssuedAt.HasValue && profileStatus.TokensRevokedBefore is { } revokedBefore && ticketIssuedAt.Value < revokedBefore))
+        {
+            LogBadSignInRequestWarning(logger, "Account is banned or session revoked");
+            return TypedResults.BadRequest();
         }
 
         await TutorialTokenSeeder.EnsureTutorialSeededAsync(earthDb, userId, cancellationToken);

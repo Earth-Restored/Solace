@@ -19,10 +19,14 @@ internal sealed partial class InstanceManager : IAsyncDisposable
     private RequestHandler? _requestHandler;
 
     private readonly Dictionary<Guid, ActiveInstance> _activeInstances = [];
+    private int _startingInstances;
     private bool _shuttingDown;
+
+    public int MaxActiveInstances { get; set; } = 64;
 
     private readonly ILogger<InstanceManager> _logger;
     private readonly Lock _lock = new();
+    private readonly SemaphoreSlim _previewSemaphore = new(2, 2);
 
     [JsonConverter(typeof(JsonStringEnumConverter<InstanceType>))]
     internal enum InstanceType
@@ -107,6 +111,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
         _starter = starter;
         _timeProvider = timeProvider;
         _logger = logger;
+        _starter.OnServerUnexpectedExit = HandleFabricServerCrashAsync;
     }
 
     [SupportedOSPlatform("android")]
@@ -133,8 +138,19 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                         {
                             return null;
                         }
+
+                        if (_activeInstances.Count + _startingInstances >= MaxActiveInstances)
+                        {
+                            LogMaxActiveInstancesReached(MaxActiveInstances);
+                            return null;
+                        }
+
+                        _startingInstances++;
                     }
 
+                    var reservedStartSlot = true;
+                    try
+                    {
                     StartRequest startRequest;
                     try
                     {
@@ -200,7 +216,7 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                         return null;
                     }
 
-                    var instanceId = Guid.CreateVersion7();
+                    var instanceId = Guid.NewGuid();
                     LogStartingBuildplateInstance(instanceId);
 
                     var loadResponse = await FetchServerDataAsync(buildplateSource, startRequest.PlayerId, startRequest.BuildplateId, cancellationToken);
@@ -246,6 +262,8 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                     lock (_lock)
                     {
                         _activeInstances[instanceId] = activeInstance;
+                        _startingInstances--;
+                        reservedStartSlot = false;
                     }
 
                     await SendEventBusMessageAsync("started", JsonSerializer.Serialize(new StartNotification(
@@ -269,6 +287,17 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                     }
 
                     return instanceId.ToString();
+                    }
+                    finally
+                    {
+                        if (reservedStartSlot)
+                        {
+                            lock (_lock)
+                            {
+                                _startingInstances--;
+                            }
+                        }
+                    }
                 }
                 else if (request.Type is "preview")
                 {
@@ -286,7 +315,17 @@ internal sealed partial class InstanceManager : IAsyncDisposable
                     }
 
                     LogGeneratingBuildplatePreview();
-                    var preview = await PreviewGenerator.GeneratePreviewAsync(serverData, previewRequest.Night, _starter.JavaCmd, _starter.FountainBridgeJarPath, _logger, cancellationToken);
+                    string? preview;
+                    await _previewSemaphore.WaitAsync(cancellationToken);
+                    try
+                    {
+                        preview = await PreviewGenerator.GeneratePreviewAsync(serverData, previewRequest.Night, _starter.JavaCmd, _starter.FountainBridgeJarPath, _logger, cancellationToken);
+                    }
+                    finally
+                    {
+                        _previewSemaphore.Release();
+                    }
+
                     if (preview is null)
                     {
                         LogCouldNotGeneratePreviewForBuildplate();
@@ -417,6 +456,36 @@ internal sealed partial class InstanceManager : IAsyncDisposable
 
         await SendEventBusMessageAsync("stopped", instanceId.ToString(), cancellationToken);
         LogBuildplateInstanceStopped(instanceId);
+    }
+
+    internal async Task HandleFabricServerCrashAsync()
+    {
+        List<ActiveInstance> staleInstances;
+        lock (_lock)
+        {
+            if (_activeInstances.Count is 0)
+            {
+                return;
+            }
+
+            staleInstances = [.. _activeInstances.Values];
+            _activeInstances.Clear();
+        }
+
+        LogInvalidatingActiveInstancesAfterCrash(staleInstances.Count);
+
+        foreach (var instance in staleInstances)
+        {
+            if (instance.Cts is not null)
+            {
+                await instance.Cts.CancelAsync();
+                instance.Cts.Dispose();
+                instance.Cts = null;
+            }
+
+            await SendEventBusMessageAsync("shuttingDown", instance.InstanceId.ToString(), CancellationToken.None);
+            await SendEventBusMessageAsync("stopped", instance.InstanceId.ToString(), CancellationToken.None);
+        }
     }
 
     internal static async Task WaitUntilUnloadTimeAsync(DateTimeOffset shutdownTime, TimeProvider timeProvider, CancellationToken cancellationToken)
@@ -566,4 +635,10 @@ internal sealed partial class InstanceManager : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Bad stop request")]
     private partial void LogBadStopRequest();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting buildplate start request because max active instances ({MaxActiveInstances}) was reached")]
+    private partial void LogMaxActiveInstancesReached(int MaxActiveInstances);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Invalidating {Count} active buildplate instance(s) after unexpected Fabric server exit")]
+    private partial void LogInvalidatingActiveInstancesAfterCrash(int Count);
 }
