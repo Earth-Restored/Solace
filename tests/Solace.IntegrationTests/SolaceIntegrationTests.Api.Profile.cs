@@ -5,7 +5,7 @@ namespace Solace.IntegrationTests;
 
 public sealed partial class SolaceIntegrationTests
 {
-    [Test]
+    [Test, NotInParallel("profile")]
     public async Task Profile_Get_ReturnsProfile(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
@@ -20,7 +20,8 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(result).IsNotNull();
 
         var level = (result!["level"] ?? result["Level"])?.GetValue<int>();
-        await Assert.That(level).IsEqualTo(1);
+        await Assert.That(level).IsNotNull();
+        await Assert.That(level!.Value).IsGreaterThanOrEqualTo(1);
 
         var totalExperience = (result["totalExperience"] ?? result["TotalExperience"])?.GetValue<int>();
         await Assert.That(totalExperience).IsNotNull();

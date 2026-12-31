@@ -174,7 +174,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(collectResponse).IsOk();
     }
 
-    [Test]
+    [Test, NotInParallel("workshop_smelting")]
     public async Task Workshop_Smelting_Lifecycle_StartCheckAndStop(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -291,7 +291,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(state).IsEqualTo("Locked");
     }
 
-    [Test, NotInParallel("profile_rubies")]
+    [Test, NotInParallel(["profile", "workshop_crafting", "workshop_smelting"])]
     public async Task Workshop_UnlockSlot_ValidPrice_UnlocksSlotAndSpendsRubies(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))

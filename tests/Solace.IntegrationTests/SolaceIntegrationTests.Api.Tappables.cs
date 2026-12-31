@@ -50,7 +50,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(locationType).IsNotNull();
     }
 
-    [Test, NotInParallel("profile_rubies")]
+    [Test, NotInParallel("profile")]
     public async Task Tappables_Redeem_ValidTappable_GivesRewardsAndPreventsDoubleRedeem(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
@@ -286,7 +286,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(redeemResponse.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Tappables_Redeem_EnforcesDistanceWithMargin_AndAppliesTappableRadiusBoost(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))

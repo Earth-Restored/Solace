@@ -136,7 +136,7 @@ public sealed partial class SolaceIntegrationTests
         }
     }
 
-    [Test, NotInParallel(["tokens", "adventures", "profile_rubies"])]
+    [Test, NotInParallel(["tokens", "adventures", "profile"])]
     public async Task Adventures_RewardToken_RedeemGrantsRewardsAndDeletesToken(CancellationToken cancellationToken)
     {
         Guid tokenId;

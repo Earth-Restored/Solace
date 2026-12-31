@@ -172,7 +172,7 @@ public sealed partial class SolaceIntegrationTests
         }
     }
 
-    [Test, NotInParallel(["tokens", "inventory", "profile_rubies"])]
+    [Test, NotInParallel(["tokens", "inventory", "profile"])]
     public async Task Tutorial_FtueGifts_CraftingAndSmelting_GrantStarterMaterialsAndRubies(CancellationToken cancellationToken)
     {
         Guid craftingGiftId;

@@ -73,7 +73,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(type).IsEqualTo("NfcMiniFig");
     }
 
-    [Test, NotInParallel("boosts")]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_ActivateMiniFig_ActivatesMiniFigBoost(CancellationToken cancellationToken)
     {
         using var client = await CreateAuthenticatedApiClientAsync(cancellationToken);
@@ -115,7 +115,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(activeFound).IsTrue();
     }
 
-    [Test, NotInParallel("boosts")]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_Potion_ActivateAndDeactivate_UpdatesActiveBoosts(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -220,7 +220,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Test, NotInParallel(["boosts", "profile_health"])]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_Potion_ExpiresAndIsPrunedAfterDuration(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -316,7 +316,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(healthPctAfter).IsEqualTo(100.0f);
     }
 
-    [Test, NotInParallel("boosts")]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_Potion_SameType_ExtendsSameLevel_OverwritesLower_RejectsLowerOverHigher(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -405,7 +405,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(deactivateResp).IsOk();
     }
 
-    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_MiniFig_PerInstanceCooldown_ExtendsSameBoostType_AndDeactivates(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -553,7 +553,7 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(activeMinis5.Count).IsEqualTo(0);
     }
 
-    [Test, NotInParallel(["boosts", "profile_health"])]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_Effects_EatingBoost_IncreasesFoodHealing(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -643,7 +643,7 @@ public sealed partial class SolaceIntegrationTests
         }
     }
 
-    [Test, NotInParallel(["boosts", "profile_health"])]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_Effects_MaxHealthBoost_AllowsHealingAboveBaseMaxAndClampsOnDeactivate(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
@@ -741,7 +741,7 @@ public sealed partial class SolaceIntegrationTests
         }
     }
 
-    [Test, NotInParallel(["boosts", "profile_rubies"])]
+    [Test, NotInParallel(["boosts", "profile"])]
     public async Task Boosts_Effects_ItemXpBoost_IncreasesTappableExperiencePoints(CancellationToken cancellationToken)
     {
         await using (var earthDb = EarthDbContext.CreateFromConnection(_fixture.EarthConnectionString))
