@@ -44,7 +44,7 @@ public sealed partial class SkinPackService
 
     public const string CustomWideGeometryName = "geometry.humanoid.custom.solace";
     public const string CustomSlimGeometryName = "geometry.humanoid.customSlim.solace";
-    public const float BodyOverlayInflate = 0.5f;
+    public const float BodyOverlayInflate = 0.25f;
 
     public Guid ComputePackId(Guid playerId, ReadOnlySpan<byte> skinBytes)
     {
