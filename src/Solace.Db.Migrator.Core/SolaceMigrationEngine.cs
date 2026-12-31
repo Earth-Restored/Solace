@@ -324,7 +324,6 @@ public sealed class SolaceMigrationEngine
                     WebPortalAccountId = owner is null ? null : MapGuidToLong(Guid.Parse(owner)),
                     CreatedDate = DateTimeOffset.FromUnixTimeSeconds(account.CreatedDate),
                     Username = account.Username ?? "new profile",
-                    ProfilePictureUrl = account.ProfilePictureUrl is ProfileEF.DefaultPictureUrl ? null : account.ProfilePictureUrl,
                     Health = account.Profile.Health,
                     Experience = account.Profile.Experience,
                     Level = account.Profile.Level,

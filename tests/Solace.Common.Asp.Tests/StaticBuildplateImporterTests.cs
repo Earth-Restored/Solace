@@ -239,7 +239,6 @@ public sealed class StaticBuildplateImporterTests
                     WebPortalAccountId = null,
                     CreatedDate = DateTimeOffset.UtcNow,
                     Username = "tester",
-                    ProfilePictureUrl = string.Empty,
                 });
                 db.TemplateBuildplates.Add(new TemplateBuildplateEF
                 {

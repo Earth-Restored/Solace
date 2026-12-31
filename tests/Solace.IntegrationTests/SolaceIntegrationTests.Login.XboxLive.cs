@@ -377,6 +377,18 @@ public sealed partial class SolaceIntegrationTests
         await Assert.That(gamerTag).IsNotNull();
 
         await Assert.That(gamerTag["value"]!.GetValue<string>()).IsEqualTo(IntegrationTestsFixture.ProfileUsername);
+
+        var gamePic = settings.FirstOrDefault(node =>
+            node is JsonObject nodeObject &&
+            nodeObject["id"] is JsonValue id &&
+            id.GetValue<string>() is "GameDisplayPicRaw");
+
+        await Assert.That(gamePic).IsNotNull();
+
+        var picUrl = new Uri(gamePic["value"]!.GetValue<string>());
+        using var picResponse = await _fixture.AuthServerClient.GetAsync($"{picUrl.PathAndQuery}&w=64&h=64", cancellationToken);
+        await Assert.That(picResponse).IsOk();
+        await Assert.That(picResponse.Content.Headers.ContentType?.MediaType).IsEqualTo("image/png");
     }
 
     [Test]

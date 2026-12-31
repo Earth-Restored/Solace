@@ -720,7 +720,6 @@ public sealed class EarthDbContext : DbContext, IDataProtectionKeyContext
             WebPortalAccountId = webPortalAccountId,
             CreatedDate = TimeProvider.GetUtcNow(),
             Username = string.IsNullOrEmpty(username) ? $"player_{id:N}" : username,
-            ProfilePictureUrl = null,
         };
 
         account.ProfileVersions = new ProfileVersions() { Id = id, ProfileRef = account, };

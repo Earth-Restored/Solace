@@ -6,8 +6,6 @@ namespace Solace.Db.Earth.Models;
 
 public sealed class ProfileEF : IEntityWithId<Guid>
 {
-    public const string DefaultPictureUrl = "images/default_pfp.png";
-
     public required Guid Id { get; set; }
 
     public required long? WebPortalAccountId { get; set; }
@@ -15,8 +13,6 @@ public sealed class ProfileEF : IEntityWithId<Guid>
     public required DateTimeOffset CreatedDate { get; set; }
 
     public required string Username { get; set; }
-
-    public required string? ProfilePictureUrl { get; set; }
 
     public byte[]? SkinImageData { get; set; } // .png
 

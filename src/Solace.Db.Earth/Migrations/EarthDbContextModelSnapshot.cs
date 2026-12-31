@@ -17,7 +17,7 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230091656_AddProfileBanAndRevocation";
+    public override string LastMigrationId => "20261231194406_RemoveProfilePictureUrl";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -873,9 +873,6 @@ partial class EarthDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("Level")
                     .HasColumnType("integer");
-
-                b.Property<string>("ProfilePictureUrl")
-                    .HasColumnType("text");
 
                 b.Property<byte[]>("SkinImageData")
                     .HasMaxLength(16384)
