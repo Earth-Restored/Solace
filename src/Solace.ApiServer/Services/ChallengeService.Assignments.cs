@@ -34,38 +34,38 @@ internal sealed partial class ChallengeService
         _cachedDailyLoginChallenges = null;
     }
 
-    private Task<List<ChallengeDefinitionEF>> GetDailyChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
-        => GetOrLoadCachedDefinitionsAsync(
+    private async Task<List<ChallengeDefinitionEF>> GetDailyChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+        => await GetOrLoadCachedDefinitionsAsync(
             () => _cachedDailyChallenges,
             value => _cachedDailyChallenges = value,
-            ct => earthDb.Challenges
+            cancellationToken => earthDb.Challenges
                 .AsNoTracking()
                 .Where(challenge => challenge.Duration == ChallengeDurationEF.PersonalTimed && challenge.IsEnabled)
                 .OrderBy(challenge => challenge.Id)
-                .ToListAsync(ct),
+                .ToListAsync(cancellationToken),
             cancellationToken);
 
-    private Task<List<ChallengeDefinitionEF>> GetTappableChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
-        => GetOrLoadCachedDefinitionsAsync(
+    private async Task<List<ChallengeDefinitionEF>> GetTappableChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+        => await GetOrLoadCachedDefinitionsAsync(
             () => _cachedTappableChallenges,
             value => _cachedTappableChallenges = value,
-            ct => earthDb.Challenges
+            cancellationToken => earthDb.Challenges
                 .AsNoTracking()
                 .Where(challenge => challenge.Duration == ChallengeDurationEF.PersonalContinuous && challenge.IsEnabled)
                 .OrderBy(challenge => challenge.Id)
-                .ToListAsync(ct),
+                .ToListAsync(cancellationToken),
             cancellationToken);
 
-    private Task<List<ChallengeDefinitionEF>> GetDailyLoginChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
-        => GetOrLoadCachedDefinitionsAsync(
+    private async Task<List<ChallengeDefinitionEF>> GetDailyLoginChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
+        => await GetOrLoadCachedDefinitionsAsync(
             () => _cachedDailyLoginChallenges,
             value => _cachedDailyLoginChallenges = value,
-            ct => earthDb.Challenges
+            cancellationToken => earthDb.Challenges
                 .AsNoTracking()
                 .Where(challenge => challenge.Duration == ChallengeDurationEF.SignIn && challenge.IsEnabled)
                 .OrderBy(challenge => challenge.Order)
                 .ThenBy(challenge => challenge.Id)
-                .ToListAsync(ct),
+                .ToListAsync(cancellationToken),
             cancellationToken);
 
     public async Task<bool> EnsureDailyAndSignInChallengesAsync(EarthDbContext earthDb, Guid profileId, ResultsEF.Builder results, bool includeSignIn = true, CancellationToken cancellationToken = default)

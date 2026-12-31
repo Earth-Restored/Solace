@@ -48,15 +48,13 @@ internal sealed partial class SeasonService : IDisposable
                 return Task.CompletedTask;
             });
 
-    private Task HandleEvent(SubscriberEvent ev, CancellationToken cancellationToken)
+    private async Task HandleEvent(SubscriberEvent ev, CancellationToken cancellationToken)
     {
         if (ev.Type is "seasons_data_updated")
         {
             LogSeasonsDataUpdated(_logger);
             _cachedSeason = null;
         }
-
-        return Task.CompletedTask;
     }
 
     private async Task<CachedSeason?> GetActiveSeasonAsync(EarthDbContext earthDb, CancellationToken cancellationToken)
@@ -111,8 +109,8 @@ internal sealed partial class SeasonService : IDisposable
         }
     }
 
-    private static Task<int> DeactivateExpiredSeasonsAsync(EarthDbContext earthDb, DateTimeOffset now, CancellationToken cancellationToken)
-        => earthDb.Seasons
+    private static async Task<int> DeactivateExpiredSeasonsAsync(EarthDbContext earthDb, DateTimeOffset now, CancellationToken cancellationToken)
+        => await earthDb.Seasons
             .Where(season => season.IsActive && season.EndDate != null && season.EndDate <= now)
             .ExecuteUpdateAsync(
                 setters => setters

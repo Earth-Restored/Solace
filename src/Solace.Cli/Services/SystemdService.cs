@@ -739,14 +739,14 @@ internal static partial class SystemdService
         return new SystemdUnitStatus(unit, activeState, enabledState);
     }
 
-    public static Task<int> StartUnitAsync(SystemdUnitInfo unit, string workingDirectory, CancellationToken cancellationToken = default)
-        => RunSystemctlAsync(unit.Scope, ["start", $"{unit.ServiceName}.service"], workingDirectory, requiresWrite: true, cancellationToken);
+    public static async Task<int> StartUnitAsync(SystemdUnitInfo unit, string workingDirectory, CancellationToken cancellationToken = default)
+        => await RunSystemctlAsync(unit.Scope, ["start", $"{unit.ServiceName}.service"], workingDirectory, requiresWrite: true, cancellationToken);
 
-    public static Task<int> StopUnitAsync(SystemdUnitInfo unit, string workingDirectory, CancellationToken cancellationToken = default)
-        => RunSystemctlAsync(unit.Scope, ["stop", $"{unit.ServiceName}.service"], workingDirectory, requiresWrite: true, cancellationToken);
+    public static async Task<int> StopUnitAsync(SystemdUnitInfo unit, string workingDirectory, CancellationToken cancellationToken = default)
+        => await RunSystemctlAsync(unit.Scope, ["stop", $"{unit.ServiceName}.service"], workingDirectory, requiresWrite: true, cancellationToken);
 
-    public static Task<int> RestartUnitAsync(SystemdUnitInfo unit, string workingDirectory, CancellationToken cancellationToken = default)
-        => RunSystemctlAsync(unit.Scope, ["restart", $"{unit.ServiceName}.service"], workingDirectory, requiresWrite: true, cancellationToken);
+    public static async Task<int> RestartUnitAsync(SystemdUnitInfo unit, string workingDirectory, CancellationToken cancellationToken = default)
+        => await RunSystemctlAsync(unit.Scope, ["restart", $"{unit.ServiceName}.service"], workingDirectory, requiresWrite: true, cancellationToken);
 
     public static string GetJournalHint(SystemdUnitInfo unit)
     {
@@ -754,7 +754,7 @@ internal static partial class SystemdService
         return $"{prefix} -u {unit.ServiceName}.service -e";
     }
 
-    private static Task<int> RunSystemctlAsync(SystemdScope scope, IEnumerable<string> args, string workingDirectory, bool requiresWrite, CancellationToken cancellationToken)
+    private static async Task<int> RunSystemctlAsync(SystemdScope scope, IEnumerable<string> args, string workingDirectory, bool requiresWrite, CancellationToken cancellationToken)
     {
         var fullArgs = new List<string>();
         string command;
@@ -775,10 +775,10 @@ internal static partial class SystemdService
         }
 
         fullArgs.AddRange(args);
-        return DockerComposeService.RunProcessStreamingAsync(command, fullArgs, workingDirectory, cancellationToken: cancellationToken);
+        return await DockerComposeService.RunProcessStreamingAsync(command, fullArgs, workingDirectory, cancellationToken: cancellationToken);
     }
 
-    private static Task<(int ExitCode, string StdOut, string StdError)> RunSystemctlCaptureAsync(SystemdScope scope, IEnumerable<string> args, CancellationToken cancellationToken)
+    private static async Task<(int ExitCode, string StdOut, string StdError)> RunSystemctlCaptureAsync(SystemdScope scope, IEnumerable<string> args, CancellationToken cancellationToken)
     {
         var fullArgs = new List<string>();
         if (scope is SystemdScope.User)
@@ -787,11 +787,11 @@ internal static partial class SystemdService
         }
 
         fullArgs.AddRange(args);
-        return DockerComposeService.RunProcessCaptureAsync("systemctl", fullArgs, Environment.CurrentDirectory, cancellationToken: cancellationToken);
+        return await DockerComposeService.RunProcessCaptureAsync("systemctl", fullArgs, Environment.CurrentDirectory, cancellationToken: cancellationToken);
     }
 
-    private static Task<string?> TryReadWorkingDirectoryAsync(string unitPath, CancellationToken cancellationToken)
-        => TryReadUnitValueAsync(unitPath, "WorkingDirectory=", cancellationToken);
+    private static async Task<string?> TryReadWorkingDirectoryAsync(string unitPath, CancellationToken cancellationToken)
+        => await TryReadUnitValueAsync(unitPath, "WorkingDirectory=", cancellationToken);
 
     private static async Task<string?> TryReadUnitValueAsync(string unitPath, string prefix, CancellationToken cancellationToken)
     {

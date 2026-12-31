@@ -5,7 +5,6 @@ using MailKit.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using MimeKit;
 using Solace.WebPortal.Data;
 using Solace.WebPortal.Features.Email;
 
@@ -285,11 +284,8 @@ public sealed class EmailServicesTests
 
         public EmailMessage? LastMessage { get; private set; }
 
-        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
-        {
-            LastMessage = message;
-            return Task.CompletedTask;
-        }
+        public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
+            => LastMessage = message;
     }
 
     private sealed class RecordingHttpMessageHandler(HttpStatusCode statusCode) : HttpMessageHandler

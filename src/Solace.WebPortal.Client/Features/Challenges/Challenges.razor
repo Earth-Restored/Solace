@@ -604,14 +604,14 @@
         }
     }
 
-    private Task DeleteJournalAsync(JournalChallengeDto challenge)
-        => DeleteChallengeAsync("Journal", "journal", GetJournalDisplayTitle(challenge), $"api/challenges/journal/{challenge.Id}");
+    private async Task DeleteJournalAsync(JournalChallengeDto challenge)
+        => await DeleteChallengeAsync("Journal", "journal", GetJournalDisplayTitle(challenge), $"api/challenges/journal/{challenge.Id}");
 
-    private Task DeleteDailyAsync(DailyChallengeDto challenge)
-        => DeleteChallengeAsync("Daily", "daily", GetChallengeDisplayTitle(challenge.Translations, challenge.Category), $"api/challenges/daily/{challenge.Id}");
+    private async Task DeleteDailyAsync(DailyChallengeDto challenge)
+        => await DeleteChallengeAsync("Daily", "daily", GetChallengeDisplayTitle(challenge.Translations, challenge.Category), $"api/challenges/daily/{challenge.Id}");
 
-    private Task DeleteTappableAsync(TappableChallengeDto challenge)
-        => DeleteChallengeAsync("Tappable", "tappable", GetChallengeDisplayTitle(challenge.Translations, challenge.Category), $"api/challenges/tappable/{challenge.Id}");
+    private async Task DeleteTappableAsync(TappableChallengeDto challenge)
+        => await DeleteChallengeAsync("Tappable", "tappable", GetChallengeDisplayTitle(challenge.Translations, challenge.Category), $"api/challenges/tappable/{challenge.Id}");
 
     private async Task DeleteChallengeAsync(string kindTitle, string kindLower, string title, string endpoint)
     {

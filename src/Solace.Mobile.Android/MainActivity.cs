@@ -180,7 +180,7 @@ public sealed class MainActivity : AvaloniaMainActivity
     public async Task<string?> PickMinecraftJarAsync()
         => await PickFileAsync("*/*", null, ".jar");
 
-    private Task<string?> PickFileAsync(string mimeType, string[]? extraMimeTypes, string extension)
+    private async Task<string?> PickFileAsync(string mimeType, string[]? extraMimeTypes, string extension)
     {
         _filePickTcs?.TrySetCanceled();
         _filePickTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -195,7 +195,7 @@ public sealed class MainActivity : AvaloniaMainActivity
         }
 
         StartActivityForResult(intent, RequestFilePickCode);
-        return _filePickTcs.Task;
+        return await _filePickTcs.Task;
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -265,7 +265,7 @@ internal sealed partial class TappablesManager : IAsyncDisposable
         string PlayerId
     );
 
-    private Task HandleEvent(SubscriberEvent @event, CancellationToken cancellationToken)
+    private async Task HandleEvent(SubscriberEvent @event, CancellationToken cancellationToken)
     {
         var eventData = (string)@event.Data.Value!;
 
@@ -329,8 +329,6 @@ internal sealed partial class TappablesManager : IAsyncDisposable
 
                 break;
         }
-
-        return Task.CompletedTask;
     }
 
     private void AddTappable(Tappable tappable)

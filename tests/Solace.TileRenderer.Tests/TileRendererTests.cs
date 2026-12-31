@@ -12,10 +12,15 @@ public sealed class TileRendererTests
 {
     private sealed class StubTileDataSource(Func<Tile, List<List<IWKBObject>>> factory) : ITileDataSource
     {
-        public string GetTagMapJson(StaticData.TileRenderer tileRenderer) => "{}";
-        public Task<List<List<IWKBObject>>> GetTileAsync(RenderContext context, int zoom, int tileX, int tileY, ILogger logger, CancellationToken cancellationToken = default)
-            => Task.FromResult(factory(new Tile(new Point(tileX, tileY), zoom, 128)));
-        public void Dispose() { }
+        public string GetTagMapJson(StaticData.TileRenderer tileRenderer)
+            => "{}";
+
+        public async Task<List<List<IWKBObject>>> GetTileAsync(RenderContext context, int zoom, int tileX, int tileY, ILogger logger, CancellationToken cancellationToken = default)
+            => factory(new Tile(new Point(tileX, tileY), zoom, 128));
+
+        public void Dispose()
+        {
+        }
     }
 
     [Test]

@@ -30,7 +30,9 @@ public sealed partial class ChallengesDataSeeder(IServiceProvider serviceProvide
         }
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Challenges data synced to v{Version} (inserted: {Inserted}, updated: {Updated}, removed: {Removed}, skipped modified: {SkippedModified}, skipped deleted: {SkippedDeleted}).")]
     private partial void LogChallengesDataSynced(Version version, int inserted, int updated, int removed, int skippedModified, int skippedDeleted);

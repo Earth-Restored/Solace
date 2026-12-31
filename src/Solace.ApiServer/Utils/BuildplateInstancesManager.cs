@@ -288,7 +288,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
         }
     }
 
-    private Task HandleEvent(SubscriberEvent @event, CancellationToken cancellationToken)
+    private async Task HandleEvent(SubscriberEvent @event, CancellationToken cancellationToken)
     {
         var eventData = (string)@event.Data.Value!;
 
@@ -303,7 +303,7 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
                         if (startNotification.PlayerId is null && startNotification.Type is not InstanceType.ENCOUNTER)
                         {
                             // Log.Warning("Bad start notification");
-                            return Task.CompletedTask;
+                            return;
                         }
 
                         bool isReady;
@@ -474,8 +474,6 @@ internal sealed partial class BuildplateInstancesManager : IAsyncDisposable
             default:
                 break;
         }
-
-        return Task.CompletedTask;
     }
 
     private sealed record StartRequest(

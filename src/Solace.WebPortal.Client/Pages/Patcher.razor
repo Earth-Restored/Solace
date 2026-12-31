@@ -486,8 +486,8 @@
         }
     }
 
-    private Task DownloadOutputAsync()
-        => PatcherService.TriggerDownloadAsync(OutputFileName);
+    private async Task DownloadOutputAsync()
+        => await PatcherService.TriggerDownloadAsync(OutputFileName);
 
     private void BackToOptions()
     {
@@ -563,10 +563,9 @@
         return $"{bytes.ToString(CultureInfo.InvariantCulture)} B";
     }
 
-    private Task PersistConfig()
+    private async Task PersistConfig()
     {
         ApplicationState.PersistAsJson("patcher-public-endpoint-info", PublicEndpointInfo.Value);
-        return Task.CompletedTask;
     }
 
     private static (string Protocol, string Address)? ParseEndpoint(string? endpointUrl)

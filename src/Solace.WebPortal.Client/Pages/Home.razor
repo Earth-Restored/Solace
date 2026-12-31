@@ -134,10 +134,9 @@
         }
     }
 
-    private Task PersistConfig()
+    private async Task PersistConfig()
     {
         ApplicationState.PersistAsJson("public-endpoint-info", PublicEndpointInfo.Value);
-        return Task.CompletedTask;
     }
 
     private (string Protocol, string Address)? ParseEndpoint(string? endpointUrl)

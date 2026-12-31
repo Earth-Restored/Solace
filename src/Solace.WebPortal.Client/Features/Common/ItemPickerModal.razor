@@ -215,8 +215,8 @@
         }
     }
 
-    private Task CloseAsync()
-        => OnCancel.InvokeAsync();
+    private async Task CloseAsync()
+        => await OnCancel.InvokeAsync();
 
     private async Task ConfirmAsync()
     {

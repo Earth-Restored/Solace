@@ -10,7 +10,7 @@ using Solace.StaticData;
 
 namespace Solace.ApiServer.Services;
 
-internal sealed partial class ChallengeService : IDisposable
+internal sealed partial class ChallengeService : IAsyncDisposable
 {
     private readonly SeasonService _seasonService;
     private readonly ObjectStoreClient _objectStore;
@@ -44,31 +44,27 @@ internal sealed partial class ChallengeService : IDisposable
         => _subscriber = await eventBusClient.AddSubscriberAsync(
             "challenges",
             HandleEvent,
-            exception =>
+            async exception =>
             {
                 if (exception is not null)
                 {
                     LogSubscriberError(_logger, exception);
                 }
-
-                return Task.CompletedTask;
             });
 
-    private Task HandleEvent(SubscriberEvent ev, CancellationToken cancellationToken = default)
+    private async Task HandleEvent(SubscriberEvent @event, CancellationToken cancellationToken = default)
     {
-        if (ev.Type is "challenges_data_updated")
+        if (@event.Type is "challenges_data_updated")
         {
             LogChallengesDataUpdated(_logger);
             _cachedJournalChallenges = null;
             _cachedOobeChallenges = null;
             InvalidateAssignmentDefinitionCaches();
         }
-
-        return Task.CompletedTask;
     }
 
-    private Task<List<ChallengeDefinitionEF>> GetJournalChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
-        => GetOrLoadCachedDefinitionsAsync(
+    private async Task<List<ChallengeDefinitionEF>> GetJournalChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
+        => await GetOrLoadCachedDefinitionsAsync(
             () => _cachedJournalChallenges,
             value => _cachedJournalChallenges = value,
             cancellationToken => earthDb.Challenges
@@ -79,8 +75,8 @@ internal sealed partial class ChallengeService : IDisposable
                 .ToListAsync(cancellationToken),
             cancellationToken);
 
-    private Task<List<ChallengeDefinitionEF>> GetOobeChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
-        => GetOrLoadCachedDefinitionsAsync(
+    private async Task<List<ChallengeDefinitionEF>> GetOobeChallengesAsync(EarthDbContext earthDb, CancellationToken cancellationToken = default)
+        => await GetOrLoadCachedDefinitionsAsync(
             () => _cachedOobeChallenges,
             value => _cachedOobeChallenges = value,
             cancellationToken => earthDb.Challenges
@@ -773,8 +769,15 @@ internal sealed partial class ChallengeService : IDisposable
         }
     }
 
-    public void Dispose()
-        => _cacheLock.Dispose();
+    public async ValueTask DisposeAsync()
+    {
+        _cacheLock.Dispose();
+
+        if (_subscriber is not null)
+        {
+            await _subscriber.DisposeAsync();
+        }
+    }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Error in challenges event bus subscriber")]
     private static partial void LogSubscriberError(ILogger logger, Exception exception);

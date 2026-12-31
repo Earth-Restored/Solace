@@ -213,11 +213,11 @@
     {
     }
 
-    private Task CloseAsync()
-        => OnCancel.InvokeAsync();
+    private async Task CloseAsync()
+        => await OnCancel.InvokeAsync();
 
-    private Task SelectTemplateAsync(TemplateViewModel template)
-        => OnBuildplateSelected.InvokeAsync(template);
+    private async Task SelectTemplateAsync(TemplateViewModel template)
+        => await OnBuildplateSelected.InvokeAsync(template);
 
     private static string GetTypeDisplayName(BuildplateTemplateTypeDto type)
         => type switch

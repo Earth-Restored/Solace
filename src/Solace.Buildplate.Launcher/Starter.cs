@@ -114,15 +114,13 @@ internal sealed partial class Starter : IAsyncDisposable
         await StartBridgeProcessAsync();
     }
 
-    private Task HandleFabricServerEvent(SubscriberEvent @event, CancellationToken cancellationToken)
+    private async Task HandleFabricServerEvent(SubscriberEvent @event, CancellationToken cancellationToken)
     {
         if (@event.Type is "started")
         {
             LogFabricServerReady();
             _serverReadyTcs.TrySetResult(true);
         }
-
-        return Task.CompletedTask;
     }
 
     public async Task WaitForServerReadyAsync()

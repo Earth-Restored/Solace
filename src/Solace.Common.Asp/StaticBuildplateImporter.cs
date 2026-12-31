@@ -364,8 +364,8 @@ public static partial class StaticBuildplateImporter
         return Convert.ToHexStringLower(hashBytes);
     }
 
-    private static Task<Dictionary<string, SeededEntity>> LoadSeededBuildplatesAsync(EarthDbContext earthDbContext, CancellationToken cancellationToken)
-        => LoadSeededEntitiesAsync(earthDbContext, TemplateBuildplateEntityType, cancellationToken);
+    private static async Task<Dictionary<string, SeededEntity>> LoadSeededBuildplatesAsync(EarthDbContext earthDbContext, CancellationToken cancellationToken)
+        => await LoadSeededEntitiesAsync(earthDbContext, TemplateBuildplateEntityType, cancellationToken);
 
     private static async Task<Dictionary<string, SeededEntity>> LoadSeededEntitiesAsync(EarthDbContext earthDbContext, string entityType, CancellationToken cancellationToken)
     {

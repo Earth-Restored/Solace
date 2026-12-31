@@ -11,18 +11,19 @@ public sealed class ServiceDefaultsTests
     private sealed class FakeAsyncHost(Action<string> record) : IHost, IAsyncDisposable
     {
         public IServiceProvider Services { get; } = new ServiceCollection().BuildServiceProvider();
-        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task StopAsync(CancellationToken cancellationToken = default)
+
+        public async Task StartAsync(CancellationToken cancellationToken = default)
         {
-            record("host.StopAsync");
-            return Task.CompletedTask;
         }
-        public void Dispose() => record("host.Dispose");
-        public ValueTask DisposeAsync()
-        {
-            record("host.DisposeAsync");
-            return ValueTask.CompletedTask;
-        }
+
+        public async Task StopAsync(CancellationToken cancellationToken = default)
+            => record("host.StopAsync");
+
+        public void Dispose()
+            => record("host.Dispose");
+
+        public async ValueTask DisposeAsync()
+            => record("host.DisposeAsync");
     }
 
     [Test]

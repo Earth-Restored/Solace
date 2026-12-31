@@ -113,10 +113,9 @@
         }
     }
 
-    private Task PersistConfig()
+    private async Task PersistConfig()
     {
         ApplicationState.PersistAsJson("server-info", _serverInfo);
-        return Task.CompletedTask;
     }
 
     public void Dispose()

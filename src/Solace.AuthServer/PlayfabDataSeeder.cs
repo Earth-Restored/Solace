@@ -28,7 +28,9 @@ public sealed partial class PlayfabDataSeeder(IServiceProvider serviceProvider, 
         }
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Playfab store data synced to v{Version} (inserted: {Inserted}, updated: {Updated}, removed: {Removed}, skipped modified: {SkippedModified}, skipped deleted: {SkippedDeleted}).")]
     private partial void LogPlayfabDataSynced(Version version, int inserted, int updated, int removed, int skippedModified, int skippedDeleted);
