@@ -34,7 +34,7 @@ jobs:
         uses: dorny/test-reporter@v3
         with:
           name: TUnit Test Report
-          path: 'test-results/**/*.trx'
+          path: 'test-results/**/merged/*.trx'
           reporter: dotnet-trx
           list-tests: failed
           fail-on-error: true
