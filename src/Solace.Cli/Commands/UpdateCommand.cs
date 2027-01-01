@@ -104,6 +104,33 @@ internal static class UpdateCommand
         var targetRelease = resolution.TargetRelease;
         var releasesInRange = resolution.ReleasesInRange;
 
+        if (string.IsNullOrWhiteSpace(settings.Tag) && installed is not null && !string.IsNullOrWhiteSpace(installed.Version))
+        {
+            var installedChannel = string.Equals(installed.Channel, "prerelease", StringComparison.OrdinalIgnoreCase)
+                ? "prerelease"
+                : "stable";
+            var checkedChannel = includePrerelease ? "prerelease" : "stable";
+            if (string.Equals(installedChannel, checkedChannel, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var cachedNotices = ReleaseNotesParser.CollectForReleases(releasesInRange);
+                    var freshCache = new UpdateCheckCache(
+                        TimeProvider.System.GetUtcNow(),
+                        targetRelease.TagName,
+                        targetRelease.HtmlUrl,
+                        checkedChannel,
+                        HasBreakingChanges: cachedNotices.Any(notice => notice.Notices.HasBreakingChanges),
+                        HasUpgradeNotes: cachedNotices.Any(notice => notice.Notices.HasUpgradeNotes),
+                        InstalledVersion: installed.Version);
+                    await UpdateService.SaveUpdateCheckCacheAsync(workingDirectory, freshCache, cancellationToken);
+                }
+                catch
+                {
+                }
+            }
+        }
+
         if (SemVer.TryParse(targetRelease.TagName, out var targetVersion) && !targetVersion.IsCliCompatible)
         {
             AnsiConsole.MarkupLine($"[bold red]Release '{Markup.Escape(targetRelease.TagName)}' is a legacy pre-1.0 release and is not compatible with the Solace CLI.[/]");

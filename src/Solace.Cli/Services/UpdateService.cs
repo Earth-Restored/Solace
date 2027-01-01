@@ -20,7 +20,8 @@ internal static partial class UpdateService
 {
     internal const string GitHubRepo = "Earth-Restored/Solace";
     private const string ReleaseManifestFileName = "release.json";
-    private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan ErrorBackoffInterval = TimeSpan.FromMinutes(15);
 
     public static string? UpdatedCliPath { get; private set; }
 
@@ -162,21 +163,14 @@ internal static partial class UpdateService
                     HasUpgradeNotes: notices.Any(notice => notice.Notices.HasUpgradeNotes),
                     InstalledVersion: installed.Version);
 
-                var cacheDir = Path.GetDirectoryName(cachePath);
-                if (!string.IsNullOrEmpty(cacheDir))
-                {
-                    Directory.CreateDirectory(cacheDir);
-                }
-
-                var json = JsonSerializer.Serialize(cache, CliJsonContext.Default.UpdateCheckCache);
-                await File.WriteAllTextAsync(cachePath, json, new UTF8Encoding(false), cancellationToken);
+                await SaveUpdateCheckCacheAsync(workingDirectory, cache, cancellationToken);
             }
             catch
             {
                 try
                 {
                     var backoffCache = new UpdateCheckCache(
-                        TimeProvider.System.GetUtcNow().AddHours(-23),
+                        TimeProvider.System.GetUtcNow() - (CheckInterval - ErrorBackoffInterval),
                         cache?.LatestTag,
                         cache?.ReleaseUrl,
                         channel,
@@ -184,14 +178,7 @@ internal static partial class UpdateService
                         cache?.HasUpgradeNotes ?? false,
                         installed.Version);
 
-                    var cacheDir = Path.GetDirectoryName(cachePath);
-                    if (!string.IsNullOrEmpty(cacheDir))
-                    {
-                        Directory.CreateDirectory(cacheDir);
-                    }
-
-                    var json = JsonSerializer.Serialize(backoffCache, CliJsonContext.Default.UpdateCheckCache);
-                    await File.WriteAllTextAsync(cachePath, json, new UTF8Encoding(false), cancellationToken);
+                    await SaveUpdateCheckCacheAsync(workingDirectory, backoffCache, cancellationToken);
                 }
                 catch
                 {
@@ -572,16 +559,15 @@ internal static partial class UpdateService
             try
             {
                 var updatedChannel = newManifest?.Channel ?? (release.Prerelease ? "prerelease" : "stable");
-                var cachePath = GetUpdateCachePath(workingDirectory);
-                var cacheDir = Path.GetDirectoryName(cachePath);
-                if (!string.IsNullOrEmpty(cacheDir))
-                {
-                    Directory.CreateDirectory(cacheDir);
-                }
-
-                var freshCache = new UpdateCheckCache(TimeProvider.System.GetUtcNow(), release.TagName, release.HtmlUrl, updatedChannel);
-                var cacheJson = JsonSerializer.Serialize(freshCache, CliJsonContext.Default.UpdateCheckCache);
-                await File.WriteAllTextAsync(cachePath, cacheJson, new UTF8Encoding(false), cancellationToken);
+                var freshCache = new UpdateCheckCache(
+                    TimeProvider.System.GetUtcNow(),
+                    release.TagName,
+                    release.HtmlUrl,
+                    updatedChannel,
+                    HasBreakingChanges: false,
+                    HasUpgradeNotes: false,
+                    InstalledVersion: release.TagName);
+                await SaveUpdateCheckCacheAsync(workingDirectory, freshCache, cancellationToken);
             }
             catch
             {
@@ -998,6 +984,19 @@ internal static partial class UpdateService
 
     [LibraryImport("libc", EntryPoint = "execv", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int Execv(string path, nint[] argv);
+
+    internal static async Task SaveUpdateCheckCacheAsync(string workingDirectory, UpdateCheckCache cache, CancellationToken cancellationToken = default)
+    {
+        var cachePath = GetUpdateCachePath(workingDirectory);
+        var cacheDir = Path.GetDirectoryName(cachePath);
+        if (!string.IsNullOrEmpty(cacheDir))
+        {
+            Directory.CreateDirectory(cacheDir);
+        }
+
+        var json = JsonSerializer.Serialize(cache, CliJsonContext.Default.UpdateCheckCache);
+        await File.WriteAllTextAsync(cachePath, json, new UTF8Encoding(false), cancellationToken);
+    }
 
     private static string GetUpdateCachePath(string workingDirectory)
     {
